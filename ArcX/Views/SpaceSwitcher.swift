@@ -13,8 +13,9 @@ enum SpaceSheet: Identifiable {
     }
 }
 
-/// Bottom space bar: downloads, one icon per space (with a sliding active indicator and
-/// drop targets for moving tabs between spaces), and "new space".
+/// Bottom space bar: library (downloads, history and archive) on the left, one icon per space
+/// in the center (with a sliding active pill and drop targets for moving tabs between spaces),
+/// and "new space" on the right.
 struct SpaceBar: View {
     @EnvironmentObject private var state: BrowserState
     @EnvironmentObject private var downloads: DownloadManager
@@ -24,9 +25,17 @@ struct SpaceBar: View {
 
     var body: some View {
         HStack(spacing: DS.Spacing.xxs) {
-            ToolbarIconButton(systemName: downloads.hasActiveDownloads ? "arrow.down.circle.fill" : "arrow.down.circle",
-                              help: "Downloads") {
+            ToolbarIconButton(systemName: "books.vertical", help: "Library") {
                 showingDownloads.toggle()
+            }
+            .overlay(alignment: .topTrailing) {
+                if downloads.hasActiveDownloads {
+                    Circle()
+                        .fill(Color.accentColor)
+                        .frame(width: 6, height: 6)
+                        .offset(x: -4, y: 4)
+                        .allowsHitTesting(false)
+                }
             }
             .popover(isPresented: $showingDownloads, arrowEdge: .top) {
                 DownloadsView()
@@ -70,8 +79,8 @@ struct SpaceBar: View {
                 state.spaceSheet = .create
             }
         }
-        .padding(.horizontal, DS.Spacing.xs)
-        .padding(.vertical, DS.Spacing.xs)
+        .padding(.horizontal, DS.Sidebar.gap - 4)
+        .padding(.vertical, DS.Sidebar.gap - 2)
         .sheet(item: $state.spaceSheet) { sheet in
             SpaceEditorView(sheet: sheet)
                 .environmentObject(state)
@@ -103,16 +112,16 @@ private struct SpaceButton: View {
 
     var body: some View {
         Button(action: action) {
-            SpaceIconView(icon: space.icon, color: isSelected ? space.color : DS.Palette.textSecondary, size: 12)
-                .frame(width: 28, height: 28)
+            SpaceIconView(icon: space.icon, color: isSelected ? DS.Palette.textPrimary : DS.Palette.textSecondary, size: 12)
+                .frame(width: 30, height: DS.Sidebar.iconButton)
                 .background {
                     if isSelected {
-                        RoundedRectangle(cornerRadius: DS.Radius.control, style: .continuous)
-                            .fill(space.color.opacity(0.16))
+                        RoundedRectangle(cornerRadius: DS.Radius.item, style: .continuous)
+                            .fill(DS.Palette.sidebarActive)
                             .matchedGeometryEffect(id: "active-space", in: indicator)
                     } else if hovering || dropTargeted {
-                        RoundedRectangle(cornerRadius: DS.Radius.control, style: .continuous)
-                            .fill(dropTargeted ? space.color.opacity(0.22) : DS.Palette.itemHover)
+                        RoundedRectangle(cornerRadius: DS.Radius.item, style: .continuous)
+                            .fill(dropTargeted ? space.color.opacity(0.22) : DS.Palette.sidebarHover)
                     }
                 }
                 .scaleEffect(dropTargeted ? 1.12 : 1)
@@ -153,14 +162,12 @@ struct SpaceEditorView: View {
 
     @State private var name = ""
     @State private var colorHex = Space.palette[0]
-    @State private var icon = "circle.fill"
+    @State private var icon = Space.icons[0]
     @State private var emoji = ""
 
-    static let symbols = [
-        "person.fill", "briefcase.fill", "house.fill", "star.fill", "heart.fill", "bolt.fill",
-        "flame.fill", "leaf.fill", "book.fill", "gamecontroller.fill", "music.note", "cart.fill",
-        "graduationcap.fill", "globe", "moon.fill", "sun.max.fill", "paintpalette.fill", "hammer.fill",
-        "airplane", "camera.fill", "chart.bar.fill", "terminal.fill", "newspaper.fill", "circle.fill"
+    static let symbols = Space.icons + [
+        "briefcase.fill", "house.fill", "star.fill", "heart.fill", "book.fill", "gamecontroller.fill",
+        "music.note", "cart.fill", "sun.max.fill", "hammer.fill", "airplane", "camera.fill"
     ]
 
     private var isEditing: Bool {
@@ -235,7 +242,7 @@ struct SpaceEditorView: View {
         case .create:
             name = ""
             colorHex = Space.palette[state.spaces.count % Space.palette.count]
-            icon = "circle.fill"
+            icon = state.nextSpaceIcon()
         case .edit(let space):
             name = space.name
             colorHex = space.colorHex
@@ -262,9 +269,17 @@ struct SpaceEditorView: View {
 
 struct DownloadsView: View {
     @EnvironmentObject private var downloads: DownloadManager
+    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
+            Button {
+                openWindow(id: "history")
+            } label: {
+                Label("History & Archive", systemImage: "clock")
+            }
+            .buttonStyle(.borderless)
+            Divider()
             HStack {
                 Text("Downloads").font(.headline)
                 Spacer()

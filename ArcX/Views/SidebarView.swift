@@ -3,8 +3,9 @@ import AppKit
 
 // MARK: - Sidebar
 
-/// The browser's navigation system: toolbar, address field, favorites, the current space's
-/// pinned and Today tabs, and the space bar. It recedes visually while you read.
+/// The browser's whole interface: nav row, URL pill, favorites, the current space's tabs
+/// and the space bar, as one continuous column separated by whitespace and thin dividers.
+/// It recedes visually while you read.
 struct SidebarView: View {
     @EnvironmentObject private var state: BrowserState
     @AppStorage("quietSidebar") private var quietSidebar = true
@@ -19,13 +20,13 @@ struct SidebarView: View {
             SidebarToolbar()
             if let space = state.currentSpace {
                 AddressField(tab: space.selectedTab)
-                    .padding(.horizontal, DS.Spacing.sm)
-                    .padding(.bottom, DS.Spacing.sm)
+                    .padding(.horizontal, DS.Sidebar.gap)
+                    .padding(.bottom, DS.Sidebar.gap)
             }
             if !state.favorites.isEmpty {
                 FavoritesGrid()
-                    .padding(.horizontal, DS.Spacing.sm)
-                    .padding(.bottom, DS.Spacing.sm)
+                    .padding(.horizontal, DS.Sidebar.gap)
+                    .padding(.bottom, DS.Sidebar.gap)
             }
             SpaceSwipeArea(swipe: state.swipe)
             SpaceBar()
@@ -68,6 +69,7 @@ private struct SpaceSwipeArea: View {
 
 // MARK: - Toolbar
 
+/// Nav row: sidebar toggle, back, forward, reload.
 private struct SidebarToolbar: View {
     @EnvironmentObject private var state: BrowserState
 
@@ -79,14 +81,9 @@ private struct SidebarToolbar: View {
             ToolbarIconButton(systemName: "sidebar.left", help: "Hide Sidebar  ⌘S") {
                 state.toggleSidebar()
             }
-            if let tab = state.selectedTab {
-                BackForwardButtons(tab: tab)
-            } else {
-                ToolbarIconButton(systemName: "chevron.left", help: "Back") {}.disabled(true)
-                ToolbarIconButton(systemName: "chevron.right", help: "Forward") {}.disabled(true)
-            }
+            NavigationButtons(tab: state.selectedTab)
         }
-        .padding(.horizontal, DS.Spacing.xs)
+        .padding(.horizontal, DS.Sidebar.gap - 4)
         .frame(height: 40)
         .background(WindowDragArea())
     }
@@ -101,14 +98,42 @@ struct WindowDragArea: View {
     }
 }
 
+/// Back, forward and reload for the selected tab; dimmed when there is no tab.
+struct NavigationButtons: View {
+    let tab: BrowserTab?
+
+    var body: some View {
+        if let tab {
+            BackForwardButtons(tab: tab)
+            ReloadButton(tab: tab)
+        } else {
+            ToolbarIconButton(systemName: "arrow.left", help: "Back") {}.disabled(true)
+            ToolbarIconButton(systemName: "arrow.right", help: "Forward") {}.disabled(true)
+            ToolbarIconButton(systemName: "arrow.clockwise", help: "Reload") {}.disabled(true)
+        }
+    }
+}
+
 struct BackForwardButtons: View {
     @ObservedObject var tab: BrowserTab
 
     var body: some View {
-        ToolbarIconButton(systemName: "chevron.left", help: "Back  ⌘[") { tab.webView?.goBack() }
+        ToolbarIconButton(systemName: "arrow.left", help: "Back  ⌘[") { tab.webView?.goBack() }
             .disabled(!tab.canGoBack)
-        ToolbarIconButton(systemName: "chevron.right", help: "Forward  ⌘]") { tab.webView?.goForward() }
+        ToolbarIconButton(systemName: "arrow.right", help: "Forward  ⌘]") { tab.webView?.goForward() }
             .disabled(!tab.canGoForward)
+    }
+}
+
+private struct ReloadButton: View {
+    @EnvironmentObject private var state: BrowserState
+    @ObservedObject var tab: BrowserTab
+
+    var body: some View {
+        ToolbarIconButton(systemName: tab.isLoading ? "xmark" : "arrow.clockwise",
+                          help: tab.isLoading ? "Stop  ⌘." : "Reload  ⌘R") {
+            if tab.isLoading { tab.webView?.stopLoading() } else { state.reload(tab) }
+        }
     }
 }
 
@@ -122,16 +147,16 @@ struct ToolbarIconButton: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: systemName)
-                .font(.system(size: 13, weight: .regular))
-                .frame(width: 28, height: 26)
+                .font(.system(size: 13, weight: .medium))
+                .frame(width: DS.Sidebar.iconButton, height: 26)
                 .background(
                     RoundedRectangle(cornerRadius: DS.Radius.control, style: .continuous)
-                        .fill(hovering && isEnabled ? DS.Palette.itemHover : Color.clear)
+                        .fill(hovering && isEnabled ? DS.Palette.sidebarHover : Color.clear)
                 )
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .foregroundStyle(isEnabled ? DS.Palette.textSecondary : DS.Palette.textTertiary.opacity(0.5))
+        .foregroundStyle(isEnabled ? DS.Palette.textSecondary : DS.Palette.iconDisabled)
         .help(help)
         .onHover { hovering = $0 }
         .animation(DS.Motion.hover, value: hovering)
@@ -140,13 +165,14 @@ struct ToolbarIconButton: View {
 
 // MARK: - Address field
 
-/// Compact, command-center style address field. Clicking it opens the command bar.
+/// The sidebar URL pill — the browser's only address bar. Shows the current domain; clicking
+/// it opens the command bar. Copy-link and site controls sit on the right.
 struct AddressField: View {
     @EnvironmentObject private var state: BrowserState
     let tab: BrowserTab?
 
     var body: some View {
-        HStack(spacing: DS.Spacing.xs) {
+        HStack(spacing: 2) {
             Button {
                 state.showCommandBar(newTab: false)
             } label: {
@@ -158,28 +184,31 @@ struct AddressField: View {
                             Image(systemName: "magnifyingglass")
                                 .font(.system(size: 11, weight: .medium))
                             Text("Search or enter website")
+                                .font(DS.Font.sidebarSecondary)
                             Spacer(minLength: 0)
                         }
-                        .foregroundStyle(DS.Palette.textTertiary)
+                        .foregroundStyle(DS.Palette.placeholder)
                     }
                 }
+                .frame(maxHeight: .infinity)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .help("Search or enter website  ⌘L")
 
-            if let tab {
-                ReloadButton(tab: tab)
+            if tab?.url != nil {
+                PillIconButton(systemName: "link", help: "Copy Link  ⇧⌘C") {
+                    state.copyCurrentLink()
+                }
             }
-            MoreMenu()
+            SiteControlsMenu()
         }
-        .font(.system(size: 12.5))
-        .padding(.leading, DS.Spacing.sm)
-        .padding(.trailing, DS.Spacing.xxs)
-        .frame(height: 32)
+        .padding(.leading, DS.Sidebar.rowPadding + 2)
+        .padding(.trailing, 4)
+        .frame(height: DS.Sidebar.pillHeight)
         .background(
-            RoundedRectangle(cornerRadius: DS.Radius.item, style: .continuous)
-                .fill(DS.Palette.fill)
+            RoundedRectangle(cornerRadius: DS.Sidebar.pillRadius, style: .continuous)
+                .fill(DS.Palette.sidebarPill)
         )
     }
 }
@@ -189,26 +218,22 @@ private struct AddressLabel: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            if tab.url?.scheme == "https" {
-                Image(systemName: "lock.fill")
-                    .font(.system(size: 9, weight: .semibold))
-                    .foregroundStyle(DS.Palette.textTertiary)
-            }
             Text(displayHost)
-                .foregroundStyle(DS.Palette.textPrimary.opacity(0.85))
+                .font(DS.Font.address)
+                .foregroundStyle(tab.url == nil ? DS.Palette.placeholder : DS.Palette.textPrimary)
                 .lineLimit(1)
                 .truncationMode(.middle)
             Spacer(minLength: 0)
             if tab.zoom != 1 {
                 Text("\(Int((tab.zoom * 100).rounded()))%")
-                    .font(DS.Font.secondary)
-                    .foregroundStyle(DS.Palette.textTertiary)
+                    .font(DS.Font.sidebarAction)
+                    .foregroundStyle(DS.Palette.textSecondary)
             }
         }
     }
 
     private var displayHost: String {
-        guard let url = tab.url else { return "New Tab" }
+        guard let url = tab.url else { return "Search or enter website" }
         if let host = url.host(), !host.isEmpty {
             return host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
         }
@@ -216,30 +241,33 @@ private struct AddressLabel: View {
     }
 }
 
-private struct ReloadButton: View {
-    @EnvironmentObject private var state: BrowserState
-    @ObservedObject var tab: BrowserTab
+private struct PillIconButton: View {
+    let systemName: String
+    let help: String
+    let action: () -> Void
     @State private var hovering = false
 
     var body: some View {
-        Button {
-            if tab.isLoading { tab.webView?.stopLoading() } else { state.reload(tab) }
-        } label: {
-            Image(systemName: tab.isLoading ? "xmark" : "arrow.clockwise")
-                .font(.system(size: 11, weight: .medium))
-                .frame(width: 24, height: 24)
-                .background(Circle().fill(hovering ? DS.Palette.itemHover : Color.clear))
-                .contentShape(Circle())
+        Button(action: action) {
+            Image(systemName: systemName)
+                .font(.system(size: 11.5, weight: .medium))
+                .frame(width: 26, height: 26)
+                .background(
+                    RoundedRectangle(cornerRadius: DS.Radius.control, style: .continuous)
+                        .fill(hovering ? DS.Palette.sidebarHover : Color.clear)
+                )
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .foregroundStyle(DS.Palette.textSecondary)
-        .help(tab.isLoading ? "Stop  ⌘." : "Reload  ⌘R")
+        .help(help)
         .onHover { hovering = $0 }
+        .animation(DS.Motion.hover, value: hovering)
     }
 }
 
-/// "⋯" menu: secondary actions live here instead of in the toolbar.
-struct MoreMenu: View {
+/// Site controls: the page's secondary actions plus History and Settings.
+struct SiteControlsMenu: View {
     @EnvironmentObject private var state: BrowserState
     @Environment(\.openWindow) private var openWindow
 
@@ -274,16 +302,16 @@ struct MoreMenu: View {
             Button { openWindow(id: "history") } label: { Label("History & Bookmarks", systemImage: "clock") }
             SettingsLink { Label("Settings…", systemImage: "gearshape") }
         } label: {
-            Image(systemName: "ellipsis")
-                .font(.system(size: 12, weight: .medium))
-                .frame(width: 24, height: 24)
+            Image(systemName: "slider.horizontal.3")
+                .font(.system(size: 11.5, weight: .medium))
+                .frame(width: 26, height: 26)
                 .contentShape(Rectangle())
         }
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
         .fixedSize()
         .foregroundStyle(DS.Palette.textSecondary)
-        .help("More")
+        .help("Site Controls")
     }
 }
 
@@ -292,7 +320,8 @@ struct MoreMenu: View {
 private struct FavoritesGrid: View {
     @EnvironmentObject private var state: BrowserState
 
-    private let columns = [GridItem(.adaptive(minimum: 48, maximum: 80), spacing: DS.Spacing.xs)]
+    private let columns = Array(repeating: GridItem(.flexible(), spacing: DS.Spacing.xs),
+                                count: DS.Sidebar.tileColumns)
 
     var body: some View {
         LazyVGrid(columns: columns, spacing: DS.Spacing.xs) {
@@ -310,16 +339,27 @@ private struct FavoriteTile: View {
 
     private var isActive: Bool { state.selectedTab?.url == favorite.url }
 
+    /// The open tab for this site, if any; its title drives the notification dot.
+    private var openTab: BrowserTab? {
+        state.currentSpace?.allTabs.first { $0.url?.host() == favorite.url.host() }
+    }
+
     var body: some View {
         Button {
             withAnimation(DS.Motion.quick) { state.openFavorite(favorite) }
         } label: {
-            FaviconView(faviconURL: nil, pageURL: favorite.url, size: 18)
+            FaviconView(faviconURL: nil, pageURL: favorite.url, size: DS.Sidebar.tileFavicon, fallbackText: favorite.title)
+                .overlay(alignment: .topTrailing) {
+                    if let openTab {
+                        NotificationDot(tab: openTab)
+                            .offset(x: 4, y: -4)
+                    }
+                }
                 .frame(maxWidth: .infinity)
-                .frame(height: 40)
+                .frame(height: DS.Sidebar.tileHeight)
                 .background(
-                    RoundedRectangle(cornerRadius: DS.Radius.item, style: .continuous)
-                        .fill(isActive ? DS.Palette.itemSelected : (hovering ? DS.Palette.itemHover : DS.Palette.fill))
+                    RoundedRectangle(cornerRadius: DS.Sidebar.tileRadius, style: .continuous)
+                        .fill(isActive ? DS.Palette.sidebarActive : (hovering ? DS.Palette.sidebarTileHover : DS.Palette.sidebarTile))
                 )
                 .contentShape(Rectangle())
         }
@@ -339,6 +379,24 @@ private struct FavoriteTile: View {
     }
 }
 
+/// Small red dot shown when a site reports unread items in its title, e.g. "Inbox (3) – Gmail".
+private struct NotificationDot: View {
+    @ObservedObject var tab: BrowserTab
+
+    private var hasUnread: Bool {
+        tab.title.range(of: #"\(\d+\+?\)"#, options: .regularExpression) != nil
+    }
+
+    var body: some View {
+        if hasUnread {
+            Circle()
+                .fill(DS.Palette.notification)
+                .frame(width: 7, height: 7)
+                .allowsHitTesting(false)
+        }
+    }
+}
+
 // MARK: - Tab list
 
 /// Drag payload for tabs: "arcx-tab:<uuid>". Plain URLs dropped from elsewhere open as tabs.
@@ -352,7 +410,7 @@ enum TabDrag {
         return UUID(uuidString: String(string.dropFirst(prefix.count)))
     }
 
-    /// Handles a drop into `space`'s pinned/Today section before `anchor` (nil = end).
+    /// Handles a drop into `space`'s pinned or open tabs before `anchor` (nil = end).
     @MainActor
     static func handle(_ items: [String], state: BrowserState, space: Space, pinned: Bool, before anchor: BrowserTab?) -> Bool {
         guard let item = items.first else { return false }
@@ -380,31 +438,39 @@ private struct SpaceTabList: View {
 
     var body: some View {
         ScrollView(.vertical, showsIndicators: false) {
-            VStack(alignment: .leading, spacing: 0) {
-                SpaceTitle(space: space)
-                    .padding(.horizontal, DS.Spacing.sm)
-                    .padding(.bottom, DS.Spacing.sm)
+            VStack(alignment: .leading, spacing: DS.Sidebar.rowSpacing) {
+                SpaceHeader(space: space)
 
-                pinnedSection
-                    .padding(.bottom, DS.Spacing.lg)
+                pinnedTabs
 
-                todaySection
+                // Pinned and open tabs are one list, split only by this divider.
+                SectionDivider { items in
+                    TabDrag.handle(items, state: state, space: space, pinned: true, before: nil)
+                }
+
+                if !space.tabs.isEmpty {
+                    TidyClearRow(space: space)
+                }
+                NewTabRow()
+                ForEach(space.tabs) { tab in
+                    row(tab, pinned: false)
+                }
+                // Dropping below the last tab appends to the open tabs.
+                Color.clear
+                    .frame(height: 44)
+                    .contentShape(Rectangle())
+                    .dropDestination(for: String.self) { items, _ in
+                        TabDrag.handle(items, state: state, space: space, pinned: false, before: nil)
+                    }
             }
-            .padding(.horizontal, DS.Spacing.xs)
-            .padding(.bottom, DS.Spacing.md)
+            .padding(.horizontal, DS.Sidebar.gap)
             .animation(DS.Motion.standard, value: space.pinnedTabs.map(\.id))
             .animation(DS.Motion.standard, value: space.tabs.map(\.id))
         }
     }
 
-    // Pinned
-
     @ViewBuilder
-    private var pinnedSection: some View {
-        SectionDropHeader(title: "Pinned") { items in
-            TabDrag.handle(items, state: state, space: space, pinned: true, before: space.pinnedTabs.first { $0.folder == nil })
-        }
-
+    private var pinnedTabs: some View {
         if space.pinnedTabs.isEmpty {
             DropHint(text: "Drag tabs here to keep them") { items in
                 TabDrag.handle(items, state: state, space: space, pinned: true, before: nil)
@@ -433,26 +499,6 @@ private struct SpaceTabList: View {
         }
     }
 
-    // Today
-
-    @ViewBuilder
-    private var todaySection: some View {
-        TodayHeader(space: space) { items in
-            TabDrag.handle(items, state: state, space: space, pinned: false, before: space.tabs.first)
-        }
-        NewTabRow()
-        ForEach(space.tabs) { tab in
-            row(tab, pinned: false)
-        }
-        // Dropping below the last tab appends to Today.
-        Color.clear
-            .frame(height: 44)
-            .contentShape(Rectangle())
-            .dropDestination(for: String.self) { items, _ in
-                TabDrag.handle(items, state: state, space: space, pinned: false, before: nil)
-            }
-    }
-
     private func row(_ tab: BrowserTab, pinned: Bool) -> some View {
         TabRow(tab: tab, isSelected: space.selectedTabID == tab.id, isSplitPartner: state.splitTabID == tab.id) { items in
             TabDrag.handle(items, state: state, space: space, pinned: pinned, before: tab)
@@ -465,121 +511,129 @@ private struct SpaceTabList: View {
     }
 }
 
-/// Workspace selector: current space name with a menu to switch, create or edit spaces.
-private struct SpaceTitle: View {
+/// Named space header: chevron and name switch spaces; "⋯" holds the space's actions.
+private struct SpaceHeader: View {
     @EnvironmentObject private var state: BrowserState
     @ObservedObject var space: Space
-
-    var body: some View {
-        Menu {
-            ForEach(state.spaces) { item in
-                Button {
-                    state.selectSpace(item)
-                } label: {
-                    if item.id == space.id {
-                        Label(item.name, systemImage: "checkmark")
-                    } else {
-                        Text(item.name)
-                    }
-                }
-            }
-            Divider()
-            Button { state.spaceSheet = .create } label: { Label("New Space…", systemImage: "plus") }
-            Button { state.spaceSheet = .edit(space) } label: { Label("Edit “\(space.name)”…", systemImage: "pencil") }
-        } label: {
-            HStack(spacing: 6) {
-                SpaceIconView(icon: space.icon, color: space.color, size: 11)
-                Text(space.name)
-                    .font(DS.Font.title)
-                    .foregroundStyle(DS.Palette.textPrimary)
-                    .lineLimit(1)
-                Image(systemName: "chevron.up.chevron.down")
-                    .font(.system(size: 8, weight: .semibold))
-                    .foregroundStyle(DS.Palette.textTertiary)
-            }
-            .contentShape(Rectangle())
-        }
-        .menuStyle(.borderlessButton)
-        .menuIndicator(.hidden)
-        .fixedSize()
-        .help("Switch space  ⌘⇧P · or swipe with two fingers")
-    }
-}
-
-private struct SectionDropHeader: View {
-    let title: String
-    let onDrop: ([String]) -> Bool
-    @State private var targeted = false
-
-    var body: some View {
-        HStack {
-            SectionHeader(title: title)
-            Spacer()
-        }
-        .padding(.horizontal, DS.Spacing.xs)
-        .frame(height: 24)
-        .background(
-            RoundedRectangle(cornerRadius: DS.Radius.control, style: .continuous)
-                .fill(targeted ? Color.accentColor.opacity(0.12) : Color.clear)
-        )
-        .contentShape(Rectangle())
-        .dropDestination(for: String.self) { items, _ in onDrop(items) } isTargeted: { targeted = $0 }
-        .animation(DS.Motion.hover, value: targeted)
-    }
-}
-
-private struct TodayHeader: View {
-    @EnvironmentObject private var state: BrowserState
-    @ObservedObject var space: Space
-    let onDrop: ([String]) -> Bool
-    @State private var targeted = false
-    @State private var hovering = false
     @AppStorage(BrowserState.archiveHoursKey) private var archiveHours = BrowserState.defaultArchiveHours
 
     var body: some View {
-        HStack(spacing: DS.Spacing.xs) {
-            SectionHeader(title: "Today")
-            Spacer()
-            if hovering && !space.tabs.isEmpty {
-                Button("Clear") {
+        HStack(spacing: DS.Spacing.xxs) {
+            Menu {
+                ForEach(state.spaces) { item in
+                    Button {
+                        state.selectSpace(item)
+                    } label: {
+                        if item.id == space.id {
+                            Label(item.name, systemImage: "checkmark")
+                        } else {
+                            Text(item.name)
+                        }
+                    }
+                }
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 9, weight: .bold))
+                    Text(space.name)
+                        .font(DS.Font.spaceHeader)
+                        .lineLimit(1)
+                }
+                .foregroundStyle(DS.Palette.textSecondary)
+                .contentShape(Rectangle())
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .help("Switch space  ⌘⇧P · or swipe with two fingers")
+
+            Spacer(minLength: 0)
+
+            Menu {
+                Button { state.spaceSheet = .edit(space) } label: { Label("Edit “\(space.name)”…", systemImage: "pencil") }
+                Button { state.spaceSheet = .create } label: { Label("New Space…", systemImage: "plus") }
+                Divider()
+                Picker("Archive Open Tabs After", selection: $archiveHours) {
+                    Text("12 Hours").tag(12)
+                    Text("24 Hours").tag(24)
+                    Text("7 Days").tag(24 * 7)
+                    Text("30 Days").tag(24 * 30)
+                    Text("Never").tag(0)
+                }
+                Button("Clear Open Tabs") {
                     withAnimation(DS.Motion.standard) { state.clearUnpinnedTabs(in: space) }
                 }
-                .buttonStyle(.plain)
-                .font(DS.Font.secondary)
-                .foregroundStyle(DS.Palette.textSecondary)
-                .transition(.opacity)
+                .disabled(space.tabs.isEmpty)
+            } label: {
+                Image(systemName: "ellipsis")
+                    .font(.system(size: 12, weight: .medium))
+                    .frame(width: 24, height: 24)
+                    .contentShape(Rectangle())
             }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .foregroundStyle(DS.Palette.textSecondary)
+            .help("Space options")
         }
-        .padding(.horizontal, DS.Spacing.xs)
-        .frame(height: 24)
-        .background(
-            RoundedRectangle(cornerRadius: DS.Radius.control, style: .continuous)
-                .fill(targeted ? Color.accentColor.opacity(0.12) : Color.clear)
-        )
-        .contentShape(Rectangle())
-        .onHover { hovering = $0 }
-        .help(archiveHelp)
-        .dropDestination(for: String.self) { items, _ in onDrop(items) } isTargeted: { targeted = $0 }
-        .animation(DS.Motion.hover, value: hovering)
-        .animation(DS.Motion.hover, value: targeted)
-        .contextMenu {
-            Picker("Archive Today Tabs After", selection: $archiveHours) {
-                Text("12 Hours").tag(12)
-                Text("24 Hours").tag(24)
-                Text("7 Days").tag(24 * 7)
-                Text("30 Days").tag(24 * 30)
-                Text("Never").tag(0)
+        .padding(.horizontal, DS.Sidebar.rowPadding)
+        .frame(height: DS.Sidebar.rowHeight - 6)
+    }
+}
+
+/// Thin divider between pinned and open tabs. Dropping on it pins to the end of the list.
+private struct SectionDivider: View {
+    let onDrop: ([String]) -> Bool
+    @State private var targeted = false
+
+    var body: some View {
+        Rectangle()
+            .fill(targeted ? Color.accentColor.opacity(0.7) : DS.Palette.sidebarDivider)
+            .frame(height: targeted ? 2 : 1)
+            .padding(.horizontal, DS.Sidebar.rowPadding)
+            .frame(maxWidth: .infinity)
+            .frame(height: DS.Sidebar.gap * 2)
+            .contentShape(Rectangle())
+            .dropDestination(for: String.self) { items, _ in onDrop(items) } isTargeted: { targeted = $0 }
+            .animation(DS.Motion.hover, value: targeted)
+    }
+}
+
+/// "Tidy" and "Clear", right-aligned under the divider.
+private struct TidyClearRow: View {
+    @EnvironmentObject private var state: BrowserState
+    @ObservedObject var space: Space
+    @AppStorage(BrowserState.archiveHoursKey) private var archiveHours = BrowserState.defaultArchiveHours
+
+    var body: some View {
+        HStack(spacing: DS.Spacing.sm) {
+            Spacer()
+            Button {
+                withAnimation(DS.Motion.standard) { state.tidyTabs(in: space) }
+            } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: "wand.and.stars")
+                        .font(.system(size: 10, weight: .medium))
+                    Text("Tidy")
+                }
             }
-            Button("Clear Today’s Tabs") {
+            .help("Group open tabs by site")
+            Button("Clear") {
                 withAnimation(DS.Motion.standard) { state.clearUnpinnedTabs(in: space) }
             }
+            .help(archiveHelp)
         }
+        .buttonStyle(.plain)
+        .font(DS.Font.sidebarAction)
+        .foregroundStyle(DS.Palette.textSecondary)
+        .padding(.horizontal, DS.Sidebar.rowPadding)
+        .frame(height: 22)
     }
 
     private var archiveHelp: String {
-        guard archiveHours > 0 else { return "Today tabs stay until you close them. Pin a tab to keep it." }
+        guard archiveHours > 0 else { return "Close all open tabs. Pin a tab to keep it." }
         let period = archiveHours % 24 == 0 ? "\(archiveHours / 24) day\(archiveHours == 24 ? "" : "s")" : "\(archiveHours) hours"
-        return "Unused Today tabs are archived after \(period) (History › Archived). Pin a tab to keep it. Right-click to change."
+        return "Close all open tabs. Unused open tabs are archived after \(period) (History › Archived); pin a tab to keep it."
     }
 }
 
@@ -590,13 +644,13 @@ private struct DropHint: View {
 
     var body: some View {
         Text(text)
-            .font(DS.Font.secondary)
-            .foregroundStyle(DS.Palette.textTertiary)
+            .font(DS.Font.sidebarSecondary)
+            .foregroundStyle(DS.Palette.textSecondary)
             .frame(maxWidth: .infinity)
-            .frame(height: 34)
+            .frame(height: DS.Sidebar.rowHeight)
             .background(
-                RoundedRectangle(cornerRadius: DS.Radius.item, style: .continuous)
-                    .strokeBorder(targeted ? Color.accentColor.opacity(0.6) : DS.Palette.hairline,
+                RoundedRectangle(cornerRadius: DS.Sidebar.rowRadius, style: .continuous)
+                    .strokeBorder(targeted ? Color.accentColor.opacity(0.6) : DS.Palette.sidebarDivider,
                                   style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
             )
             .contentShape(Rectangle())
@@ -612,26 +666,27 @@ private struct FolderRow: View {
     @State private var hovering = false
 
     var body: some View {
-        HStack(spacing: DS.Spacing.xs) {
-            Image(systemName: "chevron.right")
-                .font(.system(size: 9, weight: .semibold))
-                .rotationEffect(.degrees(collapsed ? 0 : 90))
-                .foregroundStyle(DS.Palette.textTertiary)
-                .frame(width: 16)
+        HStack(spacing: 10) {
             Image(systemName: collapsed ? "folder" : "folder.fill")
                 .font(.system(size: 12))
                 .foregroundStyle(DS.Palette.textSecondary)
+                .frame(width: DS.Sidebar.favicon)
             Text(name)
-                .font(DS.Font.row)
-                .foregroundStyle(DS.Palette.textPrimary.opacity(0.86))
+                .font(DS.Font.tabTitle)
+                .foregroundStyle(DS.Palette.textPrimary)
                 .lineLimit(1)
+                .truncationMode(.tail)
             Spacer()
+            Image(systemName: "chevron.right")
+                .font(.system(size: 9, weight: .semibold))
+                .rotationEffect(.degrees(collapsed ? 0 : 90))
+                .foregroundStyle(DS.Palette.textSecondary)
         }
-        .padding(.horizontal, 10)
-        .frame(height: 30)
+        .padding(.horizontal, DS.Sidebar.rowPadding)
+        .frame(height: DS.Sidebar.rowHeight)
         .background(
-            RoundedRectangle(cornerRadius: DS.Radius.item, style: .continuous)
-                .fill(hovering ? DS.Palette.itemHover : Color.clear)
+            RoundedRectangle(cornerRadius: DS.Sidebar.rowRadius, style: .continuous)
+                .fill(hovering ? DS.Palette.sidebarHover : Color.clear)
         )
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
@@ -648,20 +703,17 @@ private struct NewTabRow: View {
         HStack(spacing: 10) {
             Image(systemName: "plus")
                 .font(.system(size: 12, weight: .medium))
-                .frame(width: 16)
+                .frame(width: DS.Sidebar.favicon)
             Text("New Tab")
-                .font(DS.Font.row)
+                .font(DS.Font.tabTitle)
             Spacer()
-            if hovering {
-                ShortcutHint(text: "⌘T")
-            }
         }
         .foregroundStyle(DS.Palette.textSecondary)
-        .padding(.horizontal, 10)
-        .frame(height: 30)
+        .padding(.horizontal, DS.Sidebar.rowPadding)
+        .frame(height: DS.Sidebar.rowHeight)
         .background(
-            RoundedRectangle(cornerRadius: DS.Radius.item, style: .continuous)
-                .fill(hovering ? DS.Palette.itemHover : Color.clear)
+            RoundedRectangle(cornerRadius: DS.Sidebar.rowRadius, style: .continuous)
+                .fill(hovering ? DS.Palette.sidebarHover : Color.clear)
         )
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
@@ -681,12 +733,12 @@ struct TabRow: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            FaviconView(faviconURL: tab.faviconURL, pageURL: tab.url, size: 16)
-                .opacity(tab.isAsleep && !isSelected ? 0.6 : 1)
-                .saturation(tab.isAsleep && !isSelected ? 0.5 : 1)
+            FaviconView(faviconURL: tab.faviconURL, pageURL: tab.url, size: DS.Sidebar.favicon, fallbackText: tab.displayTitle)
+                .opacity(tab.isAsleep && !isSelected ? 0.7 : 1)
+                .saturation(tab.isAsleep && !isSelected ? 0.6 : 1)
             Text(tab.displayTitle)
-                .font(isSelected ? DS.Font.rowEmphasized : DS.Font.row)
-                .foregroundStyle(isSelected ? DS.Palette.textPrimary : DS.Palette.textPrimary.opacity(0.82))
+                .font(DS.Font.tabTitle)
+                .foregroundStyle(DS.Palette.textPrimary)
                 .lineLimit(1)
                 .truncationMode(.tail)
             Spacer(minLength: DS.Spacing.xxs)
@@ -701,8 +753,11 @@ struct TabRow: View {
                 } label: {
                     Image(systemName: tab.isPinned ? "minus" : "xmark")
                         .font(.system(size: 8.5, weight: .bold))
-                        .frame(width: 18, height: 18)
-                        .background(Circle().fill(DS.Palette.itemHover))
+                        .frame(width: 20, height: 20)
+                        .background(
+                            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                .fill(DS.Palette.sidebarHover)
+                        )
                         .contentShape(Circle())
                 }
                 .buttonStyle(.plain)
@@ -715,11 +770,12 @@ struct TabRow: View {
                     .frame(width: 18, height: 18)
             }
         }
-        .padding(.horizontal, 10)
-        .frame(height: 30)
+        .padding(.horizontal, DS.Sidebar.rowPadding)
+        .frame(height: DS.Sidebar.rowHeight)
         .background(
-            RoundedRectangle(cornerRadius: DS.Radius.item, style: .continuous)
-                .fill(isSelected ? DS.Palette.itemSelected : (hovering ? DS.Palette.itemHover : Color.clear))
+            RoundedRectangle(cornerRadius: DS.Sidebar.rowRadius, style: .continuous)
+                .fill(isSelected ? DS.Palette.sidebarActive : (hovering ? DS.Palette.sidebarHover : Color.clear))
+                .shadow(color: isSelected ? DS.Palette.shadow : .clear, radius: 1.5, y: 0.5)
         )
         .overlay(alignment: .top) {
             if dropTargeted {
@@ -738,12 +794,12 @@ struct TabRow: View {
         }
         .draggable(TabDrag.payload(for: tab)) {
             HStack(spacing: 8) {
-                FaviconView(faviconURL: tab.faviconURL, pageURL: tab.url, size: 16)
-                Text(tab.displayTitle).font(DS.Font.row).lineLimit(1)
+                FaviconView(faviconURL: tab.faviconURL, pageURL: tab.url, size: DS.Sidebar.favicon, fallbackText: tab.displayTitle)
+                Text(tab.displayTitle).font(DS.Font.tabTitle).lineLimit(1)
             }
             .padding(.horizontal, 12)
-            .frame(width: 220, height: 32, alignment: .leading)
-            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: DS.Radius.item, style: .continuous))
+            .frame(width: 220, height: DS.Sidebar.rowHeight, alignment: .leading)
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: DS.Sidebar.rowRadius, style: .continuous))
         }
         .dropDestination(for: String.self) { items, _ in onDrop(items) } isTargeted: { dropTargeted = $0 }
         .contextMenu { TabContextMenu(tab: tab) }

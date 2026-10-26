@@ -89,8 +89,8 @@ struct BrowserWindowView: View {
     }
 }
 
-/// Window material with a barely-there wash of the current space's color, so spaces feel
-/// like different contexts of the same browser — not different apps.
+/// Window material washed with the current space's theme color. The sidebar is the window
+/// background, so the whole sidebar takes on the space's tint.
 private struct WindowBackground: View {
     @EnvironmentObject private var state: BrowserState
 
@@ -104,18 +104,31 @@ private struct WindowBackground: View {
     }
 }
 
+/// Soft vertical gradient of the space color. Built from plain color fills (which animate)
+/// masked by fixed gradients, so switching spaces cross-fades the tint smoothly.
 struct SpaceTint: View {
     @ObservedObject var space: Space
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
-        space.color
-            .opacity(colorScheme == .dark ? 0.10 : 0.07)
-            .animation(.easeInOut(duration: 0.35), value: space.colorHex)
+        let dark = colorScheme == .dark
+        ZStack {
+            Rectangle()
+                .fill(space.color.opacity(dark ? DS.Tint.topDark : DS.Tint.topLight))
+                .mask(LinearGradient(colors: [.white, .white.opacity(0)], startPoint: .top, endPoint: .bottom))
+            Rectangle()
+                .fill(space.color.opacity(dark ? DS.Tint.bottomDark : DS.Tint.bottomLight))
+            if dark {
+                LinearGradient(colors: [.clear, .black.opacity(DS.Tint.shadeDark)], startPoint: .top, endPoint: .bottom)
+            }
+        }
+        .saturation(DS.Tint.saturation)
+        .animation(DS.Motion.tint, value: space.colorHex)
     }
 }
 
-/// Minimal floating toolbar used when the sidebar is hidden or the window is small.
+/// Minimal toolbar used when the sidebar is hidden or the window is small. It has no address
+/// field: the sidebar's URL pill (or ⌘L) is the only address bar.
 private struct CompactToolbar: View {
     @EnvironmentObject private var state: BrowserState
 
@@ -125,14 +138,8 @@ private struct CompactToolbar: View {
             ToolbarIconButton(systemName: "sidebar.left", help: "Show Sidebar  ⌘S") {
                 state.toggleSidebar()
             }
-            if let tab = state.selectedTab {
-                BackForwardButtons(tab: tab)
-            }
+            NavigationButtons(tab: state.selectedTab)
             Spacer(minLength: DS.Spacing.sm)
-            AddressField(tab: state.selectedTab)
-                .frame(maxWidth: 460)
-            Spacer(minLength: DS.Spacing.sm)
-            Color.clear.frame(width: 72 + 28, height: 1)
         }
         .padding(.horizontal, DS.Spacing.xs)
         .frame(height: 44)
