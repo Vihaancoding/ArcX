@@ -22,13 +22,19 @@ struct SidebarView: View {
                     .padding(.horizontal, DS.Spacing.sm)
                     .padding(.bottom, DS.Spacing.sm)
             }
-            if !state.favorites.isEmpty {
-                FavoritesGrid()
-                    .padding(.horizontal, DS.Spacing.sm)
-                    .padding(.bottom, DS.Spacing.sm)
-            }
+            FavoritesSection()
             SpaceSwipeArea(swipe: state.swipe)
             SpaceBar()
+        }
+        .overlay(alignment: .bottomTrailing) {
+            if UITestSupport.isActive {
+                Text(state.uiTestDropLog.joined(separator: " | "))
+                    .font(.system(size: 1))
+                    .frame(width: 1, height: 1)
+                    .opacity(0.02)
+                    .allowsHitTesting(false)
+                    .accessibilityIdentifier("drop-log")
+            }
         }
         .opacity(isQuiet ? 0.6 : 1)
         .saturation(isQuiet ? 0.4 : 1)
@@ -289,8 +295,35 @@ struct MoreMenu: View {
 
 // MARK: - Favorites
 
+/// Favorites grid under the address field. While a tab is being dragged it becomes a drop
+/// zone: the grid gets a dashed outline, or — with no favorites yet — a dashed placeholder
+/// appears so there is always somewhere to drop.
+private struct FavoritesSection: View {
+    @EnvironmentObject private var state: BrowserState
+
+    var body: some View {
+        let draggingTab = state.draggingTabID != nil
+        VStack(spacing: 0) {
+            if !state.favorites.isEmpty {
+                FavoritesGrid(showsDropOutline: draggingTab)
+                    .padding(.horizontal, DS.Spacing.sm)
+                    .padding(.bottom, DS.Spacing.sm)
+            } else if draggingTab {
+                FavoritesDropZone()
+                    .padding(.horizontal, DS.Spacing.sm)
+                    .padding(.bottom, DS.Spacing.sm)
+                    .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .top)))
+            }
+        }
+        .animation(DS.Motion.standard, value: draggingTab)
+        .animation(DS.Motion.standard, value: state.favorites.map(\.id))
+    }
+}
+
 private struct FavoritesGrid: View {
     @EnvironmentObject private var state: BrowserState
+    let showsDropOutline: Bool
+    @State private var targeted = false
 
     private let columns = [GridItem(.adaptive(minimum: 48, maximum: 80), spacing: DS.Spacing.xs)]
 
@@ -300,6 +333,64 @@ private struct FavoritesGrid: View {
                 FavoriteTile(favorite: favorite)
             }
         }
+        // Drawn outside the grid's frame so showing it never shifts the tiles.
+        .background {
+            RoundedRectangle(cornerRadius: DS.Radius.panel, style: .continuous)
+                .fill(targeted ? Color.accentColor.opacity(0.12) : Color.clear)
+                .padding(-DS.Spacing.xxs)
+                .allowsHitTesting(false)
+        }
+        .overlay {
+            if showsDropOutline {
+                RoundedRectangle(cornerRadius: DS.Radius.panel, style: .continuous)
+                    .strokeBorder(targeted ? Color.accentColor.opacity(0.6) : DS.Palette.textTertiary.opacity(0.5),
+                                  style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
+                    .padding(-DS.Spacing.xxs)
+                    .allowsHitTesting(false)
+                    .transition(.opacity)
+            }
+        }
+        .contentShape(Rectangle())
+        .sidebarDrop("favorites-grid", isTargeted: $targeted) { item in
+            TabDrag.addToFavorites(item, state: state, before: nil)
+        }
+        .animation(DS.Motion.hover, value: targeted)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("favorites-grid")
+    }
+}
+
+/// Shown while dragging a tab when there are no favorites yet.
+private struct FavoritesDropZone: View {
+    @EnvironmentObject private var state: BrowserState
+    @State private var targeted = false
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "star")
+                .font(.system(size: 11, weight: .medium))
+            Text("Drop here to add to Favorites")
+        }
+        .font(DS.Font.secondary)
+        .foregroundStyle(targeted ? Color.accentColor : DS.Palette.textSecondary)
+        .frame(maxWidth: .infinity)
+        .frame(height: 40)
+        .background(
+            RoundedRectangle(cornerRadius: DS.Radius.item, style: .continuous)
+                .fill(targeted ? Color.accentColor.opacity(0.12) : Color.clear)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: DS.Radius.item, style: .continuous)
+                .strokeBorder(targeted ? Color.accentColor.opacity(0.6) : DS.Palette.textTertiary.opacity(0.5),
+                              style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
+        )
+        .contentShape(Rectangle())
+        .sidebarDrop("favorites-drop-zone", isTargeted: $targeted) { item in
+            TabDrag.addToFavorites(item, state: state, before: nil)
+        }
+        .animation(DS.Motion.hover, value: targeted)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("favorites-drop-zone")
     }
 }
 
@@ -307,76 +398,72 @@ private struct FavoriteTile: View {
     @EnvironmentObject private var state: BrowserState
     let favorite: Bookmark
     @State private var hovering = false
+    @State private var dropTargeted = false
 
     private var isActive: Bool { state.selectedTab?.url == favorite.url }
 
     var body: some View {
-        Button {
-            withAnimation(DS.Motion.quick) { state.openFavorite(favorite) }
-        } label: {
-            FaviconView(faviconURL: nil, pageURL: favorite.url, size: 18)
-                .frame(maxWidth: .infinity)
-                .frame(height: 40)
-                .background(
-                    RoundedRectangle(cornerRadius: DS.Radius.item, style: .continuous)
-                        .fill(isActive ? DS.Palette.itemSelected : (hovering ? DS.Palette.itemHover : DS.Palette.fill))
-                )
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .help(favorite.title)
-        .onHover { hovering = $0 }
-        .animation(DS.Motion.hover, value: hovering)
-        .contextMenu {
-            Button { state.newTab(url: favorite.url) } label: { Label("Open in New Tab", systemImage: "plus.square.on.square") }
-            Button { copyToPasteboard(favorite.url.absoluteString) } label: { Label("Copy Link", systemImage: "link") }
-            ShareLink(item: favorite.url) { Label("Share…", systemImage: "square.and.arrow.up") }
-            Divider()
-            Button(role: .destructive) { state.removeFavorite(favorite) } label: {
-                Label("Remove from Favorites", systemImage: "star.slash")
+        FaviconView(faviconURL: nil, pageURL: favorite.url, size: 18)
+            .frame(maxWidth: .infinity)
+            .frame(height: 40)
+            .background(
+                RoundedRectangle(cornerRadius: DS.Radius.item, style: .continuous)
+                    .fill(isActive ? DS.Palette.itemSelected : (hovering ? DS.Palette.itemHover : DS.Palette.fill))
+            )
+            .overlay(alignment: .leading) {
+                // Insertion point: the dropped item lands before this tile.
+                if dropTargeted {
+                    Capsule()
+                        .fill(Color.accentColor)
+                        .frame(width: 2)
+                        .padding(.vertical, 6)
+                        .offset(x: -DS.Spacing.xxs - 1)
+                        .transition(.opacity)
+                }
             }
-        }
+            .contentShape(Rectangle())
+            .onHover { hovering = $0 }
+            .onTapGesture {
+                withAnimation(DS.Motion.quick) { state.openFavorite(favorite) }
+            }
+            .onDrag {
+                TabDrag.itemProvider(for: favorite, state: state)
+            } preview: {
+                DragPreview(title: favorite.title, faviconURL: nil, pageURL: favorite.url)
+            }
+            .sidebarDrop("favorite-tile", isTargeted: $dropTargeted) { item in
+                TabDrag.addToFavorites(item, state: state, before: favorite)
+            }
+            .help(favorite.title)
+            .animation(DS.Motion.hover, value: hovering)
+            .animation(DS.Motion.hover, value: dropTargeted)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(favorite.title)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { state.openFavorite(favorite) }
+            .accessibilityIdentifier("favorite-\(favorite.title)")
+            .contextMenu {
+                Button { state.newTab(url: favorite.url) } label: { Label("Open in New Tab", systemImage: "plus.square.on.square") }
+                Button { copyToPasteboard(favorite.url.absoluteString) } label: { Label("Copy Link", systemImage: "link") }
+                ShareLink(item: favorite.url) { Label("Share…", systemImage: "square.and.arrow.up") }
+                Divider()
+                Button(role: .destructive) { state.removeFavorite(favorite) } label: {
+                    Label("Remove from Favorites", systemImage: "star.slash")
+                }
+            }
     }
 }
 
 // MARK: - Tab list
-
-/// Drag payload for tabs: "arcx-tab:<uuid>". Plain URLs dropped from elsewhere open as tabs.
-enum TabDrag {
-    static let prefix = "arcx-tab:"
-
-    static func payload(for tab: BrowserTab) -> String { prefix + tab.id.uuidString }
-
-    static func tabID(from string: String) -> UUID? {
-        guard string.hasPrefix(prefix) else { return nil }
-        return UUID(uuidString: String(string.dropFirst(prefix.count)))
-    }
-
-    /// Handles a drop into `space`'s pinned/Today section before `anchor` (nil = end).
-    @MainActor
-    static func handle(_ items: [String], state: BrowserState, space: Space, pinned: Bool, before anchor: BrowserTab?) -> Bool {
-        guard let item = items.first else { return false }
-        if let id = tabID(from: item), let tab = state.tab(withID: id) {
-            withAnimation(DS.Motion.standard) {
-                state.moveTab(tab, to: space, pinned: pinned, before: anchor)
-            }
-            return true
-        }
-        if let url = URLParser.url(from: item), let tab = state.newTab(url: url, in: space, select: false) {
-            withAnimation(DS.Motion.standard) {
-                state.moveTab(tab, to: space, pinned: pinned, before: anchor)
-            }
-            return true
-        }
-        return false
-    }
-}
 
 private struct SpaceTabList: View {
     @EnvironmentObject private var state: BrowserState
     @ObservedObject var space: Space
     @Namespace private var rows
     @State private var collapsedFolders: Set<String> = []
+    @State private var pinnedTargeted = false
+    @State private var todayTargeted = false
+    @State private var listTargeted = false
 
     var body: some View {
         ScrollView(.vertical, showsIndicators: false) {
@@ -395,67 +482,84 @@ private struct SpaceTabList: View {
             .animation(DS.Motion.standard, value: space.pinnedTabs.map(\.id))
             .animation(DS.Motion.standard, value: space.tabs.map(\.id))
         }
+        // Anywhere else in the list (including the empty space below the tabs) appends to Today.
+        .sidebarDrop("tab-list", isTargeted: $listTargeted) { item in
+            TabDrag.place(item, state: state, space: space, pinned: false, before: nil)
+        }
     }
 
-    // Pinned
+    // Pinned: the whole section is a drop target that appends; rows insert before themselves.
 
-    @ViewBuilder
     private var pinnedSection: some View {
-        SectionDropHeader(title: "Pinned") { items in
-            TabDrag.handle(items, state: state, space: space, pinned: true, before: space.pinnedTabs.first { $0.folder == nil })
-        }
+        VStack(alignment: .leading, spacing: 0) {
+            SectionDropHeader(title: "Pinned", targeted: pinnedTargeted)
 
-        if space.pinnedTabs.isEmpty {
-            DropHint(text: "Drag tabs here to keep them") { items in
-                TabDrag.handle(items, state: state, space: space, pinned: true, before: nil)
-            }
-        } else {
-            ForEach(space.pinnedTabs.filter { $0.folder == nil }) { tab in
-                row(tab, pinned: true)
-            }
-            ForEach(space.pinnedFolders, id: \.self) { folder in
-                FolderRow(name: folder, collapsed: collapsedFolders.contains(folder)) {
-                    withAnimation(DS.Motion.standard) {
-                        if collapsedFolders.contains(folder) {
-                            collapsedFolders.remove(folder)
-                        } else {
-                            collapsedFolders.insert(folder)
+            if space.pinnedTabs.isEmpty {
+                DropHint(text: "Drag tabs here to keep them", targeted: pinnedTargeted)
+            } else {
+                ForEach(space.pinnedTabs.filter { $0.folder == nil }) { tab in
+                    row(tab, pinned: true)
+                }
+                ForEach(space.pinnedFolders, id: \.self) { folder in
+                    FolderRow(name: folder, collapsed: collapsedFolders.contains(folder)) {
+                        withAnimation(DS.Motion.standard) {
+                            if collapsedFolders.contains(folder) {
+                                collapsedFolders.remove(folder)
+                            } else {
+                                collapsedFolders.insert(folder)
+                            }
+                        }
+                    } onDrop: { item in
+                        // Dropping on a folder files the tab at the top of that folder.
+                        let first = space.pinnedTabs.first { $0.folder == folder }
+                        TabDrag.place(item, state: state, space: space, pinned: true, before: first)
+                    }
+                    if !collapsedFolders.contains(folder) {
+                        ForEach(space.pinnedTabs.filter { $0.folder == folder }) { tab in
+                            row(tab, pinned: true)
+                                .padding(.leading, DS.Spacing.sm)
                         }
                     }
                 }
-                if !collapsedFolders.contains(folder) {
-                    ForEach(space.pinnedTabs.filter { $0.folder == folder }) { tab in
-                        row(tab, pinned: true)
-                            .padding(.leading, DS.Spacing.sm)
-                    }
-                }
             }
         }
+        .background(
+            RoundedRectangle(cornerRadius: DS.Radius.item, style: .continuous)
+                .fill(pinnedTargeted && !space.pinnedTabs.isEmpty ? Color.accentColor.opacity(0.06) : Color.clear)
+        )
+        .contentShape(Rectangle())
+        .sidebarDrop("pinned", isTargeted: $pinnedTargeted) { item in
+            TabDrag.place(item, state: state, space: space, pinned: true, before: nil)
+        }
+        .animation(DS.Motion.hover, value: pinnedTargeted)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("pinned-drop-zone")
     }
 
-    // Today
+    // Today: the whole section appends; rows insert before themselves.
 
-    @ViewBuilder
     private var todaySection: some View {
-        TodayHeader(space: space) { items in
-            TabDrag.handle(items, state: state, space: space, pinned: false, before: space.tabs.first)
-        }
-        NewTabRow()
-        ForEach(space.tabs) { tab in
-            row(tab, pinned: false)
-        }
-        // Dropping below the last tab appends to Today.
-        Color.clear
-            .frame(height: 44)
-            .contentShape(Rectangle())
-            .dropDestination(for: String.self) { items, _ in
-                TabDrag.handle(items, state: state, space: space, pinned: false, before: nil)
+        VStack(alignment: .leading, spacing: 0) {
+            TodayHeader(space: space, targeted: todayTargeted || listTargeted)
+            NewTabRow()
+            ForEach(space.tabs) { tab in
+                row(tab, pinned: false)
             }
+            // Room to drop below the last tab.
+            Color.clear
+                .frame(height: 44)
+        }
+        .contentShape(Rectangle())
+        .sidebarDrop("today", isTargeted: $todayTargeted) { item in
+            TabDrag.place(item, state: state, space: space, pinned: false, before: nil)
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("today-drop-zone")
     }
 
     private func row(_ tab: BrowserTab, pinned: Bool) -> some View {
-        TabRow(tab: tab, isSelected: space.selectedTabID == tab.id, isSplitPartner: state.splitTabID == tab.id) { items in
-            TabDrag.handle(items, state: state, space: space, pinned: pinned, before: tab)
+        TabRow(tab: tab, isSelected: space.selectedTabID == tab.id, isSplitPartner: state.splitTabID == tab.id) { item in
+            TabDrag.place(item, state: state, space: space, pinned: pinned, before: tab)
         }
         .matchedGeometryEffect(id: tab.id, in: rows)
         .transition(.asymmetric(
@@ -506,10 +610,10 @@ private struct SpaceTitle: View {
     }
 }
 
+/// Section header that lights up while its section is the drop target.
 private struct SectionDropHeader: View {
     let title: String
-    let onDrop: ([String]) -> Bool
-    @State private var targeted = false
+    let targeted: Bool
 
     var body: some View {
         HStack {
@@ -522,8 +626,6 @@ private struct SectionDropHeader: View {
             RoundedRectangle(cornerRadius: DS.Radius.control, style: .continuous)
                 .fill(targeted ? Color.accentColor.opacity(0.12) : Color.clear)
         )
-        .contentShape(Rectangle())
-        .dropDestination(for: String.self) { items, _ in onDrop(items) } isTargeted: { targeted = $0 }
         .animation(DS.Motion.hover, value: targeted)
     }
 }
@@ -531,8 +633,7 @@ private struct SectionDropHeader: View {
 private struct TodayHeader: View {
     @EnvironmentObject private var state: BrowserState
     @ObservedObject var space: Space
-    let onDrop: ([String]) -> Bool
-    @State private var targeted = false
+    let targeted: Bool
     @State private var hovering = false
     @AppStorage(BrowserState.archiveHoursKey) private var archiveHours = BrowserState.defaultArchiveHours
 
@@ -559,7 +660,6 @@ private struct TodayHeader: View {
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
         .help(archiveHelp)
-        .dropDestination(for: String.self) { items, _ in onDrop(items) } isTargeted: { targeted = $0 }
         .animation(DS.Motion.hover, value: hovering)
         .animation(DS.Motion.hover, value: targeted)
         .contextMenu {
@@ -585,8 +685,7 @@ private struct TodayHeader: View {
 
 private struct DropHint: View {
     let text: String
-    let onDrop: ([String]) -> Bool
-    @State private var targeted = false
+    let targeted: Bool
 
     var body: some View {
         Text(text)
@@ -599,8 +698,6 @@ private struct DropHint: View {
                     .strokeBorder(targeted ? Color.accentColor.opacity(0.6) : DS.Palette.hairline,
                                   style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
             )
-            .contentShape(Rectangle())
-            .dropDestination(for: String.self) { items, _ in onDrop(items) } isTargeted: { targeted = $0 }
             .animation(DS.Motion.hover, value: targeted)
     }
 }
@@ -609,7 +706,9 @@ private struct FolderRow: View {
     let name: String
     let collapsed: Bool
     let toggle: () -> Void
+    let onDrop: (SidebarDropItem) -> Void
     @State private var hovering = false
+    @State private var dropTargeted = false
 
     var body: some View {
         HStack(spacing: DS.Spacing.xs) {
@@ -631,12 +730,14 @@ private struct FolderRow: View {
         .frame(height: 30)
         .background(
             RoundedRectangle(cornerRadius: DS.Radius.item, style: .continuous)
-                .fill(hovering ? DS.Palette.itemHover : Color.clear)
+                .fill(dropTargeted ? Color.accentColor.opacity(0.12) : (hovering ? DS.Palette.itemHover : Color.clear))
         )
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
         .onTapGesture(perform: toggle)
+        .sidebarDrop("folder", isTargeted: $dropTargeted, perform: onDrop)
         .animation(DS.Motion.hover, value: hovering)
+        .animation(DS.Motion.hover, value: dropTargeted)
     }
 }
 
@@ -675,7 +776,7 @@ struct TabRow: View {
     @ObservedObject var tab: BrowserTab
     let isSelected: Bool
     let isSplitPartner: Bool
-    let onDrop: ([String]) -> Bool
+    let onDrop: (SidebarDropItem) -> Void
     @State private var hovering = false
     @State private var dropTargeted = false
 
@@ -699,7 +800,7 @@ struct TabRow: View {
                 Button {
                     withAnimation(DS.Motion.standard) { state.closeTab(tab) }
                 } label: {
-                    Image(systemName: tab.isPinned ? "minus" : "xmark")
+                    Image(systemName: "xmark")
                         .font(.system(size: 8.5, weight: .bold))
                         .frame(width: 18, height: 18)
                         .background(Circle().fill(DS.Palette.itemHover))
@@ -707,7 +808,7 @@ struct TabRow: View {
                 }
                 .buttonStyle(.plain)
                 .foregroundStyle(DS.Palette.textSecondary)
-                .help(tab.isPinned ? "Unload  ⌘W" : "Close  ⌘W")
+                .help(tab.isPinned ? "Close Pinned Tab" : "Close  ⌘W")
                 .transition(.opacity)
             } else if tab.isLoading {
                 ProgressView()
@@ -736,16 +837,15 @@ struct TabRow: View {
         .onTapGesture {
             withAnimation(DS.Motion.quick) { state.select(tab) }
         }
-        .draggable(TabDrag.payload(for: tab)) {
-            HStack(spacing: 8) {
-                FaviconView(faviconURL: tab.faviconURL, pageURL: tab.url, size: 16)
-                Text(tab.displayTitle).font(DS.Font.row).lineLimit(1)
-            }
-            .padding(.horizontal, 12)
-            .frame(width: 220, height: 32, alignment: .leading)
-            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: DS.Radius.item, style: .continuous))
+        .onDrag {
+            TabDrag.itemProvider(for: tab, state: state)
+        } preview: {
+            DragPreview(title: tab.displayTitle, faviconURL: tab.faviconURL, pageURL: tab.url)
         }
-        .dropDestination(for: String.self) { items, _ in onDrop(items) } isTargeted: { dropTargeted = $0 }
+        .sidebarDrop("tab-row", isTargeted: $dropTargeted, perform: onDrop)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityIdentifier((tab.isPinned ? "pinned-tab-" : "today-tab-") + tab.displayTitle)
         .contextMenu { TabContextMenu(tab: tab) }
         .animation(DS.Motion.hover, value: hovering)
         .animation(DS.Motion.quick, value: isSelected)
@@ -795,10 +895,22 @@ struct TabContextMenu: View {
             }
         }
         Divider()
+        if tab.isPinned && !tab.isAsleep {
+            Button {
+                withAnimation(DS.Motion.standard) { state.unloadTab(tab) }
+            } label: {
+                Label("Unload Tab", systemImage: "minus.circle")
+            }
+        }
+        Button {
+            withAnimation(DS.Motion.standard) { state.archiveTab(tab) }
+        } label: {
+            Label("Archive Tab", systemImage: "archivebox")
+        }
         Button(role: .destructive) {
             withAnimation(DS.Motion.standard) { state.closeTab(tab) }
         } label: {
-            Label(tab.isPinned ? "Unload Tab" : "Close Tab", systemImage: "xmark")
+            Label("Close Tab", systemImage: "xmark")
         }
     }
 }
