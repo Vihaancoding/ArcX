@@ -66,7 +66,8 @@ struct BrowserCommands: Commands {
                 .disabled(state.peekTab == nil)
             Button("Close Peek") { state.closePeek() }
                 .keyboardShortcut(.escape, modifiers: [])
-                .disabled(state.peekTab == nil)
+                // The command bar handles its own Esc.
+                .disabled(state.peekTab == nil || state.commandBarVisible)
         }
 
         CommandMenu("History") {

@@ -341,10 +341,10 @@ final class BrowserState: ObservableObject {
         guard let space = space(containing: tab) else { return }
         let previous = selectedTab
         let previousSplit = splitTab
+        closePeek()
         if let previous, previous !== tab {
             previous.lastActive = Date()
             captureSnapshot(of: previous)
-            closePeek()
         }
         if selectedSpaceID != space.id {
             selectedSpaceID = space.id
