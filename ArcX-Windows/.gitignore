@@ -7,3 +7,13 @@ AppPackages/
 BundleArtifacts/
 TestResults/
 *.binlog
+# Local tooling and machine data
+.idea/
+*.DotSettings.user
+*.log
+# Never commit signing keys or local secrets
+*.pfx
+*.snk
+*.pem
+.env
+appsettings.local.json

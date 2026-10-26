@@ -1,0 +1,27 @@
+{
+  "sidebar": {
+    "containers": [
+      { "global": {} },
+      {
+        "spaces": [
+          "S1",
+          { "id": "S1", "title": "Work",
+            "newContainerIDs": [ { "pinned": {} }, "P1", { "unpinned": {} }, "U1" ],
+            "customInfo": { "iconType": { "emoji_v2": "💼" },
+                            "windowTheme": { "primaryColorPalette": { "midTone": { "red": 0.2, "green": 0.4, "blue": 1.0 } } } } }
+        ],
+        "items": [
+          "TOP", { "id": "TOP", "childrenIds": ["F1"], "data": { "itemContainer": { "containerType": { "topApps": { "_0": { "default": {} } } } } } },
+          "F1", { "id": "F1", "title": null, "childrenIds": [], "data": { "tab": { "savedURL": "https://mail.google.com/", "savedTitle": "Gmail" } } },
+          "P1", { "id": "P1", "childrenIds": ["T1", "D1"], "data": { "itemContainer": { "containerType": { "spaceItems": { "_0": "S1" } } } } },
+          "T1", { "id": "T1", "title": "Docs", "childrenIds": [], "data": { "tab": { "savedURL": "https://docs.example.com/" } } },
+          "D1", { "id": "D1", "title": "Projects", "childrenIds": ["T2", "E1"], "data": { "list": {} } },
+          "T2", { "id": "T2", "title": null, "childrenIds": [], "data": { "tab": { "savedURL": "https:\/\/github.com\/arcx", "savedTitle": "ArcX" } } },
+          "E1", { "id": "E1", "title": "Board", "childrenIds": [], "data": { "easel": {} } },
+          "U1", { "id": "U1", "childrenIds": ["T3"], "data": { "itemContainer": { "containerType": { "spaceItems": { "_0": "S1" } } } } },
+          "T3", { "id": "T3", "title": "News", "childrenIds": [], "data": { "tab": { "savedURL": "https://news.example.com/" } } }
+        ]
+      }
+    ]
+  }
+}
