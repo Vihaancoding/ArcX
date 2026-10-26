@@ -210,7 +210,10 @@ public sealed partial class MainWindow : Window, IBrowserShell
 
     public void AddView(WebView2 view)
     {
+        // Visible but underneath everything while it initializes; ShowWebViews places it once ready.
         Grid.SetColumn(view, 0);
+        Canvas.SetZIndex(view, -1);
+        view.Visibility = Visibility.Visible;
         WebArea.Children.Insert(0, view);
     }
 
