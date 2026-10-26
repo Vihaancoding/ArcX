@@ -502,8 +502,11 @@ private struct FavoriteTile: View {
 private struct NotificationDot: View {
     @ObservedObject var tab: BrowserTab
 
+    /// "(3) X" at the start of the title, or "Inbox (3)" / "Messages (12)" / "Chat (1,204)".
+    /// Plain parentheses like "Song (2019)" don't count.
     private var hasUnread: Bool {
-        tab.title.range(of: #"\(\d+\+?\)"#, options: .regularExpression) != nil
+        tab.title.range(of: #"^\(\d[\d,.]*\+?\)\s|\b(Inbox|Messages|Chat)\s\(\d[\d,.]*\+?\)"#,
+                        options: [.regularExpression, .caseInsensitive]) != nil
     }
 
     var body: some View {

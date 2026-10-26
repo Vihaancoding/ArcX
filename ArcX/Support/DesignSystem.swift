@@ -65,7 +65,6 @@ enum DS {
         static let address = SwiftUI.Font.system(size: 13, weight: .medium)
         static let sidebarSecondary = SwiftUI.Font.system(size: 12, weight: .regular)
         static let sidebarAction = SwiftUI.Font.system(size: 11.5, weight: .regular)
-        static let tileLetter = SwiftUI.Font.system(size: 13, weight: .semibold)
     }
 
     /// Layered neutrals. Dark mode is designed, not inverted: no pure black, and each layer
