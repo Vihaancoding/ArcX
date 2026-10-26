@@ -106,6 +106,9 @@ struct BrowserCommands: Commands {
             }
             Button("Copy Link") { state.copyCurrentLink() }
                 .keyboardShortcut("c", modifiers: [.command, .shift])
+            Button("Rename Tab…") {
+                if let tab = state.selectedTab { state.beginRename(tab) }
+            }
             Button("Add to Favorites") {
                 if let tab = state.selectedTab { state.addToFavorites(tab) }
             }

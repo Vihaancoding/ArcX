@@ -76,3 +76,38 @@ final class PinnedTabAndExtensionTests: XCTestCase {
         XCTAssertThrowsError(try ExtensionManager.zipPayload(ofCRX: Data(repeating: 0, count: 64)))
     }
 }
+
+/// Renamed tabs keep their name over page-title changes and through every saved form of a tab.
+@MainActor
+final class TabRenameTests: XCTestCase {
+    private func roundTrip<T: Codable>(_ value: T) throws -> T {
+        try JSONDecoder().decode(T.self, from: JSONEncoder().encode(value))
+    }
+
+    func testCustomTitleWinsOverPageTitle() {
+        let tab = BrowserTab(url: URL(string: "https://mail.example.com"), title: "Inbox (3)")
+        tab.customTitle = "Work Mail"
+        tab.title = "Inbox (4)"
+        XCTAssertEqual(tab.displayTitle, "Work Mail")
+        XCTAssertEqual(tab.pageTitle, "Inbox (4)")
+    }
+
+    func testEmptyCustomTitleFallsBackToPageTitle() {
+        let tab = BrowserTab(url: URL(string: "https://example.com"), title: "")
+        tab.customTitle = ""
+        XCTAssertEqual(tab.displayTitle, "example.com")
+    }
+
+    func testCustomTitleSurvivesTheSession() throws {
+        let tab = BrowserTab(url: URL(string: "https://example.com"), title: "Example", isPinned: true)
+        tab.customTitle = "📌 Docs"
+        let restored = BrowserTab(record: try roundTrip(tab.record), pinned: true)
+        XCTAssertEqual(restored.customTitle, "📌 Docs")
+        XCTAssertEqual(restored.title, "Example")
+    }
+
+    func testOlderSessionsHaveNoCustomTitle() throws {
+        let legacy = TabRecord(id: UUID(), url: URL(string: "https://example.com"), title: "Example")
+        XCTAssertNil(BrowserTab(record: try roundTrip(legacy), pinned: false).customTitle)
+    }
+}

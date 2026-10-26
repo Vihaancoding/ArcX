@@ -283,6 +283,7 @@ struct MoreMenu: View {
                     Label(tab.isPinned ? "Unpin Tab" : "Pin Tab", systemImage: tab.isPinned ? "pin.slash" : "pin")
                 }
                 Button { state.addToFavorites(tab) } label: { Label("Add to Favorites", systemImage: "star") }
+                Button { state.beginRename(tab) } label: { Label("Rename Tab…", systemImage: "pencil") }
                 Button { state.showIconPicker(for: tab) } label: { Label("Change Icon…", systemImage: "face.smiling") }
                 Button { state.toggleSplit() } label: {
                     Label(state.splitTabID == nil ? "Open Split View" : "Close Split View", systemImage: "rectangle.split.2x1")
@@ -516,10 +517,13 @@ private struct SpaceTabList: View {
                 .onChange(of: state.iconPickerTabID) { _, id in
                     revealRow(id, proxy: proxy)
                 }
+                .onChange(of: state.renamingTabID) { _, id in
+                    revealRow(id, proxy: proxy)
+                }
         }
     }
 
-    /// Makes sure the row a "Change Icon…" popover anchors to is expanded and on screen.
+    /// Makes sure the row being edited (icon picker or rename) is expanded and on screen.
     private func revealRow(_ id: UUID?, proxy: ScrollViewProxy) {
         guard let id, let tab = space.allTabs.first(where: { $0.id == id }) else { return }
         if let folder = tab.folder, collapsedFolders.contains(folder) {
@@ -845,6 +849,9 @@ struct TabRow: View {
     @State private var hovering = false
     @State private var dropTargeted = false
 
+    /// Inline editing only happens in the docked sidebar; elsewhere a sheet edits the name.
+    private var isRenaming: Bool { anchorsIconPicker && state.renamingTabID == tab.id }
+
     private var showsIconPicker: Binding<Bool> {
         Binding(
             get: { anchorsIconPicker && state.iconPickerTabID == tab.id },
@@ -868,18 +875,22 @@ struct TabRow: View {
                     .foregroundStyle(DS.Palette.textTertiary)
                     .padding(.horizontal, -4)
             }
-            Text(tab.displayTitle)
-                .font(isSelected ? DS.Font.rowEmphasized : DS.Font.row)
-                .foregroundStyle(isSelected ? DS.Palette.textPrimary : DS.Palette.textPrimary.opacity(0.82))
-                .lineLimit(1)
-                .truncationMode(.tail)
+            if isRenaming {
+                TabNameField(tab: tab)
+            } else {
+                Text(tab.displayTitle)
+                    .font(isSelected ? DS.Font.rowEmphasized : DS.Font.row)
+                    .foregroundStyle(isSelected ? DS.Palette.textPrimary : DS.Palette.textPrimary.opacity(0.82))
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+            }
             Spacer(minLength: DS.Spacing.xxs)
             if isSplitPartner {
                 Image(systemName: "rectangle.split.2x1")
                     .font(.system(size: 10))
                     .foregroundStyle(DS.Palette.textTertiary)
             }
-            if hovering {
+            if hovering && !isRenaming {
                 Button {
                     withAnimation(DS.Motion.standard) { state.closeTab(tab) }
                 } label: {
@@ -918,8 +929,13 @@ struct TabRow: View {
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
         .onTapGesture {
+            guard !isRenaming else { return }
             withAnimation(DS.Motion.quick) { state.select(tab) }
         }
+        // Simultaneous, so a single click still selects right away.
+        .simultaneousGesture(TapGesture(count: 2).onEnded {
+            if anchorsIconPicker { state.beginRename(tab) }
+        })
         .onDrag {
             TabDrag.itemProvider(for: tab, state: state)
         } preview: {
@@ -938,6 +954,69 @@ struct TabRow: View {
         .animation(DS.Motion.hover, value: hovering)
         .animation(DS.Motion.quick, value: isSelected)
         .animation(DS.Motion.hover, value: dropTargeted)
+    }
+}
+
+/// Inline name editor in a tab row. Return saves, Escape cancels, clicking elsewhere saves.
+/// Clearing the name goes back to the page title.
+private struct TabNameField: View {
+    @EnvironmentObject private var state: BrowserState
+    @ObservedObject var tab: BrowserTab
+    @State private var text = ""
+    @State private var cancelled = false
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        TextField(tab.pageTitle, text: $text)
+            .textFieldStyle(.plain)
+            .font(DS.Font.rowEmphasized)
+            .foregroundStyle(DS.Palette.textPrimary)
+            .focused($focused)
+            .onSubmit { state.rename(tab, to: text) }
+            .onExitCommand {
+                cancelled = true
+                state.cancelRename()
+            }
+            .onChange(of: focused) { _, isFocused in
+                if !isFocused && !cancelled && state.renamingTabID == tab.id {
+                    state.rename(tab, to: text)
+                }
+            }
+            .onAppear {
+                text = tab.displayTitle
+                focused = true
+            }
+            .accessibilityIdentifier("rename-tab-field")
+    }
+}
+
+/// Used when there's no docked sidebar to edit in (sidebar hidden or window too narrow).
+struct RenameTabSheet: View {
+    @EnvironmentObject private var state: BrowserState
+    @ObservedObject var tab: BrowserTab
+    @State private var text = ""
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: DS.Spacing.md) {
+            Text("Rename Tab")
+                .font(DS.Font.title)
+            TextField(tab.pageTitle, text: $text)
+                .textFieldStyle(.roundedBorder)
+                .frame(width: 320)
+                .onSubmit { state.rename(tab, to: text) }
+            HStack {
+                if tab.customTitle != nil {
+                    Button("Use Page Title") { state.rename(tab, to: nil) }
+                }
+                Spacer()
+                Button("Cancel", role: .cancel) { state.cancelRename() }
+                    .keyboardShortcut(.cancelAction)
+                Button("Rename") { state.rename(tab, to: text) }
+                    .keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(DS.Spacing.lg)
+        .onAppear { text = tab.displayTitle }
     }
 }
 
@@ -1004,6 +1083,10 @@ struct TabContextMenu: View {
             .disabled(!tab.hasLeftPinnedURL)
         }
         Button { state.addToFavorites(tab) } label: { Label("Add to Favorites", systemImage: "star") }
+        Button { state.beginRename(tab) } label: { Label("Rename Tab…", systemImage: "pencil") }
+        if tab.customTitle != nil {
+            Button { state.rename(tab, to: nil) } label: { Label("Use Page Title", systemImage: "arrow.counterclockwise") }
+        }
         Button { state.showIconPicker(for: tab) } label: { Label("Change Icon…", systemImage: "face.smiling") }
         if tab !== state.selectedTab, state.space(containing: tab) === state.currentSpace {
             Button { state.openSplit(with: tab) } label: { Label("Open in Split View", systemImage: "rectangle.split.2x1") }

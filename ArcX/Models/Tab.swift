@@ -20,6 +20,8 @@ final class BrowserTab: ObservableObject, Identifiable {
     @Published var customIcon: String?
     /// "#RRGGBB" tint used when `customIcon` is an SF Symbol.
     @Published var customIconColor: String?
+    /// Name the user gave the tab. The page title keeps updating underneath it.
+    @Published var customTitle: String?
 
     @Published var isLoading = false
     @Published var progress: Double = 0
@@ -62,6 +64,7 @@ final class BrowserTab: ObservableObject, Identifiable {
         lastActive = record.lastActive ?? Date()
         customIcon = record.customIcon
         customIconColor = record.customIconColor
+        customTitle = record.customTitle
         // Sessions saved before pinned URLs existed fall back to the page the tab was on.
         if pinned { pinnedURL = record.pinnedURL ?? record.url }
     }
@@ -79,7 +82,8 @@ final class BrowserTab: ObservableObject, Identifiable {
             lastActive: lastActive,
             customIcon: customIcon,
             customIconColor: customIconColor,
-            pinnedURL: isPinned ? pinnedURL : nil
+            pinnedURL: isPinned ? pinnedURL : nil,
+            customTitle: customTitle
         )
     }
 
@@ -105,6 +109,12 @@ final class BrowserTab: ObservableObject, Identifiable {
     }
 
     var displayTitle: String {
+        if let customTitle, !customTitle.isEmpty { return customTitle }
+        return pageTitle
+    }
+
+    /// The page's own title, ignoring any name the user gave the tab.
+    var pageTitle: String {
         if !title.isEmpty { return title }
         return url?.host() ?? "New Tab"
     }

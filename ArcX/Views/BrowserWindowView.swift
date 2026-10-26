@@ -83,6 +83,15 @@ struct BrowserWindowView: View {
                         .environmentObject(state)
                 }
             }
+            .sheet(isPresented: Binding(
+                get: { state.renamingTabID != nil && !showsSidebar },
+                set: { if !$0 { state.cancelRename() } }
+            )) {
+                if let tab = state.renamingTab {
+                    RenameTabSheet(tab: tab)
+                        .environmentObject(state)
+                }
+            }
         }
         .background {
             WindowBackground()

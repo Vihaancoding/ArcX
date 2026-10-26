@@ -269,6 +269,11 @@ struct CommandBarView: View {
             add("Change Tab Icon…", "face.smiling", nil, keywords: "emoji symbol favicon customize") {
                 state.showIconPicker(for: tab)
             }
+            add("Rename Tab…", "pencil", nil, keywords: "title name label") { state.beginRename(tab) }
+            add("Use Page Title", "arrow.counterclockwise", nil, keywords: "rename reset name",
+                enabled: tab.customTitle != nil) {
+                state.rename(tab, to: nil)
+            }
             add("Copy Link", "link", "⇧⌘C", keywords: "url share") { state.copyCurrentLink() }
             add("Find on Page", "doc.text.magnifyingglass", "⌘F", keywords: "search text") { state.showFindBar() }
             if tab.isPinned {

@@ -44,6 +44,8 @@ final class BrowserState: ObservableObject {
     @Published var splitTabID: UUID?
     /// Tab whose "Change Icon…" picker is open.
     @Published var iconPickerTabID: UUID?
+    /// Tab whose name is being edited (inline in the sidebar, or in a sheet without one).
+    @Published var renamingTabID: UUID?
     @Published private(set) var closedTabs: [ClosedTab] = []
     /// The floating "125%  − + Reset" capsule shown after a zoom change.
     @Published private(set) var zoomHUDVisible = false
@@ -416,6 +418,7 @@ final class BrowserState: ObservableObject {
         let wasSelected = space.selectedTabID == tab.id
         if splitTabID == tab.id { splitTabID = nil }
         if iconPickerTabID == tab.id { iconPickerTabID = nil }
+        if renamingTabID == tab.id { renamingTabID = nil }
         var nextIndex = 0
 
         if tab.isPinned {
@@ -499,7 +502,35 @@ final class BrowserState: ObservableObject {
         let copy = newTab(url: url, in: space(containing: tab))
         copy?.customIcon = tab.customIcon
         copy?.customIconColor = tab.customIconColor
+        copy?.customTitle = tab.customTitle
         scheduleSave()
+    }
+
+    // MARK: Renaming tabs
+
+    var renamingTab: BrowserTab? {
+        guard let renamingTabID else { return nil }
+        return tab(withID: renamingTabID)
+    }
+
+    func beginRename(_ tab: BrowserTab) {
+        iconPickerTabID = nil
+        renamingTabID = tab.id
+    }
+
+    func cancelRename() {
+        renamingTabID = nil
+    }
+
+    /// Gives the tab its own name. An empty name, or the page's own title, goes back to the page title.
+    func rename(_ tab: BrowserTab, to name: String?) {
+        let trimmed = name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let value = (trimmed.isEmpty || trimmed == tab.pageTitle) ? nil : String(trimmed.prefix(200))
+        if renamingTabID == tab.id { renamingTabID = nil }
+        guard tab.customTitle != value else { return }
+        tab.customTitle = value
+        // Renames are rare and deliberate: write them now instead of after the debounce.
+        saveNow(synchronously: false)
     }
 
     // MARK: Custom tab icons
@@ -510,6 +541,7 @@ final class BrowserState: ObservableObject {
     }
 
     func showIconPicker(for tab: BrowserTab) {
+        renamingTabID = nil
         iconPickerTabID = tab.id
     }
 
@@ -852,6 +884,7 @@ final class BrowserState: ObservableObject {
         splitTabID = nil
         findBarVisible = false
         iconPickerTabID = nil
+        renamingTabID = nil
         selectedSpaceID = space.id
         if let tab = space.selectedTab {
             wake(tab)
@@ -899,7 +932,8 @@ final class BrowserState: ObservableObject {
                 if let url = tab.url {
                     archivedTabs.append(ArchivedTab(title: tab.displayTitle, url: url, faviconURL: tab.faviconURL,
                                                     spaceName: space.name, archivedAt: now,
-                                                    customIcon: tab.customIcon, customIconColor: tab.customIconColor))
+                                                    customIcon: tab.customIcon, customIconColor: tab.customIconColor,
+                                                    customTitle: tab.customTitle))
                 }
                 if space.selectedTabID == tab.id { space.selectedTabID = nil }
                 tab.detachWebView()
@@ -921,7 +955,8 @@ final class BrowserState: ObservableObject {
         if let url = tab.url {
             archivedTabs.append(ArchivedTab(title: tab.displayTitle, url: url, faviconURL: tab.faviconURL,
                                             spaceName: space.name, archivedAt: Date(),
-                                            customIcon: tab.customIcon, customIconColor: tab.customIconColor))
+                                            customIcon: tab.customIcon, customIconColor: tab.customIconColor,
+                                            customTitle: tab.customTitle))
             if archivedTabs.count > 2000 { archivedTabs.removeFirst(archivedTabs.count - 2000) }
             archiveDirty = true
         }
@@ -934,6 +969,7 @@ final class BrowserState: ObservableObject {
         let tab = newTab(url: item.url)
         tab?.customIcon = item.customIcon
         tab?.customIconColor = item.customIconColor
+        tab?.customTitle = item.customTitle
         scheduleSave()
     }
 

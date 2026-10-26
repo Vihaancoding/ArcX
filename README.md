@@ -75,6 +75,10 @@ your free *Personal Team* (Xcode › Settings › Accounts › add your Apple ID
   Chrome-only APIs don't. Extensions open from the puzzle-piece button next to Back/Forward.
   ArcX lists the permissions an extension asks for before adding it, and copies its files into its
   own container, so the original folder can be deleted.
+* **Rename tabs.** Double-click a tab in the sidebar (or right-click › *Rename Tab…*, the ⋯ menu,
+  Tabs › Rename Tab…, or the command bar) and type a name. Return saves, Escape cancels. The name
+  stays when the page title changes, and is kept when the tab is pinned, moved, duplicated, archived
+  or reopened. Clear the name, or choose *Use Page Title*, to go back to the page's title.
 * **Today tabs** are archived after 12 hours of inactivity by default. Change this in Settings, or
   right-click the Today header. Archived tabs can be restored from History › Archived.
 * **Command bar (⌘T / ⌘L / ⌘K).** Results are grouped as Suggestions, Tabs, Spaces, Bookmarks,
