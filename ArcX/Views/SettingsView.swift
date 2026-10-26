@@ -8,6 +8,8 @@ struct SettingsView: View {
                 .tabItem { Label("General", systemImage: "gearshape") }
             PrivacySettingsView()
                 .tabItem { Label("Privacy", systemImage: "hand.raised") }
+            ExtensionsSettingsView()
+                .tabItem { Label("Extensions", systemImage: "puzzlepiece.extension") }
             ImportSettingsView()
                 .tabItem { Label("Import", systemImage: "square.and.arrow.down") }
             PasswordsSettingsView()
@@ -81,6 +83,7 @@ private struct PrivacySettingsView: View {
     @AppStorage(ContentBlocker.enabledKey) private var blockerEnabled = true
     @State private var clearing = false
     @State private var cleared: String?
+    @State private var siteZoomCount = SiteZoom.levels.count
 
     var body: some View {
         Form {
@@ -108,6 +111,17 @@ private struct PrivacySettingsView: View {
                     Text(cleared).font(.caption).foregroundStyle(.secondary)
                 }
                 Text("Every space has its own isolated, persistent cookie and storage container.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Section("Zoom") {
+                LabeledContent("Sites with their own zoom", value: "\(siteZoomCount)")
+                Button("Reset Zoom on All Sites") {
+                    SiteZoom.resetAll()
+                    siteZoomCount = 0
+                }
+                .disabled(siteZoomCount == 0)
+                Text("ArcX remembers the zoom you choose for each site (⌘= / ⌘- / ⌘0).")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }

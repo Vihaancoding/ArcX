@@ -16,6 +16,8 @@ struct TabRecord: Codable, Identifiable, Sendable {
     var customIcon: String?
     /// "#RRGGBB" tint for an SF Symbol custom icon.
     var customIconColor: String?
+    /// Where a pinned tab returns to when it is reset (nil for Today tabs).
+    var pinnedURL: URL?
 }
 
 struct SpaceRecord: Codable, Identifiable, Sendable {

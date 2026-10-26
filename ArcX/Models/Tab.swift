@@ -10,7 +10,11 @@ final class BrowserTab: ObservableObject, Identifiable {
     @Published var url: URL?
     @Published var title: String
     @Published var faviconURL: URL?
-    @Published var isPinned: Bool
+    @Published var isPinned: Bool {
+        didSet { if !isPinned { pinnedURL = nil } }
+    }
+    /// Arc's "pinned URL": the page a pinned tab goes back to when it is reset or unloaded.
+    @Published var pinnedURL: URL?
     @Published var folder: String?
     /// Emoji or SF Symbol name shown instead of the favicon (nil = website icon).
     @Published var customIcon: String?
@@ -46,6 +50,7 @@ final class BrowserTab: ObservableObject, Identifiable {
         self.faviconURL = faviconURL
         self.isPinned = isPinned
         self.folder = folder
+        self.pinnedURL = isPinned ? url : nil
         self.sleptAt = Date()
     }
 
@@ -57,6 +62,8 @@ final class BrowserTab: ObservableObject, Identifiable {
         lastActive = record.lastActive ?? Date()
         customIcon = record.customIcon
         customIconColor = record.customIconColor
+        // Sessions saved before pinned URLs existed fall back to the page the tab was on.
+        if pinned { pinnedURL = record.pinnedURL ?? record.url }
     }
 
     var record: TabRecord {
@@ -71,11 +78,31 @@ final class BrowserTab: ObservableObject, Identifiable {
             interactionState: (webView?.interactionState as? Data) ?? savedInteractionState,
             lastActive: lastActive,
             customIcon: customIcon,
-            customIconColor: customIconColor
+            customIconColor: customIconColor,
+            pinnedURL: isPinned ? pinnedURL : nil
         )
     }
 
     var isAsleep: Bool { webView == nil }
+
+    /// A pinned tab that has navigated away from its pinned URL (Arc shows a "/" and a reset button).
+    var hasLeftPinnedURL: Bool {
+        guard isPinned, let pinnedURL, let url else { return false }
+        return !Self.samePage(url, pinnedURL)
+    }
+
+    /// Compares pages, ignoring the fragment, a trailing slash, letter case in the host and "www.".
+    nonisolated static func samePage(_ a: URL, _ b: URL) -> Bool {
+        func key(_ url: URL) -> String {
+            var host = (url.host() ?? "").lowercased()
+            if host.hasPrefix("www.") { host.removeFirst(4) }
+            var path = url.path()
+            while path.hasSuffix("/") { path.removeLast() }
+            let query = url.query().map { "?" + $0 } ?? ""
+            return "\((url.scheme ?? "").lowercased())://\(host)\(path)\(query)"
+        }
+        return key(a) == key(b)
+    }
 
     var displayTitle: String {
         if !title.isEmpty { return title }

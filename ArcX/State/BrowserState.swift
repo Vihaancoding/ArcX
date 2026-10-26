@@ -1,6 +1,7 @@
 import SwiftUI
 import AppKit
 import WebKit
+import UniformTypeIdentifiers
 
 enum CommandBarScope {
     case all
@@ -44,6 +45,10 @@ final class BrowserState: ObservableObject {
     /// Tab whose "Change Icon…" picker is open.
     @Published var iconPickerTabID: UUID?
     @Published private(set) var closedTabs: [ClosedTab] = []
+    /// The floating "125%  − + Reset" capsule shown after a zoom change.
+    @Published private(set) var zoomHUDVisible = false
+    private var zoomHUDHovered = false
+    private var zoomHUDHideItem: DispatchWorkItem?
 
     /// The sidebar tab or favorite being dragged right now, recorded when the drag starts so
     /// drops can resolve it without waiting on the pasteboard. Cleared on drop, or on the next
@@ -57,6 +62,7 @@ final class BrowserState: ObservableObject {
     let contentBlocker = ContentBlocker()
     let sleepManager = TabSleepManager()
     let swipe = SpaceSwipeController()
+    let extensions = ExtensionManager()
 
     private var saveWorkItem: DispatchWorkItem?
     private var historyDirty = false
@@ -79,6 +85,7 @@ final class BrowserState: ObservableObject {
         downloads.state = self
         sleepManager.state = self
         swipe.state = self
+        extensions.state = self
     }
 
     // MARK: Derived state
@@ -112,6 +119,8 @@ final class BrowserState: ObservableObject {
         guard !started else { return }
         started = true
         archiveStaleTodayTabs()
+        // Before the first web view exists, so every configuration gets the extension controller.
+        extensions.start()
         if let tab = selectedTab { wake(tab) }
         sleepManager.start()
         swipe.start()
@@ -206,6 +215,7 @@ final class BrowserState: ObservableObject {
         if contentBlocker.isEnabled, let list = contentBlocker.ruleList {
             configuration.userContentController.add(list)
         }
+        extensions.configure(configuration)
         return configuration
     }
 
@@ -336,6 +346,7 @@ final class BrowserState: ObservableObject {
         }
         space.selectedTabID = tab.id
         wake(tab)
+        if previous !== tab { extensions.tabActivated(tab, previous: previous) }
         scheduleSave()
     }
 
@@ -344,6 +355,7 @@ final class BrowserState: ObservableObject {
         guard let space = target ?? currentSpace else { return nil }
         let tab = BrowserTab(url: url, title: url?.host() ?? "New Tab")
         space.tabs.insert(tab, at: 0)
+        extensions.tabOpened(tab)
         if shouldSelect && space === currentSpace {
             select(tab)
         } else {
@@ -363,6 +375,7 @@ final class BrowserState: ObservableObject {
         let tab = BrowserTab(url: url, title: url?.host() ?? "New Tab")
         space.tabs.insert(tab, at: 0)
         install(webView, on: tab)
+        extensions.tabOpened(tab)
         select(tab)
         scheduleSave()
     }
@@ -417,6 +430,7 @@ final class BrowserState: ObservableObject {
         }
         if closedTabs.count > 50 { closedTabs.removeFirst() }
         tab.detachWebView()
+        extensions.tabClosed(tab)
 
         if wasSelected {
             selectNextTab(in: space, near: nextIndex)
@@ -424,13 +438,21 @@ final class BrowserState: ObservableObject {
         scheduleSave()
     }
 
-    /// Frees a pinned tab's web view but keeps it pinned (Arc's ⌘W on a pinned tab).
+    /// Frees a pinned tab's web view but keeps it pinned (Arc's ⌘W on a pinned tab). Like Arc,
+    /// a tab that wandered off its pinned URL goes back there, so it reopens where it was pinned.
     func unloadTab(_ tab: BrowserTab) {
         guard let space = space(containing: tab) else { return }
         let wasSelected = space.selectedTabID == tab.id
         if splitTabID == tab.id { splitTabID = nil }
         tab.detachWebView()
         tab.setSnapshot(nil, bytes: 0)
+        if tab.hasLeftPinnedURL, let home = tab.pinnedURL {
+            tab.url = home
+            tab.title = home.host() ?? ""
+            tab.savedInteractionState = nil
+            tab.pendingScrollRestore = nil
+            tab.scrollY = 0
+        }
         if wasSelected {
             selectNextTab(in: space, near: 0)
         }
@@ -450,6 +472,7 @@ final class BrowserState: ObservableObject {
             closedTabs.append(ClosedTab(record: tab.record, spaceID: space.id, index: index))
             if splitTabID == tab.id { splitTabID = nil }
             tab.detachWebView()
+            extensions.tabClosed(tab)
         }
         if closedTabs.count > 50 { closedTabs.removeFirst(closedTabs.count - 50) }
         space.tabs = []
@@ -466,6 +489,7 @@ final class BrowserState: ObservableObject {
         } else {
             space.tabs.insert(tab, at: min(closed.index, space.tabs.count))
         }
+        extensions.tabOpened(tab)
         select(tab)
         scheduleSave()
     }
@@ -523,8 +547,28 @@ final class BrowserState: ObservableObject {
         } else {
             space.tabs.removeAll { $0 === tab }
             tab.isPinned = true
+            tab.pinnedURL = tab.url
             space.pinnedTabs.append(tab)
         }
+        scheduleSave()
+    }
+
+    // MARK: Pinned URL (Arc's pinned-tab reset)
+
+    /// Takes a pinned tab back to the page it was pinned on.
+    func resetPinnedTab(_ tab: BrowserTab) {
+        guard tab.isPinned, let home = tab.pinnedURL else { return }
+        if space(containing: tab) === currentSpace, selectedTab !== tab, splitTabID != tab.id {
+            select(tab)
+        }
+        load(home, in: tab)
+        scheduleSave()
+    }
+
+    /// Makes the page the pinned tab is on now its new pinned URL.
+    func setPinnedURLToCurrentPage(_ tab: BrowserTab) {
+        guard tab.isPinned, let url = tab.url else { return }
+        tab.pinnedURL = url
         scheduleSave()
     }
 
@@ -565,7 +609,9 @@ final class BrowserState: ObservableObject {
         source.pinnedTabs.removeAll { $0 === tab }
         source.tabs.removeAll { $0 === tab }
 
+        let wasPinned = tab.isPinned
         tab.isPinned = pinned
+        if pinned && !wasPinned { tab.pinnedURL = tab.url }
         tab.folder = pinned ? anchor?.folder : nil
 
         if pinned {
@@ -798,7 +844,8 @@ final class BrowserState: ObservableObject {
         let from = spaces.firstIndex { $0.id == selectedSpaceID } ?? 0
         let to = spaces.firstIndex { $0 === space } ?? 0
         spaceTransitionEdge = to >= from ? .trailing : .leading
-        if let previous = selectedTab {
+        let previousTab = selectedTab
+        if let previous = previousTab {
             previous.lastActive = Date()
             captureSnapshot(of: previous)
         }
@@ -808,6 +855,7 @@ final class BrowserState: ObservableObject {
         selectedSpaceID = space.id
         if let tab = space.selectedTab {
             wake(tab)
+            extensions.tabActivated(tab, previous: previousTab)
         }
         scheduleSave()
     }
@@ -856,6 +904,7 @@ final class BrowserState: ObservableObject {
                 if space.selectedTabID == tab.id { space.selectedTabID = nil }
                 tab.detachWebView()
                 space.tabs.removeAll { $0 === tab }
+                extensions.tabClosed(tab)
                 changed = true
             }
         }
@@ -914,7 +963,10 @@ final class BrowserState: ObservableObject {
     func deleteSpace(_ space: Space) {
         guard spaces.count > 1, let index = spaces.firstIndex(where: { $0 === space }) else { return }
         let wasCurrent = currentSpace === space
-        for tab in space.allTabs { tab.detachWebView() }
+        for tab in space.allTabs {
+            tab.detachWebView()
+            extensions.tabClosed(tab)
+        }
         spaces.remove(at: index)
         if wasCurrent {
             selectedSpaceID = nil
@@ -1009,16 +1061,158 @@ final class BrowserState: ObservableObject {
         }
     }
 
-    /// `step == nil` resets to 100%.
-    func zoom(step: Double?) {
+    /// Bypasses the cache (⇧⌘R).
+    func reloadFromOrigin() {
         guard let tab = selectedTab else { return }
-        if let step {
-            tab.zoom = min(3, max(0.5, ((tab.zoom + step) * 10).rounded() / 10))
+        if let webView = tab.webView {
+            webView.reloadFromOrigin()
         } else {
-            tab.zoom = 1
+            wake(tab)
         }
-        tab.webView?.pageZoom = tab.zoom
+    }
+
+    // MARK: Zoom
+
+    /// Safari's zoom steps.
+    nonisolated static let zoomLevels: [Double] = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3]
+
+    func zoomIn() {
+        guard let tab = selectedTab else { return }
+        setZoom(Self.zoomLevels.first { $0 > tab.zoom + 0.001 } ?? Self.zoomLevels.last!, for: tab)
+    }
+
+    func zoomOut() {
+        guard let tab = selectedTab else { return }
+        setZoom(Self.zoomLevels.last { $0 < tab.zoom - 0.001 } ?? Self.zoomLevels.first!, for: tab)
+    }
+
+    func resetZoom() {
+        guard let tab = selectedTab else { return }
+        setZoom(1, for: tab)
+    }
+
+    /// Zoom is remembered per site, like Chrome and Arc: every open tab on the same site follows.
+    func setZoom(_ level: Double, for tab: BrowserTab) {
+        SiteZoom.set(level, for: tab.url)
+        let site = SiteZoom.key(for: tab.url)
+        for other in allTabs where other === tab || (site != nil && SiteZoom.key(for: other.url) == site) {
+            other.zoom = level
+            other.webView?.pageZoom = level
+        }
+        showZoomHUD()
         scheduleSave()
+    }
+
+    /// Applies the site's remembered zoom after a navigation commits.
+    func applySiteZoom(to tab: BrowserTab, webView: WKWebView) {
+        guard let level = SiteZoom.level(for: webView.url) else { return }
+        if tab.zoom != level { tab.zoom = level }
+        if webView.pageZoom != level { webView.pageZoom = level }
+    }
+
+    func showZoomHUD() {
+        zoomHUDVisible = true
+        scheduleZoomHUDHide()
+    }
+
+    /// The HUD stays while the pointer is over it.
+    func setZoomHUDHovered(_ hovered: Bool) {
+        zoomHUDHovered = hovered
+        if hovered {
+            zoomHUDHideItem?.cancel()
+        } else {
+            scheduleZoomHUDHide()
+        }
+    }
+
+    private func scheduleZoomHUDHide() {
+        zoomHUDHideItem?.cancel()
+        guard !zoomHUDHovered else { return }
+        let item = DispatchWorkItem { [weak self] in
+            MainActor.assumeIsolated { self?.zoomHUDVisible = false }
+        }
+        zoomHUDHideItem = item
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.8, execute: item)
+    }
+
+    // MARK: Print, export and save
+
+    func printPage() {
+        guard let tab = selectedTab, let webView = tab.webView, let window = webView.window else { return }
+        let operation = webView.printOperation(with: Self.printInfo())
+        operation.jobTitle = tab.displayTitle
+        operation.showsPrintPanel = true
+        operation.showsProgressPanel = true
+        operation.printPanel.options.formUnion([.showsPaperSize, .showsOrientation, .showsScaling, .showsPreview])
+        // WebKit's print view starts with a zero frame; without one the pages come out blank.
+        operation.view?.frame = webView.bounds
+        operation.runModal(for: window, delegate: nil, didRun: nil, contextInfo: nil)
+    }
+
+    func showPageSetup() {
+        NSApp.runPageLayout(nil)
+    }
+
+    /// Paginated PDF, through the same print path as ⌘P.
+    func exportPDF() {
+        guard let tab = selectedTab, let webView = tab.webView, let window = webView.window else { return }
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [.pdf]
+        panel.nameFieldStringValue = Self.fileName(for: tab) + ".pdf"
+        panel.beginSheetModal(for: window) { [weak webView] response in
+            guard response == .OK, let url = panel.url else { return }
+            Task { @MainActor in
+                guard let webView, let window = webView.window else { return }
+                let info = Self.printInfo()
+                info.jobDisposition = .save
+                info.dictionary()[NSPrintInfo.AttributeKey.jobSavingURL.rawValue] = url
+                let operation = webView.printOperation(with: info)
+                operation.jobTitle = tab.displayTitle
+                operation.showsPrintPanel = false
+                operation.showsProgressPanel = true
+                operation.view?.frame = webView.bounds
+                operation.runModal(for: window, delegate: nil, didRun: nil, contextInfo: nil)
+            }
+        }
+    }
+
+    /// Saves the page as a Safari web archive (.webarchive), which keeps images and styles.
+    func savePageAs() {
+        guard let tab = selectedTab, let webView = tab.webView, let window = webView.window else { return }
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [.webArchive]
+        panel.nameFieldStringValue = Self.fileName(for: tab) + ".webarchive"
+        panel.beginSheetModal(for: window) { [weak webView] response in
+            guard response == .OK, let url = panel.url else { return }
+            Task { @MainActor in
+                webView?.createWebArchiveData { result in
+                    do {
+                        try result.get().write(to: url, options: .atomic)
+                    } catch {
+                        Task { @MainActor in
+                            if let window = NSApp.keyWindow { NSAlert(error: error).beginSheetModal(for: window) }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private static func printInfo() -> NSPrintInfo {
+        let info = (NSPrintInfo.shared.copy() as? NSPrintInfo) ?? NSPrintInfo()
+        info.horizontalPagination = .fit
+        info.verticalPagination = .automatic
+        info.isHorizontallyCentered = true
+        info.isVerticallyCentered = false
+        return info
+    }
+
+    private static func fileName(for tab: BrowserTab) -> String {
+        let name = tab.displayTitle
+            .components(separatedBy: CharacterSet(charactersIn: "/:\\\n"))
+            .joined(separator: "-")
+            .trimmingCharacters(in: .whitespaces)
+        return name.isEmpty ? "Page" : String(name.prefix(120))
     }
 
     // MARK: Find on page

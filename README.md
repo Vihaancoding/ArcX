@@ -59,6 +59,22 @@ your free *Personal Team* (Xcode › Settings › Accounts › add your Apple ID
   for an emoji, or reset to the website icon. The icon shows in the sidebar, favorites, command bar,
   split-view headers and the start page. It is saved with the session and kept when a tab is moved,
   pinned, duplicated, archived or reopened with ⇧⌘T.
+* **Pinned tabs remember where they were pinned.** Like Arc, once a pinned tab navigates away from
+  its pinned URL, the sidebar shows a "/" before its title and its icon turns into a back arrow on
+  hover: click it (or ⌥⌘R, or *Back to Pinned URL* in the context menu) to go back. ⌘W on a pinned tab
+  unloads it and resets it to its pinned URL. *Set Pinned URL to This Page* makes the current page the new home.
+* **Zoom** uses Safari's steps (50%–300%) and is remembered per site, like Chrome: every tab on that
+  site follows. A small capsule with − / + / Reset appears after each zoom change, and the address
+  field shows the level when it isn't 100% (click it for the controls). Reset all sites in Settings › Privacy.
+* **Print and save.** ⌘P prints (with preview, paper size and scaling), *Page Setup…*, *Export as PDF…*
+  (paginated), *Save Page As…* (⇧⌘S, a `.webarchive` with images and styles) and *Reload From Origin* (⇧⌘R).
+* **Extensions (macOS 15.4+).** ArcX hosts web extensions with WebKit's own `WKWebExtension` engine, the
+  one Safari uses. Add an unpacked folder with `manifest.json`, a `.zip`, a Chrome `.crx`, or an app that
+  contains a Safari extension (Settings › Extensions, or the command bar). Content scripts, background
+  service workers, toolbar popups, `tabs`, `storage` and messaging work; native messaging and
+  Chrome-only APIs don't. Extensions open from the puzzle-piece button next to Back/Forward.
+  ArcX lists the permissions an extension asks for before adding it, and copies its files into its
+  own container, so the original folder can be deleted.
 * **Today tabs** are archived after 12 hours of inactivity by default. Change this in Settings, or
   right-click the Today header. Archived tabs can be restored from History › Archived.
 * **Command bar (⌘T / ⌘L / ⌘K).** Results are grouped as Suggestions, Tabs, Spaces, Bookmarks,
@@ -84,6 +100,8 @@ Not possible in this build: dragging tabs into *another window*, because ArcX is
 | Pin / unpin tab, copy link | ⌘D, ⇧⌘C |
 | Find on page / next / previous | ⌘F / ⌘G / ⇧⌘G |
 | Zoom in / out / actual size | ⌘= / ⌘- / ⌘0 |
+| Print / save page as / reload from origin | ⌘P / ⇧⌘S / ⇧⌘R |
+| Back to pinned URL | ⌥⌘R |
 | Back / forward / reload / stop | ⌘[ / ⌘] / ⌘R / ⌘. |
 | Split view | ⌃⇧= |
 | History, bookmarks and archive | ⌘Y |
@@ -97,7 +115,8 @@ ArcX/
   Models/     Space, BrowserTab ("Tab"), Codable records
   State/      BrowserState (view model), TabSleepManager
   Web/        WebViewRepresentable (+ WebViewController: WKNavigationDelegate, WKUIDelegate),
-              DownloadManager (WKDownloadDelegate), ContentBlocker (WKContentRuleList)
+              DownloadManager (WKDownloadDelegate), ContentBlocker (WKContentRuleList),
+              ExtensionManager (WKWebExtensionController + tab/window adapters)
   Views/      Sidebar, CommandBar, MainContent (split view, find bar), Settings,
               History, MemoryDebug, ArcImport, SpaceSwitcher (+ downloads popover)
   Import/     ArcImporter, ArcSidebarParser, SQLite wrapper, ChromiumDecryptor, KeychainStore
@@ -107,7 +126,8 @@ ArcX/
 The tab model is `BrowserTab` and not `Tab`, because SwiftUI on macOS 15 already has a `Tab` type.
 
 Data is stored in `~/Library/Containers/local.arcx.browser/Data/Library/Application Support/ArcX/`
-(`session.json`, `history.json`, `bookmarks.json`, `archive.json`). Each Space has its own persistent
+(`session.json`, `history.json`, `bookmarks.json`, `archive.json`, `extensions.json`, and the
+extensions' files in `Extensions/`). Each Space has its own persistent
 `WKWebsiteDataStore(forIdentifier:)`.
 
 ## How WebKit's advantages are kept
@@ -115,7 +135,8 @@ Data is stored in `~/Library/Containers/local.arcx.browser/Data/Library/Applicat
 * **Stock WKWebView only.** No private API and no Chromium flags. The only JavaScript ArcX runs is
   one-off `evaluateJavaScript` calls in an isolated content world. These run on events (read the favicon
   link after load, read/restore scroll position, check Picture in Picture before sleeping).
-  There are no injected or polling user scripts.
+  There are no injected or polling user scripts. (Extensions you add run their own content scripts,
+  through WebKit's extension engine; with none installed, nothing is injected.)
 * **Tab sleeping.** `TabSleepManager` destroys the `WKWebView` of background tabs after N minutes
   (default 10, set in Settings › General). This frees the tab's WebContent process. A sleeping
   tab keeps its URL, title, favicon, scroll position, WebKit `interactionState` (back/forward list)
@@ -158,8 +179,7 @@ switch away from a few tabs. Then press *Run Sleep Check Now*, or wait. In Activ
 
 ### What can't be imported
 
-* **Extensions.** Chrome extensions can't run in WKWebView. WebKit also has no public API for a
-  third-party browser to host Safari Web Extensions.
+* **Extensions.** Arc doesn't export them. Add each one again in Settings › Extensions (see below).
 * **Boosts.** These are Arc-specific page modifications. Re-creating them would mean injecting user
   scripts, which ArcX deliberately avoids.
 * **Easels and Notes.** These are Arc-only formats.

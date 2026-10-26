@@ -107,12 +107,14 @@ final class WebViewController: NSObject, WKNavigationDelegate, WKUIDelegate {
 
     private func sync(_ webView: WKWebView) {
         guard let tab, tab.webView === webView else { return }
-        if let url = webView.url, tab.url != url { tab.url = url }
-        if let title = webView.title, !title.isEmpty, tab.title != title { tab.title = title }
-        if tab.isLoading != webView.isLoading { tab.isLoading = webView.isLoading }
+        var changed = false
+        if let url = webView.url, tab.url != url { tab.url = url; changed = true }
+        if let title = webView.title, !title.isEmpty, tab.title != title { tab.title = title; changed = true }
+        if tab.isLoading != webView.isLoading { tab.isLoading = webView.isLoading; changed = true }
         if abs(tab.progress - webView.estimatedProgress) > 0.001 { tab.progress = webView.estimatedProgress }
         if tab.canGoBack != webView.canGoBack { tab.canGoBack = webView.canGoBack }
         if tab.canGoForward != webView.canGoForward { tab.canGoForward = webView.canGoForward }
+        if changed { state?.extensions.tabChanged(tab) }
     }
 
     // MARK: WKNavigationDelegate
@@ -158,6 +160,7 @@ final class WebViewController: NSObject, WKNavigationDelegate, WKUIDelegate {
 
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
         sync(webView)
+        if let tab, tab.webView === webView { state?.applySiteZoom(to: tab, webView: webView) }
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {

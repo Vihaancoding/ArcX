@@ -147,7 +147,8 @@ private struct CompactToolbar: View {
             AddressField(tab: state.selectedTab)
                 .frame(maxWidth: 460)
             Spacer(minLength: DS.Spacing.sm)
-            Color.clear.frame(width: 72 + 28, height: 1)
+            ExtensionsButton(extensions: state.extensions)
+            Color.clear.frame(width: 72, height: 1)
         }
         .padding(.horizontal, DS.Spacing.xs)
         .frame(height: 44)
