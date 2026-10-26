@@ -233,7 +233,8 @@ final class WebViewController: NSObject, WKNavigationDelegate, WKUIDelegate {
 
     func webViewDidClose(_ webView: WKWebView) {
         guard let tab, let state, tab.webView === webView else { return }
-        state.closeTab(tab)
+        // A page closing itself shouldn't remove a pinned tab.
+        if tab.isPinned { state.unloadTab(tab) } else { state.closeTab(tab) }
     }
 
     func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String,

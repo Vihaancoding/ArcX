@@ -62,6 +62,7 @@ targets:
     scheme:
       testTargets:
         - ArcXTests
+        - ArcXUITests
 
   ArcXTests:
     type: bundle.unit-test
@@ -78,3 +79,22 @@ targets:
         CODE_SIGN_IDENTITY: "-"
         DEVELOPMENT_TEAM: ""
         GENERATE_INFOPLIST_FILE: YES
+
+  ArcXUITests:
+    type: bundle.ui-testing
+    platform: macOS
+    deploymentTarget: "15.0"
+    sources:
+      - path: ArcXUITests
+    dependencies:
+      - target: ArcX
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: local.arcx.browser.uitests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: ArcX
+        CODE_SIGN_STYLE: Automatic
+        CODE_SIGN_IDENTITY: "-"
+        DEVELOPMENT_TEAM: ""
+        ENABLE_HARDENED_RUNTIME: NO
+        SWIFT_EMIT_LOC_STRINGS: NO
