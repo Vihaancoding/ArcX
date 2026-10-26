@@ -24,6 +24,7 @@ private struct GeneralSettingsView: View {
     @AppStorage(SearchEngine.defaultsKey) private var searchEngine = SearchEngine.google.rawValue
     @AppStorage(BrowserState.archiveHoursKey) private var archiveHours = BrowserState.defaultArchiveHours
     @AppStorage("quietSidebar") private var quietSidebar = true
+    @AppStorage(DS.Sidebar.widthKey) private var sidebarWidth = DS.Sidebar.defaultWidth
 
     private let options: [(String, Int)] = [
         ("1 minute", 1), ("5 minutes", 5), ("10 minutes", 10), ("15 minutes", 15),
@@ -63,6 +64,22 @@ private struct GeneralSettingsView: View {
                     .foregroundStyle(.secondary)
             }
             Section("Appearance") {
+                LabeledContent("Sidebar width") {
+                    HStack {
+                        Slider(value: $sidebarWidth, in: DS.Sidebar.minWidth...DS.Sidebar.maxWidth) {
+                            EmptyView()
+                        } minimumValueLabel: {
+                            Text("Thin")
+                        } maximumValueLabel: {
+                            Text("Wide")
+                        }
+                        Button("Reset") { sidebarWidth = DS.Sidebar.defaultWidth }
+                            .disabled(sidebarWidth == DS.Sidebar.defaultWidth)
+                    }
+                }
+                Text("You can also drag the sidebar's right edge. Double-click the edge to reset.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
                 Toggle("Quiet sidebar while reading", isOn: $quietSidebar)
                 Text("The sidebar softens when your pointer leaves it, so the page stays in focus. Swipe with two fingers over the sidebar to switch spaces.")
                     .font(.caption)
