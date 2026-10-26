@@ -22,6 +22,7 @@ struct BrowserWindowView: View {
                 HStack(spacing: 0) {
                     if showsSidebar {
                         SidebarView()
+                            .environment(\.anchorsIconPicker, true)
                             .frame(width: sidebarWidth)
                             .overlay(alignment: .trailing) {
                                 SidebarResizeHandle(width: $preferredSidebarWidth, isResizing: $resizingSidebar,
@@ -87,6 +88,16 @@ struct BrowserWindowView: View {
                 }
             }
             .animation(DS.Motion.standard, value: showsSidebar)
+            // Without a docked sidebar there's no tab row to anchor a popover to.
+            .sheet(isPresented: Binding(
+                get: { state.iconPickerTabID != nil && !showsSidebar },
+                set: { if !$0 { state.hideIconPicker() } }
+            )) {
+                if let tab = state.iconPickerTab {
+                    TabIconPicker(tab: tab)
+                        .environmentObject(state)
+                }
+            }
         }
         .background {
             WindowBackground()
@@ -103,6 +114,10 @@ struct BrowserWindowView: View {
         }
         .task {
             state.start()
+            if UITestSupport.isActive {
+                try? await Task.sleep(for: .milliseconds(300))
+                UITestSupport.fitMainWindowToScreen()
+            }
         }
     }
 }

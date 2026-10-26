@@ -87,7 +87,7 @@ struct StartPageView: View {
         if !pinned.isEmpty {
             HStack(spacing: DS.Spacing.lg) {
                 ForEach(pinned) { tab in
-                    DestinationTile(title: tab.displayTitle, pageURL: tab.url, faviconURL: tab.faviconURL) {
+                    DestinationTile(tab: tab) {
                         withAnimation(DS.Motion.quick) { state.select(tab) }
                     }
                 }
@@ -150,23 +150,21 @@ private struct SpaceChip: View {
 }
 
 private struct DestinationTile: View {
-    let title: String
-    let pageURL: URL?
-    let faviconURL: URL?
+    @ObservedObject var tab: BrowserTab
     let action: () -> Void
     @State private var hovering = false
 
     var body: some View {
         Button(action: action) {
             VStack(spacing: DS.Spacing.xs) {
-                FaviconView(faviconURL: faviconURL, pageURL: pageURL, size: 22)
+                TabIconView(tab: tab, size: 22)
                     .frame(width: 52, height: 52)
                     .background(
                         RoundedRectangle(cornerRadius: DS.Radius.panel, style: .continuous)
                             .fill(hovering ? DS.Palette.itemSelected : DS.Palette.fill)
                     )
                     .scaleEffect(hovering ? 1.04 : 1)
-                Text(title)
+                Text(tab.displayTitle)
                     .font(.system(size: 11))
                     .foregroundStyle(DS.Palette.textSecondary)
                     .lineLimit(1)

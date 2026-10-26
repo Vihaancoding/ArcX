@@ -27,3 +27,48 @@ jobs:
           xcodebuild -project ArcX.xcodeproj -scheme ArcX -configuration Debug \
             -destination 'platform=macOS,arch=arm64' build 2>&1 | tee build.log | grep -E "error:|warning: .*(MainActor|Sendable)|BUILD (SUCCEEDED|FAILED)" || true
           grep -q "BUILD SUCCEEDED" build.log
+      - name: UI tests (drag and drop)
+        run: |
+          set -o pipefail
+          xcodebuild -project ArcX.xcodeproj -scheme ArcX -configuration Debug \
+            -destination 'platform=macOS,arch=arm64' -resultBundlePath TestResults.xcresult \
+            test 2>&1 | tee test.log | grep -E "error:|Test Case|Executed|TEST (SUCCEEDED|FAILED)|XCTAssert|DROP-LOG" || true
+          grep -q "TEST SUCCEEDED" test.log
+      - name: Export screenshots
+        if: always()
+        run: |
+          mkdir -p screenshots
+          if [ -d TestResults.xcresult ]; then
+            xcrun xcresulttool export attachments --path TestResults.xcresult --output-path screenshots || true
+          fi
+          ls -la screenshots
+      - name: Print screenshots and UI hierarchy to the log
+        if: always()
+        run: |
+          # The artifact is the real deliverable; this copy lets log-only readers see the results.
+          cd screenshots
+          [ -f manifest.json ] && cat manifest.json
+          for f in *.txt; do [ -f "$f" ] && { echo "::group::$f"; cat "$f"; echo "::endgroup::"; }; done
+          mkdir -p small
+          for f in *.png; do
+            [ -f "$f" ] || continue
+            sips -s format jpeg -s formatOptions 60 --resampleWidth 900 "$f" --out "small/$f.jpg" >/dev/null
+            echo "SCREENSHOT-B64 $f $(base64 -i "small/$f.jpg" | tr -d '\n')"
+          done
+          rm -rf small
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ui-test-screenshots
+          path: screenshots
+          if-no-files-found: warn
+      - name: Upload test logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ui-test-logs
+          path: |
+            build.log
+            test.log
+          if-no-files-found: ignore

@@ -76,7 +76,8 @@ struct HistoryView: View {
     private var archivedList: some View {
         List(filteredArchive) { item in
             HStack(spacing: 10) {
-                FaviconView(faviconURL: item.faviconURL, pageURL: item.url, size: 16)
+                TabIconView(customIcon: item.customIcon, customIconColor: item.customIconColor,
+                            faviconURL: item.faviconURL, pageURL: item.url, size: 16)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(item.title).lineLimit(1)
                     Text("\(item.spaceName) · \(item.url.host() ?? item.url.absoluteString)")

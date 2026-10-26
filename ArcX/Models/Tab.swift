@@ -12,6 +12,10 @@ final class BrowserTab: ObservableObject, Identifiable {
     @Published var faviconURL: URL?
     @Published var isPinned: Bool
     @Published var folder: String?
+    /// Emoji or SF Symbol name shown instead of the favicon (nil = website icon).
+    @Published var customIcon: String?
+    /// "#RRGGBB" tint used when `customIcon` is an SF Symbol.
+    @Published var customIconColor: String?
 
     @Published var isLoading = false
     @Published var progress: Double = 0
@@ -51,6 +55,8 @@ final class BrowserTab: ObservableObject, Identifiable {
         zoom = record.zoom ?? 1
         savedInteractionState = record.interactionState
         lastActive = record.lastActive ?? Date()
+        customIcon = record.customIcon
+        customIconColor = record.customIconColor
     }
 
     var record: TabRecord {
@@ -63,7 +69,9 @@ final class BrowserTab: ObservableObject, Identifiable {
             scrollY: scrollY > 0 ? scrollY : nil,
             zoom: zoom == 1 ? nil : zoom,
             interactionState: (webView?.interactionState as? Data) ?? savedInteractionState,
-            lastActive: lastActive
+            lastActive: lastActive,
+            customIcon: customIcon,
+            customIconColor: customIconColor
         )
     }
 

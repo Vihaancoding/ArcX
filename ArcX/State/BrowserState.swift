@@ -11,6 +11,7 @@ struct ClosedTab {
     let record: TabRecord
     let spaceID: UUID
     let index: Int
+    var pinned = false
 }
 
 /// Central app state (MVVM view model). All tab/space mutations go through here.
@@ -40,7 +41,17 @@ final class BrowserState: ObservableObject {
     @Published private(set) var findFocusToken = UUID()
 
     @Published var splitTabID: UUID?
+    /// Tab whose "Change Icon…" picker is open.
+    @Published var iconPickerTabID: UUID?
     @Published private(set) var closedTabs: [ClosedTab] = []
+
+    /// The sidebar tab or favorite being dragged right now, recorded when the drag starts so
+    /// drops can resolve it without waiting on the pasteboard. Cleared on drop, or on the next
+    /// mouse-down / key-down if the drag was cancelled.
+    @Published private(set) var draggingTabID: UUID?
+    @Published private(set) var draggingFavoriteID: UUID?
+    private(set) var dragStartedAt: Date?
+    private var dragEndMonitor: Any?
 
     let downloads = DownloadManager()
     let contentBlocker = ContentBlocker()
@@ -104,6 +115,7 @@ final class BrowserState: ObservableObject {
         if let tab = selectedTab { wake(tab) }
         sleepManager.start()
         swipe.start()
+        startDragEndMonitor()
         Task {
             await contentBlocker.load()
             applyContentBlocker()
@@ -111,6 +123,10 @@ final class BrowserState: ObservableObject {
     }
 
     private func restore() {
+        if UITestSupport.isActive {
+            seedForUITests()
+            return
+        }
         if let session = Persistence.load(SessionRecord.self, from: Persistence.sessionFile) {
             spaces = session.spaces.map { Space(record: $0) }
             selectedSpaceID = session.selectedSpaceID
@@ -128,6 +144,19 @@ final class BrowserState: ObservableObject {
         history = Persistence.load([HistoryEntry].self, from: Persistence.historyFile) ?? []
         bookmarks = Persistence.load([Bookmark].self, from: Persistence.bookmarksFile) ?? []
         archivedTabs = Persistence.load([ArchivedTab].self, from: Persistence.archiveFile) ?? []
+    }
+
+    /// Fixed session for ArcXUITests: "Personal" with Today tabs Alpha, Beta, Gamma (Gamma
+    /// selected), no pinned tabs, one favorite, and an empty "Work" space.
+    private func seedForUITests() {
+        let tabs = ["Alpha", "Beta", "Gamma"].map { BrowserTab(url: UITestSupport.page($0), title: $0) }
+        let personal = Space(name: "Personal", colorHex: Space.palette[0], icon: Space.icons[0],
+                             tabs: tabs, selectedTabID: tabs[2].id)
+        let work = Space(name: "Work", colorHex: Space.palette[5], icon: Space.icons[1])
+        spaces = [personal, work]
+        selectedSpaceID = personal.id
+        favorites = [Bookmark(title: "Example", url: URL(string: "https://example.com/")!)]
+        sidebarVisible = true
     }
 
     func scheduleSave() {
@@ -360,43 +389,60 @@ final class BrowserState: ObservableObject {
         }
     }
 
+    /// ⌘W. Like Arc, a pinned tab is unloaded rather than removed; Today tabs close.
     func closeSelectedTab() {
         if let tab = selectedTab {
-            closeTab(tab)
+            if tab.isPinned { unloadTab(tab) } else { closeTab(tab) }
         } else {
             NSApp.keyWindow?.performClose(nil)
         }
     }
 
+    /// Removes the tab, pinned or not. ⇧⌘T brings it back to the same place.
     func closeTab(_ tab: BrowserTab) {
         guard let space = space(containing: tab) else { return }
         let wasSelected = space.selectedTabID == tab.id
         if splitTabID == tab.id { splitTabID = nil }
+        if iconPickerTabID == tab.id { iconPickerTabID = nil }
         var nextIndex = 0
 
         if tab.isPinned {
-            // Like Arc: closing a pinned tab unloads it but keeps it pinned.
-            tab.detachWebView()
-            tab.setSnapshot(nil, bytes: 0)
+            let index = space.pinnedTabs.firstIndex { $0 === tab } ?? 0
+            closedTabs.append(ClosedTab(record: tab.record, spaceID: space.id, index: index, pinned: true))
+            space.pinnedTabs.removeAll { $0 === tab }
         } else {
             let index = space.tabs.firstIndex { $0 === tab } ?? 0
             nextIndex = index
             closedTabs.append(ClosedTab(record: tab.record, spaceID: space.id, index: index))
-            if closedTabs.count > 50 { closedTabs.removeFirst() }
             space.tabs.removeAll { $0 === tab }
-            tab.detachWebView()
         }
+        if closedTabs.count > 50 { closedTabs.removeFirst() }
+        tab.detachWebView()
 
         if wasSelected {
-            if !space.tabs.isEmpty {
-                let next = space.tabs[min(nextIndex, space.tabs.count - 1)]
-                space.selectedTabID = nil
-                select(next)
-            } else {
-                space.selectedTabID = nil
-            }
+            selectNextTab(in: space, near: nextIndex)
         }
         scheduleSave()
+    }
+
+    /// Frees a pinned tab's web view but keeps it pinned (Arc's ⌘W on a pinned tab).
+    func unloadTab(_ tab: BrowserTab) {
+        guard let space = space(containing: tab) else { return }
+        let wasSelected = space.selectedTabID == tab.id
+        if splitTabID == tab.id { splitTabID = nil }
+        tab.detachWebView()
+        tab.setSnapshot(nil, bytes: 0)
+        if wasSelected {
+            selectNextTab(in: space, near: 0)
+        }
+        scheduleSave()
+    }
+
+    private func selectNextTab(in space: Space, near nextIndex: Int) {
+        space.selectedTabID = nil
+        if !space.tabs.isEmpty {
+            select(space.tabs[min(nextIndex, space.tabs.count - 1)])
+        }
     }
 
     func clearUnpinnedTabs(in space: Space) {
@@ -415,15 +461,57 @@ final class BrowserState: ObservableObject {
     func reopenClosedTab() {
         guard let closed = closedTabs.popLast() else { return }
         guard let space = spaces.first(where: { $0.id == closed.spaceID }) ?? currentSpace else { return }
-        let tab = BrowserTab(record: closed.record, pinned: false)
-        space.tabs.insert(tab, at: min(closed.index, space.tabs.count))
+        let tab = BrowserTab(record: closed.record, pinned: closed.pinned)
+        if closed.pinned {
+            space.pinnedTabs.insert(tab, at: min(closed.index, space.pinnedTabs.count))
+        } else {
+            space.tabs.insert(tab, at: min(closed.index, space.tabs.count))
+        }
         select(tab)
         scheduleSave()
     }
 
     func duplicate(_ tab: BrowserTab) {
         guard let url = tab.url else { return }
-        newTab(url: url, in: space(containing: tab))
+        let copy = newTab(url: url, in: space(containing: tab))
+        copy?.customIcon = tab.customIcon
+        copy?.customIconColor = tab.customIconColor
+        scheduleSave()
+    }
+
+    // MARK: Custom tab icons
+
+    var iconPickerTab: BrowserTab? {
+        guard let iconPickerTabID else { return nil }
+        return tab(withID: iconPickerTabID)
+    }
+
+    func showIconPicker(for tab: BrowserTab) {
+        iconPickerTabID = tab.id
+    }
+
+    func hideIconPicker() {
+        iconPickerTabID = nil
+    }
+
+    /// Sets (or with `nil`, resets) a tab's emoji / SF Symbol icon. The tint only applies to symbols.
+    /// Favorites for the same URL follow the tab's icon.
+    func setCustomIcon(_ icon: String?, color: String?, for tab: BrowserTab) {
+        let trimmed = icon?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let value = (trimmed?.isEmpty ?? true) ? nil : trimmed
+        let tint = value.map(SpaceIcon.isSymbol) == true ? color : nil
+        withAnimation(DS.Motion.quick) {
+            tab.customIcon = value
+            tab.customIconColor = tint
+            if let url = tab.url {
+                for index in favorites.indices where favorites[index].url == url {
+                    favorites[index].customIcon = value
+                    favorites[index].customIconColor = tint
+                }
+            }
+        }
+        // Icon changes are rare and deliberate: write them now instead of after the debounce.
+        saveNow(synchronously: false)
     }
 
     func togglePin(_ tab: BrowserTab) {
@@ -502,6 +590,64 @@ final class BrowserState: ObservableObject {
         allTabs.first { $0.id == id }
     }
 
+    // MARK: Drag and drop
+
+    func beginDrag(tab: BrowserTab) {
+        draggingFavoriteID = nil
+        draggingTabID = tab.id
+        dragStartedAt = Date()
+    }
+
+    func beginDrag(favorite: Bookmark) {
+        draggingTabID = nil
+        draggingFavoriteID = favorite.id
+        dragStartedAt = Date()
+    }
+
+    /// Recent drag-and-drop events, kept only under `-ArcXUITest` so the UI test can report
+    /// which drop targets saw a drag (exposed through a hidden "drop-log" element).
+    @Published private(set) var uiTestDropLog: [String] = []
+
+    func logDropEvent(_ event: String) {
+        guard UITestSupport.isActive, uiTestDropLog.last != event else { return }
+        uiTestDropLog.append(event)
+        if uiTestDropLog.count > 40 { uiTestDropLog.removeFirst(uiTestDropLog.count - 40) }
+    }
+
+    func endDrag() {
+        if draggingTabID != nil || draggingFavoriteID != nil { logDropEvent("end drag") }
+        guard draggingTabID != nil || draggingFavoriteID != nil || dragStartedAt != nil else { return }
+        draggingTabID = nil
+        draggingFavoriteID = nil
+        dragStartedAt = nil
+    }
+
+    /// A drag recorded long ago is stale; drops then fall back to the pasteboard contents.
+    private var dragIsFresh: Bool {
+        guard let dragStartedAt else { return false }
+        return Date().timeIntervalSince(dragStartedAt) < 120
+    }
+
+    var draggedTab: BrowserTab? {
+        guard dragIsFresh, let id = draggingTabID else { return nil }
+        return tab(withID: id)
+    }
+
+    var draggedFavorite: Bookmark? {
+        guard dragIsFresh, let id = draggingFavoriteID else { return nil }
+        return favorite(withID: id)
+    }
+
+    /// A drag that ends outside any drop target never reaches a drop handler, so the next
+    /// click or key press clears it. The drag session itself consumes its own mouse events.
+    private func startDragEndMonitor() {
+        guard dragEndMonitor == nil else { return }
+        dragEndMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown, .keyDown]) { [weak self] event in
+            MainActor.assumeIsolated { self?.endDrag() }
+            return event
+        }
+    }
+
     func selectAdjacentTab(offset: Int) {
         guard let space = currentSpace else { return }
         let ordered = space.allTabs
@@ -523,9 +669,41 @@ final class BrowserState: ObservableObject {
     // MARK: Favorites & bookmarks
 
     func addToFavorites(_ tab: BrowserTab) {
-        guard let url = tab.url, !favorites.contains(where: { $0.url == url }) else { return }
-        favorites.append(Bookmark(title: tab.displayTitle, url: url))
+        addToFavorites(tab, at: nil)
+    }
+
+    /// Adds the tab's page as a favorite at `index` (nil = end). The tab stays open.
+    /// If the page already is a favorite, that favorite moves to `index` instead.
+    func addToFavorites(_ tab: BrowserTab, at index: Int?) {
+        guard let url = tab.url else { return }
+        addFavorite(Bookmark(title: tab.displayTitle, url: url,
+                             customIcon: tab.customIcon, customIconColor: tab.customIconColor), at: index)
+    }
+
+    func addFavorite(_ bookmark: Bookmark, at index: Int?) {
+        var item = bookmark
+        var target = index ?? favorites.count
+        if let existing = favorites.firstIndex(where: { $0.url == bookmark.url }) {
+            // "Add to Favorites" on a page that already is one changes nothing.
+            guard index != nil else { return }
+            item = favorites.remove(at: existing)
+            if existing < target { target -= 1 }
+        }
+        favorites.insert(item, at: min(max(0, target), favorites.count))
         scheduleSave()
+    }
+
+    /// Reorders favorites. `before == nil` moves the favorite to the end.
+    func moveFavorite(_ favorite: Bookmark, before anchor: Bookmark?) {
+        guard anchor?.id != favorite.id, let from = favorites.firstIndex(where: { $0.id == favorite.id }) else { return }
+        let item = favorites.remove(at: from)
+        let index = anchor.flatMap { a in favorites.firstIndex { $0.id == a.id } } ?? favorites.count
+        favorites.insert(item, at: index)
+        scheduleSave()
+    }
+
+    func favorite(withID id: UUID) -> Bookmark? {
+        favorites.first { $0.id == id }
     }
 
     func removeFavorite(_ favorite: Bookmark) {
@@ -537,8 +715,16 @@ final class BrowserState: ObservableObject {
         if let existing = currentSpace?.allTabs.first(where: { $0.url?.host() == favorite.url.host() && $0.url == favorite.url }) {
             select(existing)
         } else {
-            newTab(url: favorite.url)
+            openFavoriteInNewTab(favorite)
         }
+    }
+
+    /// Opens a favorite in a new tab that carries the favorite's custom icon.
+    func openFavoriteInNewTab(_ favorite: Bookmark) {
+        let tab = newTab(url: favorite.url)
+        tab?.customIcon = favorite.customIcon
+        tab?.customIconColor = favorite.customIconColor
+        scheduleSave()
     }
 
     @discardableResult
@@ -619,6 +805,7 @@ final class BrowserState: ObservableObject {
         }
         splitTabID = nil
         findBarVisible = false
+        iconPickerTabID = nil
         selectedSpaceID = space.id
         if let tab = space.selectedTab {
             wake(tab)
@@ -664,7 +851,8 @@ final class BrowserState: ObservableObject {
             for tab in stale {
                 if let url = tab.url {
                     archivedTabs.append(ArchivedTab(title: tab.displayTitle, url: url, faviconURL: tab.faviconURL,
-                                                    spaceName: space.name, archivedAt: now))
+                                                    spaceName: space.name, archivedAt: now,
+                                                    customIcon: tab.customIcon, customIconColor: tab.customIconColor))
                 }
                 if space.selectedTabID == tab.id { space.selectedTabID = nil }
                 tab.detachWebView()
@@ -679,10 +867,26 @@ final class BrowserState: ObservableObject {
         }
     }
 
+    /// Moves a tab (pinned or not) to History › Archived and closes it.
+    func archiveTab(_ tab: BrowserTab) {
+        guard let space = space(containing: tab) else { return }
+        if let url = tab.url {
+            archivedTabs.append(ArchivedTab(title: tab.displayTitle, url: url, faviconURL: tab.faviconURL,
+                                            spaceName: space.name, archivedAt: Date(),
+                                            customIcon: tab.customIcon, customIconColor: tab.customIconColor))
+            if archivedTabs.count > 2000 { archivedTabs.removeFirst(archivedTabs.count - 2000) }
+            archiveDirty = true
+        }
+        closeTab(tab)
+    }
+
     func restoreArchived(_ item: ArchivedTab) {
         archivedTabs.removeAll { $0.id == item.id }
         archiveDirty = true
-        newTab(url: item.url)
+        let tab = newTab(url: item.url)
+        tab?.customIcon = item.customIcon
+        tab?.customIconColor = item.customIconColor
+        scheduleSave()
     }
 
     func clearArchive() {
