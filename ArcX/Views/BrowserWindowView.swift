@@ -6,6 +6,8 @@ import SwiftUI
 struct BrowserWindowView: View {
     @EnvironmentObject private var state: BrowserState
     @State private var peekingSidebar = false
+    @State private var peekHovering = false
+    @State private var resizingSidebar = false
     @AppStorage(DS.Sidebar.widthKey) private var preferredSidebarWidth = DS.Sidebar.defaultWidth
 
     var body: some View {
@@ -22,7 +24,8 @@ struct BrowserWindowView: View {
                         SidebarView()
                             .frame(width: sidebarWidth)
                             .overlay(alignment: .trailing) {
-                                SidebarResizeHandle(width: $preferredSidebarWidth, current: sidebarWidth)
+                                SidebarResizeHandle(width: $preferredSidebarWidth, isResizing: $resizingSidebar,
+                                                    current: sidebarWidth)
                                     .offset(x: DS.Spacing.xs / 2)
                             }
                             .transition(.move(edge: .leading).combined(with: .opacity))
@@ -53,6 +56,10 @@ struct BrowserWindowView: View {
                     if peekingSidebar {
                         SidebarView()
                             .frame(width: sidebarWidth)
+                            .overlay(alignment: .trailing) {
+                                SidebarResizeHandle(width: $preferredSidebarWidth, isResizing: $resizingSidebar,
+                                                    current: sidebarWidth)
+                            }
                             .background(VisualEffectBackground(material: .menu, blendingMode: .withinWindow))
                             .clipShape(RoundedRectangle(cornerRadius: DS.Radius.panel, style: .continuous))
                             .overlay(
@@ -63,7 +70,9 @@ struct BrowserWindowView: View {
                             .padding(.vertical, DS.Spacing.xs)
                             .padding(.leading, DS.Spacing.xs)
                             .onHover { inside in
-                                if !inside { peekingSidebar = false }
+                                peekHovering = inside
+                                // Keep the overlay open while its edge is being dragged.
+                                if !inside && !resizingSidebar { peekingSidebar = false }
                             }
                             .transition(.move(edge: .leading).combined(with: .opacity))
                     }
@@ -89,6 +98,9 @@ struct BrowserWindowView: View {
         .onChange(of: state.sidebarVisible) {
             peekingSidebar = false
         }
+        .onChange(of: resizingSidebar) {
+            if !resizingSidebar && !peekHovering { peekingSidebar = false }
+        }
         .task {
             state.start()
         }
@@ -99,6 +111,7 @@ struct BrowserWindowView: View {
 /// double-click to reset.
 private struct SidebarResizeHandle: View {
     @Binding var width: Double
+    @Binding var isResizing: Bool
     let current: CGFloat
     @State private var startWidth: Double?
 
@@ -113,9 +126,13 @@ private struct SidebarResizeHandle: View {
                     .onChanged { value in
                         let start = startWidth ?? Double(current)
                         startWidth = start
+                        isResizing = true
                         width = min(DS.Sidebar.maxWidth, max(DS.Sidebar.minWidth, start + value.translation.width))
                     }
-                    .onEnded { _ in startWidth = nil }
+                    .onEnded { _ in
+                        startWidth = nil
+                        isResizing = false
+                    }
             )
             .onTapGesture(count: 2) { width = DS.Sidebar.defaultWidth }
             .help("Drag to resize the sidebar · double-click to reset")
