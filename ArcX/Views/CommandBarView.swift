@@ -271,6 +271,9 @@ struct CommandBarView: View {
             }
             add("Copy Link", "link", "⇧⌘C", keywords: "url share") { state.copyCurrentLink() }
             add("Find on Page", "doc.text.magnifyingglass", "⌘F", keywords: "search text") { state.showFindBar() }
+            add("Picture in Picture", "pip.enter", "⌥⌘P", keywords: "pip video float player") {
+                state.togglePictureInPicture()
+            }
         }
         add("Switch Space…", "square.stack", "⇧⌘P", keywords: "workspace") {
             Task { @MainActor in state.showCommandBar(newTab: false, scope: .spaces) }
@@ -287,6 +290,9 @@ struct CommandBarView: View {
             openWindow(id: "arc-import")
         }
         add("Tab Memory", "memorychip", "⌥⌘M", keywords: "debug sleep performance") { openWindow(id: "memory") }
+        add("Passwords…", "key", nil, keywords: "keychain autofill login sign in") {
+            NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil)
+        }
         add("Settings…", "gearshape", "⌘,", keywords: "preferences search engine") {
             NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil)
         }
