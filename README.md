@@ -20,7 +20,7 @@ open ArcX.xcodeproj
 
 In Xcode, pick the **ArcX** scheme and **My Mac**, then press **⌘R**.
 Press **⌘U** to run the unit tests (`ArcXTests/`), which check that custom tab icons survive
-saving and loading the session.
+saving and loading the session, and the profile rules (first run, migration, isolation, deletion).
 
 Signing is preset to *Sign to Run Locally* (`CODE_SIGN_IDENTITY = "-"`). If Xcode asks, open
 **Target ArcX › Signing & Capabilities** and either leave *Sign to Run Locally* selected or choose
@@ -53,6 +53,17 @@ your free *Personal Team* (Xcode › Settings › Accounts › add your Apple ID
   `Support/DesignSystem.swift`.
 * **Spaces.** Swipe with two fingers over the sidebar to switch spaces, or use ⌃1…9, ⌥⌘← / ⌥⌘→,
   ⌘⇧P, or the space bar. The sidebar follows your fingers. The active-space indicator slides between icons.
+* **Profiles.** A profile holds its own cookies, logins, website storage, cache and history. Every
+  Space uses one profile and several spaces can share one, so switching spaces switches the profile;
+  there is no separate profile switcher. Pick a space's profile in the New Space dialog (or create a
+  profile right there), or right-click a space › *Space Settings…* to rename, recolor, move it to
+  another profile (its tabs reload signed in as that profile) or delete it. Settings › Profiles lists
+  every profile with the spaces using it, and creates, renames and deletes profiles. A profile can't
+  be deleted while a space uses it.
+* **Favorites** belong to no space. Like Arc, opening a favorite opens one tab for it per profile,
+  and every space on that profile shows that same tab (page, scroll position, back/forward), so
+  switching spaces never duplicates it. Spaces on another profile get their own tab for the
+  favorite, so logins stay apart. ⌘W unloads a favorite's tab; removing the favorite closes it.
 * **Drag and drop.** Reorder tabs. Drop a tab above the divider (or on it) to pin it, below to unpin it.
   Drop it on a space icon to move it to that space. Insertion points and targets are highlighted.
 * **Custom tab icons.** Like Arc, any tab can show an emoji or an SF Symbol instead of its favicon.
@@ -110,8 +121,10 @@ ArcX/
 The tab model is `BrowserTab` and not `Tab`, because SwiftUI on macOS 15 already has a `Tab` type.
 
 Data is stored in `~/Library/Containers/local.arcx.browser/Data/Library/Application Support/ArcX/`
-(`session.json`, `history.json`, `bookmarks.json`, `archive.json`). Each Space has its own persistent
-`WKWebsiteDataStore(forIdentifier:)`.
+(`session.json` with profiles and spaces, `history.json`, `bookmarks.json`, `archive.json`). Each
+Profile has its own persistent `WKWebsiteDataStore(forIdentifier:)`, keyed by the profile's id, and
+every tab's web view uses its space's profile store. Sessions from before profiles turn each space
+into a profile of its own that keeps the space's old data store, so nobody is signed out.
 
 ## How WebKit's advantages are kept
 
@@ -154,8 +167,9 @@ switch away from a few tabs. Then press *Run Sleep Check Now*, or wait. In Activ
 3. **Optional and sensitive: Passwords & Cookies.** This is behind a confirmation screen that explains the
    risk. It reads the "Arc Safe Storage" Keychain item, and macOS asks you to allow that. It derives the
    key with PBKDF2-SHA1 (salt `saltysalt`, 1003 rounds) and decrypts Chromium's `v10` AES-128-CBC values.
-   Passwords go only into your login Keychain. Cookies go only into the matching space's
-   `WKHTTPCookieStore`. Nothing decrypted is logged or written anywhere else.
+   Passwords go only into your login Keychain. Cookies go only into the matching profile's
+   `WKHTTPCookieStore` (Arc's Default profile maps to the first ArcX profile; other Arc profiles
+   become ArcX profiles of their own when their spaces are imported). Nothing decrypted is logged or written anywhere else.
    **Safer alternative:** export passwords from Arc as CSV and use **Import Passwords CSV…**, then delete the CSV.
 4. A summary lists what was imported, what was skipped, and any errors.
 

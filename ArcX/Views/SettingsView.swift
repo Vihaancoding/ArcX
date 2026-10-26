@@ -6,6 +6,8 @@ struct SettingsView: View {
         TabView {
             GeneralSettingsView()
                 .tabItem { Label("General", systemImage: "gearshape") }
+            ProfilesSettingsView()
+                .tabItem { Label("Profiles", systemImage: "person.2") }
             PrivacySettingsView()
                 .tabItem { Label("Privacy", systemImage: "hand.raised") }
             ImportSettingsView()
@@ -109,14 +111,14 @@ private struct PrivacySettingsView: View {
                     .foregroundStyle(.secondary)
             }
             Section("Website data") {
-                if let space = state.currentSpace {
-                    LabeledContent("Current space", value: space.name)
-                    Button(clearing ? "Clearing…" : "Clear Cookies & Website Data for “\(space.name)”") {
+                if let profile = state.currentProfile {
+                    LabeledContent("Current profile", value: profile.name)
+                    Button(clearing ? "Clearing…" : "Clear Cookies & Website Data for “\(profile.name)”") {
                         clearing = true
                         Task {
-                            await state.clearWebsiteData(for: space)
+                            await state.clearWebsiteData(for: profile)
                             clearing = false
-                            cleared = "Cleared website data for \(space.name)."
+                            cleared = "Cleared website data for \(profile.name)."
                         }
                     }
                     .disabled(clearing)
@@ -124,7 +126,7 @@ private struct PrivacySettingsView: View {
                 if let cleared {
                     Text(cleared).font(.caption).foregroundStyle(.secondary)
                 }
-                Text("Every space has its own isolated, persistent cookie and storage container.")
+                Text("Every profile has its own isolated, persistent cookie and storage container. Manage profiles in Settings › Profiles.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -133,6 +135,152 @@ private struct PrivacySettingsView: View {
         .onChange(of: blockerEnabled) {
             state.applyContentBlocker()
         }
+    }
+}
+
+/// Lists every profile with the spaces that use it. Profiles are created, renamed and deleted
+/// here; which profile a space uses is chosen in that space's settings.
+private struct ProfilesSettingsView: View {
+    @EnvironmentObject private var state: BrowserState
+    @State private var editing: ProfileEdit?
+    @State private var profileToDelete: Profile?
+
+    /// The create / rename prompt: `profile == nil` creates a new profile.
+    private struct ProfileEdit: Identifiable {
+        let id = UUID()
+        var profile: Profile?
+        var name: String
+    }
+
+    var body: some View {
+        Form {
+            Section {
+                ForEach(state.profiles) { profile in
+                    ProfileRow(profile: profile,
+                               spaces: state.spaces(using: profile),
+                               isCurrent: profile.id == state.currentProfile?.id,
+                               canDelete: state.canDeleteProfile(profile),
+                               rename: { editing = ProfileEdit(profile: profile, name: profile.name) },
+                               delete: { profileToDelete = profile })
+                }
+            } header: {
+                HStack {
+                    Text("Profiles")
+                    Spacer()
+                    Button {
+                        editing = ProfileEdit(profile: nil, name: "")
+                    } label: {
+                        Label("New Profile…", systemImage: "plus")
+                    }
+                    .accessibilityIdentifier("new-profile-button")
+                }
+            } footer: {
+                Text("Each profile keeps its own cookies, logins, website storage, cache and history. A space uses one profile, and several spaces can share one. Switching spaces switches the profile. To move a space to another profile, right-click it in the sidebar and choose Space Settings…. A profile can only be deleted once no space uses it.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .formStyle(.grouped)
+        .sheet(item: $editing) { edit in
+            ProfileNameSheet(title: edit.profile == nil ? "New Profile" : "Rename Profile",
+                             actionTitle: edit.profile == nil ? "Create" : "Rename",
+                             name: edit.name) { name in
+                if let profile = edit.profile {
+                    state.renameProfile(profile, to: name)
+                } else {
+                    state.addProfile(name: name)
+                }
+            }
+        }
+        .alert("Delete the profile “\(profileToDelete?.name ?? "")”?", isPresented: Binding(
+            get: { profileToDelete != nil },
+            set: { if !$0 { profileToDelete = nil } }
+        )) {
+            Button("Delete", role: .destructive) {
+                if let profile = profileToDelete { state.deleteProfile(profile) }
+                profileToDelete = nil
+            }
+            Button("Cancel", role: .cancel) { profileToDelete = nil }
+        } message: {
+            Text("Its cookies, logins, website data and history will be removed. This can’t be undone.")
+        }
+    }
+}
+
+private struct ProfileRow: View {
+    @ObservedObject var profile: Profile
+    let spaces: [Space]
+    let isCurrent: Bool
+    let canDelete: Bool
+    let rename: () -> Void
+    let delete: () -> Void
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "person.crop.circle")
+                .font(.system(size: 18))
+                .foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 6) {
+                    Text(profile.name)
+                    if isCurrent {
+                        Text("Current")
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                Text(spaces.isEmpty ? "Not used by any space" : "Used by " + spaces.map { $0.name }.joined(separator: ", "))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
+            }
+            Spacer()
+            Button("Rename…", action: rename)
+                .buttonStyle(.borderless)
+            Button(role: .destructive, action: delete) {
+                Image(systemName: "trash")
+            }
+            .buttonStyle(.borderless)
+            .disabled(!canDelete)
+            .help(canDelete ? "Delete this profile"
+                  : spaces.isEmpty ? "The last profile can’t be deleted."
+                  : "In use by a space. Move those spaces to another profile first.")
+        }
+        .accessibilityIdentifier("profile-\(profile.name)")
+    }
+}
+
+private struct ProfileNameSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    let title: String
+    let actionTitle: String
+    @State var name: String
+    let commit: (String) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text(title)
+                .font(.title2.weight(.semibold))
+            TextField("Profile name", text: $name)
+                .textFieldStyle(.roundedBorder)
+                .onSubmit(save)
+            HStack {
+                Spacer()
+                Button("Cancel") { dismiss() }
+                    .keyboardShortcut(.cancelAction)
+                Button(actionTitle, action: save)
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
+            }
+        }
+        .padding(22)
+        .frame(width: 340)
+    }
+
+    private func save() {
+        guard !name.trimmingCharacters(in: .whitespaces).isEmpty else { return }
+        commit(name)
+        dismiss()
     }
 }
 

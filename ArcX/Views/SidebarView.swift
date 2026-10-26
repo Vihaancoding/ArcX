@@ -430,11 +430,19 @@ private struct FavoriteTile: View {
     @State private var hovering = false
     @State private var dropTargeted = false
 
-    private var isActive: Bool { state.selectedTab?.url == favorite.url }
+    /// The favorite's own tab in the current profile, shared by every space on that profile.
+    private var favoriteTab: BrowserTab? {
+        state.currentProfile.flatMap { state.favoriteTab(for: favorite, in: $0) }
+    }
+
+    private var isActive: Bool {
+        guard let selected = state.selectedTab else { return false }
+        return selected === favoriteTab || selected.url == favorite.url
+    }
 
     /// The open tab for this site, if any; its title drives the notification dot.
     private var openTab: BrowserTab? {
-        state.currentSpace?.allTabs.first { $0.url?.host() == favorite.url.host() }
+        favoriteTab ?? state.currentSpace?.allTabs.first { $0.url?.host() == favorite.url.host() }
     }
 
     var body: some View {
@@ -693,8 +701,9 @@ private struct SpaceHeader: View {
             Spacer(minLength: 0)
 
             Menu {
-                Button { state.spaceSheet = .edit(space) } label: { Label("Edit “\(space.name)”…", systemImage: "pencil") }
+                Button { state.spaceSheet = .edit(space) } label: { Label("“\(space.name)” Settings…", systemImage: "gearshape") }
                 Button { state.spaceSheet = .create } label: { Label("New Space…", systemImage: "plus") }
+                Text("Profile: \(state.profile(for: space).name)")
                 Divider()
                 Picker("Archive Open Tabs After", selection: $archiveHours) {
                     Text("12 Hours").tag(12)
