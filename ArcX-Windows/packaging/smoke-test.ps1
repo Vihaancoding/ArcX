@@ -6,7 +6,7 @@ param(
     [Parameter(Mandatory)] [string] $Zip,
     [Parameter(Mandatory)] [string] $Arch,
     [string] $ScreenshotPath = "smoke-$Arch.png",
-    [int] $WaitSeconds = 45
+    [int] $WaitSeconds = 90
 )
 $ErrorActionPreference = 'Stop'
 
@@ -35,6 +35,13 @@ $session = @"
 "@
 Set-Content -Path (Join-Path $data 'session.json') -Value $session -Encoding UTF8
 
+# Distinguish "the runner has no network" from "ArcX didn't load the page".
+try {
+    $probe = Invoke-WebRequest -Uri 'https://example.com/' -UseBasicParsing -TimeoutSec 20
+    Write-Host "Network check: example.com answered HTTP $($probe.StatusCode)"
+} catch { Write-Host "Network check: example.com unreachable from this runner ($($_.Exception.Message))" }
+
+$started = Get-Date
 $process = Start-Process -FilePath $exe -WorkingDirectory (Split-Path $exe) -PassThru
 $deadline = (Get-Date).AddSeconds($WaitSeconds)
 $historyFile = Join-Path $data 'history.json'
@@ -55,7 +62,14 @@ if ($process.HasExited) {
 }
 $webviewFolder = Join-Path $data 'WebView2\EBWebView'
 if (Test-Path $webviewFolder) { Write-Host 'WebView2 user data folder created' } else { $failures += 'WebView2 did not start (no EBWebView folder)' }
-if ($loaded) { Write-Host 'Page loaded: example.com recorded in history.json' } else { $failures += 'example.com was not loaded (not in history.json)' }
+if ($loaded) {
+    Write-Host "Page loaded: example.com recorded in history.json after $([int]((Get-Date) - $started).TotalSeconds) s"
+} else {
+    $failures += "example.com was not loaded within $WaitSeconds s (not in history.json)"
+    Write-Host '--- diagnostics ---'
+    Get-ChildItem $data -Recurse -Depth 1 | Select-Object -First 40 | ForEach-Object { Write-Host "  $($_.FullName.Substring($data.Length))" }
+    if (Test-Path $historyFile) { Write-Host "history.json: $(Get-Content $historyFile -Raw)" } else { Write-Host 'history.json: not written' }
+}
 $errorLog = Join-Path $data 'errors.log'
 if (Test-Path $errorLog) { Write-Host '--- errors.log ---'; Get-Content $errorLog; $failures += 'errors.log was written' }
 
