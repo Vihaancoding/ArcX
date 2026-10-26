@@ -54,6 +54,8 @@ data (tabs, history, cookies), delete the folder %LOCALAPPDATA%\ArcX
 ---------------
 The full test checklist is TESTING.md:
   https://github.com/Vihaancoding/ArcX/blob/windows/ArcX-Windows/TESTING.md
+(The repository is private: sign in to GitHub with an account that has
+access, or just use the copy of TESTING.md in this folder.)
 (You can skip its "Setup" section, which is for building from source.)
 A copy of TESTING.md is included in this folder.
 

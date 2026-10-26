@@ -10,9 +10,11 @@ the current build.
 Spotlight-style command bar and automatic tab sleeping. It is written in C# with WinUI 3 and uses
 Microsoft Edge WebView2 to show web pages.
 
-**Status:** the app compiles in GitHub Actions CI on `windows-latest` for x64 and ARM64, and its core
-logic unit tests pass there. **Nobody has run the app interactively on Windows yet.** Your test pass
-is the first real one, so expect bugs, and please report them with the template at the end.
+**Status:** the app compiles in GitHub Actions CI for x64 and ARM64, and its core logic unit tests pass
+there. Every test-build ZIP is also launch-tested automatically on a real Windows runner of the same
+architecture: the ZIP is extracted, `ArcX.exe` opens its window, WebView2 starts and a page loads.
+**Nobody has used the app interactively yet**, so beyond that check your test pass is the first real
+one. Expect bugs, and please report them with the template at the end.
 
 ---
 
@@ -35,7 +37,8 @@ contains the complete app (self-contained: .NET 8 and the Windows App SDK are in
    * "x64-based processor" (Intel/AMD): **`ArcX-Windows-x64.zip`**
    * "ARM-based processor" (Snapdragon): **`ArcX-Windows-ARM64.zip`**
 2. Download it from the repository's **Releases** page:
-   https://github.com/Vihaancoding/ArcX/releases. Open the newest release named
+   https://github.com/Vihaancoding/ArcX/releases. The repository is **private**, so sign in to
+   GitHub with an account that has been given access first; otherwise the page shows "404". Open the newest release named
    *"ArcX for Windows test build (…)"* and click the ZIP under **Assets**.
    *Alternative:* the same ZIPs are attached to every run of the **ArcX Windows test build**
    workflow under https://github.com/Vihaancoding/ArcX/actions (scroll to *Artifacts*; you must be
