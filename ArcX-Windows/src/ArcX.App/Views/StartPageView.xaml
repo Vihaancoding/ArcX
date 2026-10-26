@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="ArcX.Views.StartPageView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:vm="using:ArcX.ViewModels"
+    xmlns:core="using:ArcX.Core.Models"
+    xmlns:helpers="using:ArcX.Helpers"
+    Background="{ThemeResource ArcContentBrush}">
+
+    <!-- Calm start page: greeting, one search field, space chips, favorites and recent sites. -->
+    <Grid Padding="24">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <StackPanel Grid.Row="1" HorizontalAlignment="Center" Spacing="8" MaxWidth="560">
+            <TextBlock x:Name="GreetingText" HorizontalAlignment="Center" FontFamily="{StaticResource FontDisplay}"
+                       FontSize="{StaticResource FontSizeLargeTitle}" FontWeight="SemiBold" Foreground="{ThemeResource ArcTextPrimaryBrush}" />
+            <TextBlock HorizontalAlignment="Center" FontSize="15" Foreground="{ThemeResource ArcTextSecondaryBrush}" Text="What are you looking for?" Margin="0,0,0,16" />
+            <Grid Height="46" Width="520" Padding="16,0" ColumnSpacing="12" CornerRadius="{StaticResource RadiusPanel}"
+                  Background="{ThemeResource ArcFillBrush}" BorderBrush="{ThemeResource ArcHairlineBrush}" BorderThickness="1">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <FontIcon Glyph="&#xE721;" FontSize="14" Foreground="{ThemeResource ArcTextTertiaryBrush}" />
+                <TextBox x:Name="SearchBox" Grid.Column="1" VerticalAlignment="Center" BorderThickness="0" Background="Transparent"
+                         FontSize="15" KeyDown="OnSearchKeyDown" IsSpellCheckEnabled="False" />
+            </Grid>
+            <ItemsRepeater x:Name="SpaceChips" HorizontalAlignment="Center" Margin="0,16,0,0" ItemsSource="{x:Bind ViewModel.Spaces}">
+                <ItemsRepeater.Layout>
+                    <StackLayout Orientation="Horizontal" Spacing="8" />
+                </ItemsRepeater.Layout>
+                <ItemsRepeater.ItemTemplate>
+                    <DataTemplate x:DataType="vm:SpaceViewModel">
+                        <Button Padding="12,6" CornerRadius="{StaticResource RadiusControl}" Tag="{x:Bind}" Click="OnSpaceChipClick"
+                                BorderThickness="1" BorderBrush="{ThemeResource ArcHairlineBrush}"
+                                Background="{x:Bind helpers:Ui.SpaceButtonBrush(ColorHex), Mode=OneWay}">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <TextBlock Text="{x:Bind helpers:Ui.SpaceIconText(Icon), Mode=OneWay}" FontFamily="{x:Bind helpers:Ui.SpaceIconFont(Icon), Mode=OneWay}"
+                                           FontSize="12" VerticalAlignment="Center" Foreground="{x:Bind helpers:Ui.Brush(ColorHex), Mode=OneWay}" />
+                                <TextBlock Text="{x:Bind Name, Mode=OneWay}" FontSize="13" />
+                            </StackPanel>
+                        </Button>
+                    </DataTemplate>
+                </ItemsRepeater.ItemTemplate>
+            </ItemsRepeater>
+        </StackPanel>
+
+        <StackPanel Grid.Row="3" HorizontalAlignment="Center" Spacing="10" MaxWidth="720">
+            <TextBlock HorizontalAlignment="Center" Style="{StaticResource SectionHeaderTextStyle}" Text="RECENT" x:Name="RecentHeader" />
+            <ItemsRepeater x:Name="RecentRepeater">
+                <ItemsRepeater.Layout>
+                    <UniformGridLayout MinItemWidth="160" MinItemHeight="36" MinColumnSpacing="8" MinRowSpacing="8" MaximumRowsOrColumns="4" />
+                </ItemsRepeater.Layout>
+                <ItemsRepeater.ItemTemplate>
+                    <DataTemplate x:DataType="core:HistoryEntry">
+                        <Button HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="12,0" Height="36"
+                                CornerRadius="{StaticResource RadiusItem}" Background="{ThemeResource ArcFillBrush}" BorderThickness="0"
+                                Tag="{x:Bind Url}" Click="OnRecentClick" ToolTipService.ToolTip="{x:Bind Url}">
+                            <TextBlock Style="{StaticResource RowTextStyle}" FontSize="13" MaxWidth="150" Text="{x:Bind helpers:Ui.Host(Url)}" />
+                        </Button>
+                    </DataTemplate>
+                </ItemsRepeater.ItemTemplate>
+            </ItemsRepeater>
+        </StackPanel>
+    </Grid>
+</UserControl>

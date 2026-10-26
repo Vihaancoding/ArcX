@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="ArcX.Views.CommandBarView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:vm="using:ArcX.ViewModels"
+    xmlns:views="using:ArcX.Views"
+    xmlns:helpers="using:ArcX.Helpers">
+
+    <UserControl.Resources>
+        <DataTemplate x:Key="HeaderTemplate" x:DataType="vm:CommandRowViewModel">
+            <TextBlock Margin="12,10,0,4" Style="{StaticResource SectionHeaderTextStyle}" Text="{x:Bind Header}" />
+        </DataTemplate>
+
+        <DataTemplate x:Key="ResultTemplate" x:DataType="vm:CommandRowViewModel">
+            <Grid Height="40" Padding="12,0" ColumnSpacing="12" CornerRadius="{StaticResource RadiusItem}"
+                  Background="Transparent">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="22" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <Border Grid.ColumnSpan="3" Margin="-12,0" CornerRadius="{StaticResource RadiusItem}"
+                        Background="{ThemeResource ArcItemSelectedBrush}"
+                        Visibility="{x:Bind helpers:Ui.Visible(IsHighlighted), Mode=OneWay}" />
+                <!-- Icon: space color chip, favicon, or Fluent glyph -->
+                <Border Width="22" Height="22" CornerRadius="6" Visibility="{x:Bind helpers:Ui.Visible(IsSpace)}"
+                        Background="{x:Bind helpers:Ui.SpaceChipBrush(SpaceColorHex)}">
+                    <TextBlock Text="{x:Bind helpers:Ui.SpaceIconText(SpaceIcon)}" FontFamily="{x:Bind helpers:Ui.SpaceIconFont(SpaceIcon)}"
+                               FontSize="12" HorizontalAlignment="Center" VerticalAlignment="Center"
+                               Foreground="{x:Bind helpers:Ui.Brush(SpaceColorHex)}" />
+                </Border>
+                <Image Width="16" Height="16" Source="{x:Bind Favicon}" Visibility="{x:Bind helpers:Ui.Visible(HasFavicon)}" />
+                <FontIcon Glyph="{x:Bind Glyph}" FontSize="14" Foreground="{ThemeResource ArcTextSecondaryBrush}"
+                          Visibility="{x:Bind helpers:Ui.VisibleIfNeither(IsSpace, HasFavicon)}" />
+                <StackPanel Grid.Column="1" VerticalAlignment="Center" Orientation="Horizontal" Spacing="8">
+                    <TextBlock Style="{StaticResource RowTextStyle}" MaxWidth="420" Text="{x:Bind Title}" />
+                    <TextBlock Style="{StaticResource SecondaryTextStyle}" VerticalAlignment="Center" MaxWidth="200" Text="{x:Bind Subtitle}" />
+                </StackPanel>
+                <TextBlock Grid.Column="2" Style="{StaticResource ShortcutTextStyle}" Text="{x:Bind Shortcut}" />
+            </Grid>
+        </DataTemplate>
+
+        <views:CommandRowTemplateSelector x:Key="RowSelector"
+                                          HeaderTemplate="{StaticResource HeaderTemplate}"
+                                          ResultTemplate="{StaticResource ResultTemplate}" />
+    </UserControl.Resources>
+
+    <Grid>
+        <!-- Scrim: clicking outside closes the bar. -->
+        <Rectangle Fill="{ThemeResource ArcScrimBrush}" PointerPressed="OnScrimPressed" />
+
+        <Grid x:Name="Panel" Width="640" MaxWidth="640" Margin="16,104,16,16" HorizontalAlignment="Center" VerticalAlignment="Top"
+              CornerRadius="{StaticResource RadiusFloating}" BorderBrush="{ThemeResource ArcHairlineBrush}" BorderThickness="1"
+              Background="{ThemeResource AcrylicInAppFillColorDefaultBrush}">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="56" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+            <Grid Padding="20,0" ColumnSpacing="12" Background="{ThemeResource ArcFloatingBrush}">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <FontIcon Glyph="{x:Bind ViewModel.SearchGlyph, Mode=OneWay}" FontSize="16" Foreground="{ThemeResource ArcTextTertiaryBrush}" />
+                <TextBox x:Name="QueryBox" Grid.Column="1" VerticalAlignment="Center" BorderThickness="0" Background="Transparent"
+                         FontFamily="{StaticResource FontText}" FontSize="{StaticResource FontSizeInput}" Padding="0,4"
+                         PlaceholderText="{x:Bind ViewModel.Placeholder, Mode=OneWay}"
+                         Text="{x:Bind ViewModel.Query, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                         PreviewKeyDown="OnQueryKeyDown" IsSpellCheckEnabled="False" />
+            </Grid>
+            <Grid Grid.Row="1" Background="{ThemeResource ArcFloatingBrush}"
+                  Visibility="{x:Bind helpers:Ui.Visible(ViewModel.HasRows), Mode=OneWay}">
+                <Rectangle Height="1" VerticalAlignment="Top" Fill="{ThemeResource ArcHairlineBrush}" />
+                <ListView x:Name="Results" MaxHeight="420" Padding="8,0,8,8" ItemsSource="{x:Bind ViewModel.Rows}"
+                          ItemTemplateSelector="{StaticResource RowSelector}"
+                          ItemContainerStyle="{StaticResource CommandListViewItemStyle}"
+                          SelectionMode="None" IsItemClickEnabled="True" ItemClick="OnResultClick" />
+            </Grid>
+        </Grid>
+    </Grid>
+</UserControl>

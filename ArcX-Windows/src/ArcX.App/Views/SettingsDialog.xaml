@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ContentDialog
+    x:Class="ArcX.Views.SettingsDialog"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Title="Settings"
+    CloseButtonText="Done"
+    DefaultButton="Close">
+
+    <ScrollViewer MaxHeight="560" VerticalScrollBarVisibility="Auto">
+        <StackPanel Spacing="16" Width="440">
+            <TextBlock Style="{StaticResource SectionHeaderTextStyle}" Text="GENERAL" />
+            <ComboBox Header="Search engine" HorizontalAlignment="Stretch"
+                      ItemsSource="{x:Bind ViewModel.SearchEngineNames}"
+                      SelectedIndex="{x:Bind ViewModel.SearchEngineIndex, Mode=TwoWay}" />
+            <ComboBox Header="Appearance" HorizontalAlignment="Stretch"
+                      ItemsSource="{x:Bind ViewModel.ThemeNames}"
+                      SelectedIndex="{x:Bind ViewModel.ThemeIndex, Mode=TwoWay}" />
+            <NumberBox Header="Archive Today tabs after (hours, 0 = never)" Minimum="0" Maximum="720" SmallChange="1"
+                       SpinButtonPlacementMode="Inline" Value="{x:Bind ViewModel.ArchiveAfterHours, Mode=TwoWay}" />
+
+            <TextBlock Style="{StaticResource SectionHeaderTextStyle}" Text="PERFORMANCE" Margin="0,8,0,0" />
+            <NumberBox Header="Suspend background tabs after (minutes, 0 = never)" Minimum="0" Maximum="1440" SmallChange="1"
+                       SpinButtonPlacementMode="Inline" Value="{x:Bind ViewModel.SleepAfterMinutes, Mode=TwoWay}" />
+            <NumberBox Header="Unload idle tabs after (minutes, 0 = never)" Minimum="0" Maximum="10080" SmallChange="5"
+                       SpinButtonPlacementMode="Inline" Value="{x:Bind ViewModel.DiscardAfterMinutes, Mode=TwoWay}" />
+            <TextBlock Style="{StaticResource SecondaryTextStyle}" TextWrapping="Wrap"
+                       Text="Suspended tabs keep their page but stop running scripts and trim memory. Unloaded tabs keep only their address, title, icon and a snapshot. Tabs playing audio or downloading are never put to sleep." />
+
+            <TextBlock Style="{StaticResource SectionHeaderTextStyle}" Text="PRIVACY" Margin="0,8,0,0" />
+            <ToggleSwitch Header="Block ads and trackers" IsOn="{x:Bind ViewModel.ContentBlockingEnabled, Mode=TwoWay}" />
+            <TextBlock Style="{StaticResource SecondaryTextStyle}" TextWrapping="Wrap">
+                <Run Text="Blocks third-party requests to" />
+                <Run Text="{x:Bind ViewModel.BlockedDomainCountText}" />
+                <Run Text="known ad and tracker domains, without injecting scripts into pages." />
+            </TextBlock>
+
+            <TextBlock Style="{StaticResource SectionHeaderTextStyle}" Text="ABOUT" Margin="0,8,0,0" />
+            <TextBlock Style="{StaticResource SecondaryTextStyle}" TextWrapping="Wrap" IsTextSelectionEnabled="True">
+                <Run Text="WebView2 runtime:" />
+                <Run Text="{x:Bind ViewModel.RuntimeVersion}" />
+                <LineBreak />
+                <Run Text="Data folder:" />
+                <Run Text="{x:Bind ViewModel.DataFolder}" />
+            </TextBlock>
+        </StackPanel>
+    </ScrollViewer>
+</ContentDialog>

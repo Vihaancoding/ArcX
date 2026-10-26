@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Platform-neutral logic: models, persistence, URL parsing, blocking rules, sleep and archive
+       policies, command bar ranking and the Arc sidebar importer. No Windows dependencies, so it
+       builds and tests on any OS. -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <RootNamespace>ArcX.Core</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Resources\blocklist.txt" LogicalName="ArcX.Core.blocklist.txt" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="ArcX.Core.Tests" />
+  </ItemGroup>
+</Project>

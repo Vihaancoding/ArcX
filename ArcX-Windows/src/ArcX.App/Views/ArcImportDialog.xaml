@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ContentDialog
+    x:Class="ArcX.Views.ArcImportDialog"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Title="Import from Arc"
+    PrimaryButtonText="Import"
+    CloseButtonText="Close"
+    DefaultButton="Primary"
+    PrimaryButtonClick="OnImport">
+
+    <StackPanel Spacing="12" Width="460">
+        <TextBlock TextWrapping="Wrap" Style="{StaticResource SecondaryTextStyle}"
+                   Text="Imports spaces (name, color, icon), pinned tabs with folders, Today tabs and favorites from Arc's StorableSidebar.json, plus Chromium bookmarks if Arc has them. Passwords and cookies are not imported on Windows." />
+        <TextBlock Style="{StaticResource SectionHeaderTextStyle}" Text="SIDEBAR FILE" />
+        <TextBlock x:Name="PathText" TextWrapping="Wrap" IsTextSelectionEnabled="True" Style="{StaticResource RowTextStyle}" />
+        <Button Content="Choose StorableSidebar.json…" Click="OnChoose" />
+        <CheckBox x:Name="BookmarksCheck" Content="Also import bookmarks" IsChecked="True" />
+        <TextBlock x:Name="ReportText" TextWrapping="Wrap" IsTextSelectionEnabled="True" Style="{StaticResource SecondaryTextStyle}" />
+    </StackPanel>
+</ContentDialog>

@@ -1,0 +1,41 @@
+name: ArcX Windows build
+
+on:
+  push:
+    paths:
+      - "ArcX-Windows/**"
+      - ".github/workflows/windows-build.yml"
+  pull_request:
+  workflow_dispatch:
+
+defaults:
+  run:
+    working-directory: ArcX-Windows
+
+jobs:
+  build:
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [x64, ARM64]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Core unit tests
+        if: matrix.platform == 'x64'
+        run: dotnet test tests/ArcX.Core.Tests/ArcX.Core.Tests.csproj -c Release
+
+      - name: Build solution (${{ matrix.platform }})
+        run: dotnet build ArcX.Windows.sln -c Release -p:Platform=${{ matrix.platform }}
+
+      - name: Upload unpackaged app
+        uses: actions/upload-artifact@v4
+        with:
+          name: ArcX-${{ matrix.platform }}
+          path: ArcX-Windows/src/ArcX.App/bin/${{ matrix.platform }}/Release/net8.0-windows10.0.19041.0/
+          if-no-files-found: error
