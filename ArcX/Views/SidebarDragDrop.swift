@@ -152,9 +152,39 @@ private struct SidebarDropModifier: ViewModifier {
     let perform: @MainActor (SidebarDropItem) -> Void
 
     func body(content: Content) -> some View {
-        content.onDrop(of: TabDrag.dropTypes, isTargeted: isTargeted) { providers in
-            TabDrag.resolve(providers, state: state, perform: perform)
-        }
+        content.onDrop(of: TabDrag.dropTypes,
+                       delegate: SidebarDropDelegate(state: state, isTargeted: isTargeted, perform: perform))
+    }
+}
+
+/// Proposes a *move* for drags that started in the sidebar, so the pointer shows no green
+/// "+" copy badge; links and text dragged in from elsewhere are still copies.
+@MainActor
+private struct SidebarDropDelegate: DropDelegate {
+    let state: BrowserState
+    let isTargeted: Binding<Bool>?
+    let perform: @MainActor (SidebarDropItem) -> Void
+
+    func validateDrop(info: DropInfo) -> Bool {
+        info.hasItemsConforming(to: TabDrag.dropTypes)
+    }
+
+    func dropEntered(info: DropInfo) {
+        isTargeted?.wrappedValue = true
+    }
+
+    func dropExited(info: DropInfo) {
+        isTargeted?.wrappedValue = false
+    }
+
+    func dropUpdated(info: DropInfo) -> DropProposal? {
+        let internalDrag = state.draggingTabID != nil || state.draggingFavoriteID != nil
+        return DropProposal(operation: internalDrag ? .move : .copy)
+    }
+
+    func performDrop(info: DropInfo) -> Bool {
+        isTargeted?.wrappedValue = false
+        return TabDrag.resolve(info.itemProviders(for: TabDrag.dropTypes), state: state, perform: perform)
     }
 }
 

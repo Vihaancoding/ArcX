@@ -801,6 +801,18 @@ final class BrowserState: ObservableObject {
         }
     }
 
+    /// Moves a tab (pinned or not) to History › Archived and closes it.
+    func archiveTab(_ tab: BrowserTab) {
+        guard let space = space(containing: tab) else { return }
+        if let url = tab.url {
+            archivedTabs.append(ArchivedTab(title: tab.displayTitle, url: url, faviconURL: tab.faviconURL,
+                                            spaceName: space.name, archivedAt: Date()))
+            if archivedTabs.count > 2000 { archivedTabs.removeFirst(archivedTabs.count - 2000) }
+            archiveDirty = true
+        }
+        closeTab(tab)
+    }
+
     func restoreArchived(_ item: ArchivedTab) {
         archivedTabs.removeAll { $0.id == item.id }
         archiveDirty = true

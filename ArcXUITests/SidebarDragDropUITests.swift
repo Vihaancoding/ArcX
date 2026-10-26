@@ -95,6 +95,18 @@ final class SidebarDragDropUITests: XCTestCase {
         element("today-tab-Beta").click()
         XCTAssertFalse(element("favorites-drop-zone").exists, "A plain click must not start a drag")
         attachScreenshot("7 After the cancelled drag")
+
+        // 6. Archiving a pinned tab removes it from the sidebar.
+        let alphaRow = element("pinned-tab-Alpha")
+        XCTAssertTrue(alphaRow.waitForExistence(timeout: 5))
+        waitUntilSettled(alphaRow)
+        alphaRow.rightClick()
+        let archive = app.menuItems["Archive Tab"]
+        XCTAssertTrue(archive.waitForExistence(timeout: 5), "Tab context menu should offer Archive Tab")
+        archive.click()
+        let alphaArchived = waitForNonExistence(of: element("pinned-tab-Alpha"), timeout: 5)
+        attachScreenshot("8 Pinned Alpha archived")
+        XCTAssertTrue(alphaArchived, "Archiving should remove the tab from the sidebar")
     }
 
     // MARK: Helpers

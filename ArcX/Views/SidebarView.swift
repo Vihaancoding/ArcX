@@ -892,6 +892,11 @@ struct TabContextMenu: View {
                 Label("Unload Tab", systemImage: "minus.circle")
             }
         }
+        Button {
+            withAnimation(DS.Motion.standard) { state.archiveTab(tab) }
+        } label: {
+            Label("Archive Tab", systemImage: "archivebox")
+        }
         Button(role: .destructive) {
             withAnimation(DS.Motion.standard) { state.closeTab(tab) }
         } label: {
