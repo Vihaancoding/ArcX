@@ -578,11 +578,16 @@ final class BrowserState: ObservableObject {
         if let existing = currentSpace?.allTabs.first(where: { $0.url?.host() == favorite.url.host() && $0.url == favorite.url }) {
             select(existing)
         } else {
-            let tab = newTab(url: favorite.url)
-            tab?.customIcon = favorite.customIcon
-            tab?.customIconColor = favorite.customIconColor
-            scheduleSave()
+            openFavoriteInNewTab(favorite)
         }
+    }
+
+    /// Opens a favorite in a new tab that carries the favorite's custom icon.
+    func openFavoriteInNewTab(_ favorite: Bookmark) {
+        let tab = newTab(url: favorite.url)
+        tab?.customIcon = favorite.customIcon
+        tab?.customIconColor = favorite.customIconColor
+        scheduleSave()
     }
 
     @discardableResult
@@ -663,6 +668,7 @@ final class BrowserState: ObservableObject {
         }
         splitTabID = nil
         findBarVisible = false
+        iconPickerTabID = nil
         selectedSpaceID = space.id
         if let tab = space.selectedTab {
             wake(tab)

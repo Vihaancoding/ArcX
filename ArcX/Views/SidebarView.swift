@@ -330,7 +330,7 @@ private struct FavoriteTile: View {
         .onHover { hovering = $0 }
         .animation(DS.Motion.hover, value: hovering)
         .contextMenu {
-            Button { state.newTab(url: favorite.url) } label: { Label("Open in New Tab", systemImage: "plus.square.on.square") }
+            Button { state.openFavoriteInNewTab(favorite) } label: { Label("Open in New Tab", systemImage: "plus.square.on.square") }
             Button { copyToPasteboard(favorite.url.absoluteString) } label: { Label("Copy Link", systemImage: "link") }
             ShareLink(item: favorite.url) { Label("Share…", systemImage: "square.and.arrow.up") }
             Divider()
