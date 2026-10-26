@@ -75,7 +75,7 @@ struct TabPane: View {
         VStack(spacing: 0) {
             if showsHeader {
                 HStack(spacing: 8) {
-                    FaviconView(faviconURL: tab.faviconURL, pageURL: tab.url, size: 14)
+                    TabIconView(tab: tab, size: 14)
                     Text(tab.displayTitle)
                         .font(.system(size: 12, weight: isFocused ? .semibold : .regular))
                         .lineLimit(1)

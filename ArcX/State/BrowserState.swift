@@ -40,6 +40,8 @@ final class BrowserState: ObservableObject {
     @Published private(set) var findFocusToken = UUID()
 
     @Published var splitTabID: UUID?
+    /// Tab whose "Change Icon…" picker is open.
+    @Published var iconPickerTabID: UUID?
     @Published private(set) var closedTabs: [ClosedTab] = []
 
     let downloads = DownloadManager()
@@ -371,6 +373,7 @@ final class BrowserState: ObservableObject {
         guard let space = space(containing: tab) else { return }
         let wasSelected = space.selectedTabID == tab.id
         if splitTabID == tab.id { splitTabID = nil }
+        if iconPickerTabID == tab.id { iconPickerTabID = nil }
         var nextIndex = 0
 
         if tab.isPinned {
@@ -422,7 +425,43 @@ final class BrowserState: ObservableObject {
 
     func duplicate(_ tab: BrowserTab) {
         guard let url = tab.url else { return }
-        newTab(url: url, in: space(containing: tab))
+        let copy = newTab(url: url, in: space(containing: tab))
+        copy?.customIcon = tab.customIcon
+        copy?.customIconColor = tab.customIconColor
+    }
+
+    // MARK: Custom tab icons
+
+    var iconPickerTab: BrowserTab? {
+        guard let iconPickerTabID else { return nil }
+        return tab(withID: iconPickerTabID)
+    }
+
+    func showIconPicker(for tab: BrowserTab) {
+        iconPickerTabID = tab.id
+    }
+
+    func hideIconPicker() {
+        iconPickerTabID = nil
+    }
+
+    /// Sets (or with `nil`, resets) a tab's emoji / SF Symbol icon. The tint only applies to symbols.
+    /// Favorites for the same URL follow the tab's icon.
+    func setCustomIcon(_ icon: String?, color: String?, for tab: BrowserTab) {
+        let trimmed = icon?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let value = (trimmed?.isEmpty ?? true) ? nil : trimmed
+        let tint = value.map(SpaceIcon.isSymbol) == true ? color : nil
+        withAnimation(DS.Motion.quick) {
+            tab.customIcon = value
+            tab.customIconColor = tint
+            if let url = tab.url {
+                for index in favorites.indices where favorites[index].url == url {
+                    favorites[index].customIcon = value
+                    favorites[index].customIconColor = tint
+                }
+            }
+        }
+        scheduleSave()
     }
 
     func togglePin(_ tab: BrowserTab) {
@@ -523,7 +562,8 @@ final class BrowserState: ObservableObject {
 
     func addToFavorites(_ tab: BrowserTab) {
         guard let url = tab.url, !favorites.contains(where: { $0.url == url }) else { return }
-        favorites.append(Bookmark(title: tab.displayTitle, url: url))
+        favorites.append(Bookmark(title: tab.displayTitle, url: url,
+                                  customIcon: tab.customIcon, customIconColor: tab.customIconColor))
         scheduleSave()
     }
 
@@ -536,7 +576,9 @@ final class BrowserState: ObservableObject {
         if let existing = currentSpace?.allTabs.first(where: { $0.url?.host() == favorite.url.host() && $0.url == favorite.url }) {
             select(existing)
         } else {
-            newTab(url: favorite.url)
+            let tab = newTab(url: favorite.url)
+            tab?.customIcon = favorite.customIcon
+            tab?.customIconColor = favorite.customIconColor
         }
     }
 
@@ -663,7 +705,8 @@ final class BrowserState: ObservableObject {
             for tab in stale {
                 if let url = tab.url {
                     archivedTabs.append(ArchivedTab(title: tab.displayTitle, url: url, faviconURL: tab.faviconURL,
-                                                    spaceName: space.name, archivedAt: now))
+                                                    spaceName: space.name, archivedAt: now,
+                                                    customIcon: tab.customIcon, customIconColor: tab.customIconColor))
                 }
                 if space.selectedTabID == tab.id { space.selectedTabID = nil }
                 tab.detachWebView()
@@ -681,7 +724,10 @@ final class BrowserState: ObservableObject {
     func restoreArchived(_ item: ArchivedTab) {
         archivedTabs.removeAll { $0.id == item.id }
         archiveDirty = true
-        newTab(url: item.url)
+        let tab = newTab(url: item.url)
+        tab?.customIcon = item.customIcon
+        tab?.customIconColor = item.customIconColor
+        scheduleSave()
     }
 
     func clearArchive() {
