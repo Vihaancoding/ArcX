@@ -172,6 +172,7 @@ final class ArcImporter: ObservableObject {
             let space: Space
             if let existing = state.spaces.first(where: { $0.name.caseInsensitiveCompare(parsedSpace.name) == .orderedSame }) {
                 space = existing
+                state.adoptArcProfile(parsedSpace.profile, for: state.profile(for: existing))
                 mergedSpaces += 1
             } else {
                 let color = parsedSpace.colorHex ?? Space.palette[(state.spaces.count) % Space.palette.count]

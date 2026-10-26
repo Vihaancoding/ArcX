@@ -319,7 +319,13 @@ struct SpaceEditorView: View {
     private func save() {
         let trimmed = name.trimmingCharacters(in: .whitespaces)
         let finalIcon = emoji.isEmpty ? icon : String(emoji.prefix(1))
-        let profile = profileID.flatMap(state.profile(withID:)) ?? state.addProfile(name: newProfileName)
+        let profile: Profile
+        if let profileID {
+            // The chosen profile may have been deleted in Settings while this sheet was open.
+            profile = state.profile(withID: profileID) ?? editedSpace.map { state.profile(for: $0) } ?? state.profiles[0]
+        } else {
+            profile = state.addProfile(name: newProfileName)
+        }
         switch sheet {
         case .create:
             state.addSpace(name: trimmed, colorHex: colorHex, icon: finalIcon, profile: profile)

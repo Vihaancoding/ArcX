@@ -60,6 +60,10 @@ your free *Personal Team* (Xcode › Settings › Accounts › add your Apple ID
   another profile (its tabs reload signed in as that profile) or delete it. Settings › Profiles lists
   every profile with the spaces using it, and creates, renames and deletes profiles. A profile can't
   be deleted while a space uses it.
+* **Favorites** belong to no space. Like Arc, opening a favorite opens one tab for it per profile,
+  and every space on that profile shows that same tab (page, scroll position, back/forward), so
+  switching spaces never duplicates it. Spaces on another profile get their own tab for the
+  favorite, so logins stay apart. ⌘W unloads a favorite's tab; removing the favorite closes it.
 * **Drag and drop.** Reorder tabs. Drop a tab above the divider (or on it) to pin it, below to unpin it.
   Drop it on a space icon to move it to that space. Insertion points and targets are highlighted.
 * **Custom tab icons.** Like Arc, any tab can show an emoji or an SF Symbol instead of its favicon.

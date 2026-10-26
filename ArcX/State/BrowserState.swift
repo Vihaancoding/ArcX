@@ -7,6 +7,12 @@ enum CommandBarScope {
     case spaces
 }
 
+/// Identifies a favorite's live tab: favorites are shared, but storage is per profile.
+struct FavoriteTabKey: Hashable {
+    let favoriteID: UUID
+    let profileID: UUID
+}
+
 struct ClosedTab {
     let record: TabRecord
     let spaceID: UUID
@@ -21,6 +27,9 @@ final class BrowserState: ObservableObject {
     @Published var spaces: [Space] = []
     @Published var selectedSpaceID: UUID?
     @Published var favorites: [Bookmark] = []
+    /// Live tabs opened from favorites, one per favorite and profile. They belong to no space,
+    /// so every space on that profile shows the same tab. Not saved: they reopen from the favorite.
+    private var favoriteTabs: [FavoriteTabKey: BrowserTab] = [:]
     @Published private(set) var bookmarks: [Bookmark] = []
     /// Browsing history of every profile. Views read `history`, the current profile's part.
     @Published private var allHistory: [HistoryEntry] = []
@@ -104,7 +113,8 @@ final class BrowserState: ObservableObject {
         return currentSpace?.allTabs.first { $0.id == splitTabID }
     }
 
-    var allTabs: [BrowserTab] { spaces.flatMap { $0.allTabs } }
+    /// Every tab, including favorite tabs, which belong to no space.
+    var allTabs: [BrowserTab] { spaces.flatMap { $0.allTabs } + favoriteTabs.values }
 
     /// The active profile is always the current space's profile.
     var currentProfile: Profile? { currentSpace.map { profile(for: $0) } }
@@ -122,21 +132,30 @@ final class BrowserState: ObservableObject {
         spaces.filter { $0.profileID == profile.id }
     }
 
-    /// The current profile's history. Entries from before profiles existed belong to the first profile.
+    /// The current profile's history.
     var history: [HistoryEntry] {
         guard let current = currentProfile?.id else { return [] }
-        let fallback = profiles.first?.id
-        return allHistory.filter { ($0.profileID ?? fallback) == current }
+        return allHistory.filter { $0.profileID == current }
     }
 
     func space(containing tab: BrowserTab) -> Space? {
         spaces.first { space in space.allTabs.contains { $0 === tab } }
     }
 
+    /// The profile whose storage the tab uses: its space's, or for a favorite tab, the one it was opened in.
+    func profile(containing tab: BrowserTab) -> Profile? {
+        if let space = space(containing: tab) { return profile(for: space) }
+        return favoriteTabs.first { $0.value === tab }.flatMap { profile(withID: $0.key.profileID) }
+    }
+
+    func isFavoriteTab(_ tab: BrowserTab) -> Bool {
+        favoriteTabs.values.contains { $0 === tab }
+    }
+
     /// A tab is visible when it's the selected tab of the current space or its split partner.
     func isVisible(_ tab: BrowserTab) -> Bool {
-        guard let space = currentSpace, space.allTabs.contains(where: { $0 === tab }) else { return false }
-        return space.selectedTabID == tab.id || splitTabID == tab.id
+        guard let space = currentSpace else { return false }
+        return space.selectedTab === tab || (splitTabID == tab.id && splitTab === tab)
     }
 
     // MARK: Lifecycle
@@ -166,6 +185,13 @@ final class BrowserState: ObservableObject {
         apply(session)
         ensureDistinctSpaceIcons()
         allHistory = Persistence.load([HistoryEntry].self, from: Persistence.historyFile) ?? []
+        // History from before profiles belongs to the first profile.
+        if let first = profiles.first?.id, allHistory.contains(where: { $0.profileID == nil }) {
+            for index in allHistory.indices where allHistory[index].profileID == nil {
+                allHistory[index].profileID = first
+            }
+            historyDirty = true
+        }
         bookmarks = Persistence.load([Bookmark].self, from: Persistence.bookmarksFile) ?? []
         archivedTabs = Persistence.load([ArchivedTab].self, from: Persistence.archiveFile) ?? []
     }
@@ -234,10 +260,10 @@ final class BrowserState: ObservableObject {
 
     // MARK: Web views
 
-    func makeConfiguration(for space: Space) -> WKWebViewConfiguration {
+    func makeConfiguration(for profile: Profile) -> WKWebViewConfiguration {
         let configuration = WKWebViewConfiguration()
-        // Tabs only ever see their space's profile storage, so logins never leak between profiles.
-        configuration.websiteDataStore = profile(for: space).dataStore
+        // Tabs only ever see their profile's storage, so logins never leak between profiles.
+        configuration.websiteDataStore = profile.dataStore
         configuration.allowsAirPlayForMediaPlayback = true
         configuration.preferences.isElementFullscreenEnabled = true
         configuration.preferences.isFraudulentWebsiteWarningEnabled = true
@@ -266,8 +292,8 @@ final class BrowserState: ObservableObject {
     /// Creates the tab's WKWebView if it is sleeping and restores its session.
     func wake(_ tab: BrowserTab) {
         tab.lastActive = Date()
-        guard tab.webView == nil, let space = space(containing: tab) else { return }
-        let webView = makeWebView(configuration: makeConfiguration(for: space))
+        guard tab.webView == nil, let profile = profile(containing: tab) else { return }
+        let webView = makeWebView(configuration: makeConfiguration(for: profile))
         install(webView, on: tab)
         tab.showSnapshotOverlay = tab.snapshot != nil
         if let saved = tab.savedInteractionState {
@@ -361,12 +387,21 @@ final class BrowserState: ObservableObject {
     // MARK: Tabs
 
     func select(_ tab: BrowserTab) {
-        guard let space = space(containing: tab) else { return }
+        let space: Space
+        if let owner = self.space(containing: tab) {
+            space = owner
+        } else if let current = currentSpace, profile(containing: tab)?.id == current.profileID {
+            // A favorite tab shows in whichever space on its profile selects it.
+            space = current
+        } else {
+            return
+        }
         let previous = selectedTab
         if let previous, previous !== tab {
             previous.lastActive = Date()
             captureSnapshot(of: previous)
         }
+        if space !== self.space(containing: tab) { space.favoriteTab = tab }
         if selectedSpaceID != space.id {
             selectedSpaceID = space.id
             splitTabID = nil
@@ -432,7 +467,7 @@ final class BrowserState: ObservableObject {
     /// ⌘W. Like Arc, a pinned tab is unloaded rather than removed; Today tabs close.
     func closeSelectedTab() {
         if let tab = selectedTab {
-            if tab.isPinned { unloadTab(tab) } else { closeTab(tab) }
+            if tab.isPinned || isFavoriteTab(tab) { unloadTab(tab) } else { closeTab(tab) }
         } else {
             NSApp.keyWindow?.performClose(nil)
         }
@@ -467,6 +502,10 @@ final class BrowserState: ObservableObject {
 
     /// Frees a pinned tab's web view but keeps it pinned (Arc's ⌘W on a pinned tab).
     func unloadTab(_ tab: BrowserTab) {
+        if isFavoriteTab(tab) {
+            unloadFavoriteTab(tab)
+            return
+        }
         guard let space = space(containing: tab) else { return }
         let wasSelected = space.selectedTabID == tab.id
         if splitTabID == tab.id { splitTabID = nil }
@@ -474,6 +513,20 @@ final class BrowserState: ObservableObject {
         tab.setSnapshot(nil, bytes: 0)
         if wasSelected {
             selectNextTab(in: space, near: 0)
+        }
+        scheduleSave()
+    }
+
+    /// Frees a favorite's tab and deselects it in every space showing it.
+    private func unloadFavoriteTab(_ tab: BrowserTab) {
+        tab.detachWebView()
+        tab.setSnapshot(nil, bytes: 0)
+        for space in spaces where space.favoriteTab === tab {
+            space.favoriteTab = nil
+            if space.selectedTabID == tab.id {
+                space.selectedTabID = nil
+                if space === currentSpace { selectNextTab(in: space, near: 0) }
+            }
         }
         scheduleSave()
     }
@@ -751,15 +804,32 @@ final class BrowserState: ObservableObject {
 
     func removeFavorite(_ favorite: Bookmark) {
         favorites.removeAll { $0.id == favorite.id }
+        for (key, tab) in favoriteTabs where key.favoriteID == favorite.id {
+            unloadFavoriteTab(tab)
+            favoriteTabs[key] = nil
+        }
         scheduleSave()
     }
 
+    /// The favorite's live tab in `profile`, shared by every space on that profile.
+    func favoriteTab(for favorite: Bookmark, in profile: Profile) -> BrowserTab? {
+        favoriteTabs[FavoriteTabKey(favoriteID: favorite.id, profileID: profile.id)]
+    }
+
+    /// Like Arc, a favorite isn't tied to a space: it opens one tab per profile, and every space
+    /// on that profile shows the same tab with its page, scroll position and history.
     func openFavorite(_ favorite: Bookmark) {
-        if let existing = currentSpace?.allTabs.first(where: { $0.url?.host() == favorite.url.host() && $0.url == favorite.url }) {
-            select(existing)
-        } else {
-            openFavoriteInNewTab(favorite)
+        guard let profile = currentProfile else { return }
+        let key = FavoriteTabKey(favoriteID: favorite.id, profileID: profile.id)
+        if let tab = favoriteTabs[key] {
+            select(tab)
+            return
         }
+        let tab = BrowserTab(url: favorite.url, title: favorite.title)
+        tab.customIcon = favorite.customIcon
+        tab.customIconColor = favorite.customIconColor
+        favoriteTabs[key] = tab
+        select(tab)
     }
 
     /// Opens a favorite in a new tab that carries the favorite's custom icon.
@@ -797,10 +867,8 @@ final class BrowserState: ObservableObject {
 
     /// Records a visit in the profile of the tab that made it.
     func recordHistory(url: URL, title: String, in tab: BrowserTab) {
-        guard let space = space(containing: tab) else { return }
-        let profileID = profile(for: space).id
-        let fallback = profiles.first?.id
-        if let index = allHistory.lastIndex(where: { ($0.profileID ?? fallback) == profileID }),
+        guard let profileID = profile(containing: tab)?.id else { return }
+        if let index = allHistory.lastIndex(where: { $0.profileID == profileID }),
            allHistory[index].url == url, Date().timeIntervalSince(allHistory[index].date) < 60 {
             if !title.isEmpty && allHistory[index].title != title {
                 allHistory[index].title = title
@@ -845,8 +913,7 @@ final class BrowserState: ObservableObject {
     }
 
     private func removeHistory(of profile: Profile) {
-        let fallback = profiles.first?.id
-        allHistory.removeAll { ($0.profileID ?? fallback) == profile.id }
+        allHistory.removeAll { $0.profileID == profile.id }
         historyDirty = true
         scheduleSave()
     }
@@ -1010,6 +1077,11 @@ final class BrowserState: ObservableObject {
             tab.setSnapshot(nil, bytes: 0)
             tab.detachWebView()
         }
+        // The old profile's favorite tab stays with spaces still on that profile.
+        if let favorite = space.favoriteTab {
+            space.favoriteTab = nil
+            if space.selectedTabID == favorite.id { space.selectedTabID = nil }
+        }
         space.profileID = profile.id
         if space === currentSpace {
             if let tab = space.selectedTab { wake(tab) }
@@ -1058,8 +1130,11 @@ final class BrowserState: ObservableObject {
     /// Deletes the profile, its history and its cookies and website data on disk.
     func deleteProfile(_ profile: Profile) {
         guard canDeleteProfile(profile), let index = profiles.firstIndex(where: { $0 === profile }) else { return }
-        // Runs while the profile is still in `profiles`, so legacy entries of a first profile go too.
         removeHistory(of: profile)
+        for (key, tab) in favoriteTabs where key.profileID == profile.id {
+            tab.detachWebView()
+            favoriteTabs[key] = nil
+        }
         profiles.remove(at: index)
         let storeID = profile.id
         profile.releaseDataStore()
@@ -1084,10 +1159,14 @@ final class BrowserState: ObservableObject {
 
     /// The ArcX profile that holds data imported from an Arc profile directory. Arc's "Default"
     /// profile maps to the first ArcX profile; other Arc profiles get a profile of their own.
+    /// Only `creating: true` changes anything: it records the mapping and makes missing profiles.
     func profile(forArcProfile name: String, creating: Bool) -> Profile? {
         if let existing = profiles.first(where: { $0.arcProfile == name }) { return existing }
         if name == "Default", let first = profiles.first, first.arcProfile == nil {
-            first.arcProfile = name
+            if creating {
+                first.arcProfile = name
+                scheduleSave()
+            }
             return first
         }
         guard creating else { return nil }
@@ -1096,9 +1175,19 @@ final class BrowserState: ObservableObject {
         return profile
     }
 
-    /// Website data stores that should receive cookies imported from an Arc profile.
-    func dataStores(forArcProfile profile: String) -> [WKWebsiteDataStore] {
-        self.profile(forArcProfile: profile, creating: false).map { [$0.dataStore] } ?? []
+    /// Records that `profile` holds an Arc profile's data, unless another profile already does.
+    func adoptArcProfile(_ name: String, for profile: Profile) {
+        guard profile.arcProfile == nil, !profiles.contains(where: { $0.arcProfile == name }) else { return }
+        profile.arcProfile = name
+        scheduleSave()
+    }
+
+    /// Website data stores that should receive cookies imported from an Arc profile. Sessions
+    /// migrated from before profiles can have several profiles for one Arc profile.
+    func dataStores(forArcProfile name: String) -> [WKWebsiteDataStore] {
+        let matching = profiles.filter { $0.arcProfile == name }
+        if !matching.isEmpty { return matching.map { $0.dataStore } }
+        return profile(forArcProfile: name, creating: false).map { [$0.dataStore] } ?? []
     }
 
     // MARK: Split view

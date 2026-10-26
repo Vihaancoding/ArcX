@@ -23,6 +23,9 @@ final class Space: ObservableObject, Identifiable {
     @Published var pinnedTabs: [BrowserTab]
     @Published var tabs: [BrowserTab]
     @Published var selectedTabID: UUID?
+    /// The favorite's tab this space is showing, if any. Favorite tabs belong to no space: spaces
+    /// on the same profile share one tab per favorite (see `BrowserState.favoriteTab`).
+    @Published var favoriteTab: BrowserTab?
 
     init(id: UUID = UUID(), name: String, colorHex: String, icon: String, profileID: UUID,
          pinnedTabs: [BrowserTab] = [], tabs: [BrowserTab] = [], selectedTabID: UUID? = nil) {
@@ -67,6 +70,7 @@ final class Space: ObservableObject, Identifiable {
 
     var selectedTab: BrowserTab? {
         guard let selectedTabID else { return nil }
+        if let favoriteTab, favoriteTab.id == selectedTabID { return favoriteTab }
         return allTabs.first { $0.id == selectedTabID }
     }
 

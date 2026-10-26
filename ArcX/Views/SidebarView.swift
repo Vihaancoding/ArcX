@@ -430,11 +430,19 @@ private struct FavoriteTile: View {
     @State private var hovering = false
     @State private var dropTargeted = false
 
-    private var isActive: Bool { state.selectedTab?.url == favorite.url }
+    /// The favorite's own tab in the current profile, shared by every space on that profile.
+    private var favoriteTab: BrowserTab? {
+        state.currentProfile.flatMap { state.favoriteTab(for: favorite, in: $0) }
+    }
+
+    private var isActive: Bool {
+        guard let selected = state.selectedTab else { return false }
+        return selected === favoriteTab || selected.url == favorite.url
+    }
 
     /// The open tab for this site, if any; its title drives the notification dot.
     private var openTab: BrowserTab? {
-        state.currentSpace?.allTabs.first { $0.url?.host() == favorite.url.host() }
+        favoriteTab ?? state.currentSpace?.allTabs.first { $0.url?.host() == favorite.url.host() }
     }
 
     var body: some View {

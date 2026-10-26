@@ -167,4 +167,76 @@ final class ProfileTests: XCTestCase {
         state.selectSpace(personal)
         XCTAssertEqual(state.history.map(\.title), ["A"])
     }
+
+    // MARK: Favorites
+
+    func testFavoriteTabIsSharedBySpacesOnTheSameProfile() throws {
+        let (state, personal, work, _, _) = makeState()
+        let favorite = Bookmark(title: "Example", url: URL(string: "https://example.com/")!)
+        state.favorites = [favorite]
+
+        state.openFavorite(favorite)
+        let tab = try XCTUnwrap(state.selectedTab)
+        XCTAssertTrue(state.isFavoriteTab(tab))
+        XCTAssertNil(state.space(containing: tab), "A favorite's tab belongs to no space")
+        XCTAssertTrue(personal.allTabs.isEmpty)
+
+        state.selectSpace(work)
+        state.openFavorite(favorite)
+
+        XCTAssertTrue(state.selectedTab === tab, "Work shares Personal's profile, so it shows the same tab")
+        XCTAssertTrue(work.allTabs.isEmpty)
+    }
+
+    func testFavoriteTabIsSeparatePerProfile() throws {
+        let (state, _, work, defaultProfile, spare) = makeState()
+        state.setProfile(spare, for: work)
+        let favorite = Bookmark(title: "Example", url: URL(string: "https://example.com/")!)
+        state.favorites = [favorite]
+
+        state.openFavorite(favorite)
+        let defaultTab = try XCTUnwrap(state.selectedTab)
+        state.selectSpace(work)
+        state.openFavorite(favorite)
+        let spareTab = try XCTUnwrap(state.selectedTab)
+
+        XCTAssertFalse(defaultTab === spareTab, "Each profile gets its own tab, so logins stay apart")
+        XCTAssertEqual(state.profile(containing: defaultTab)?.id, defaultProfile.id)
+        XCTAssertEqual(state.profile(containing: spareTab)?.id, spare.id)
+    }
+
+    func testRemovingFavoriteClosesItsTab() throws {
+        let (state, personal, _, defaultProfile, _) = makeState()
+        let favorite = Bookmark(title: "Example", url: URL(string: "https://example.com/")!)
+        state.favorites = [favorite]
+        state.openFavorite(favorite)
+
+        state.removeFavorite(favorite)
+
+        XCTAssertNil(state.favoriteTab(for: favorite, in: defaultProfile))
+        XCTAssertNil(personal.selectedTab)
+        XCTAssertNil(state.selectedTab)
+    }
+
+    // MARK: Arc import mapping
+
+    func testMigratedSpacesFromOneArcProfileAllReceiveCookies() {
+        var session = emptySession()
+        session.profiles = [ProfileRecord(id: UUID(), name: "Personal", arcProfile: "Default"),
+                            ProfileRecord(id: UUID(), name: "Work", arcProfile: "Default")]
+        let state = BrowserState(session: session)
+
+        XCTAssertEqual(state.dataStores(forArcProfile: "Default").count, 2)
+    }
+
+    func testLookupDoesNotClaimArcProfile() {
+        let (state, personal, _, defaultProfile, _) = makeState()
+        XCTAssertTrue(state.profile(forArcProfile: "Default", creating: false) === defaultProfile)
+        XCTAssertNil(defaultProfile.arcProfile, "A lookup must not record a mapping")
+        XCTAssertNil(state.profile(forArcProfile: "Profile 1", creating: false))
+
+        // A merged space's profile adopts the Arc profile, so its cookies have a destination.
+        state.adoptArcProfile("Profile 1", for: state.profile(for: personal))
+        XCTAssertEqual(state.dataStores(forArcProfile: "Profile 1").count, 1)
+    }
 }
