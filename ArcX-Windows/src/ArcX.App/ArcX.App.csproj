@@ -19,6 +19,10 @@
     <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
     <EnableMsixTooling>false</EnableMsixTooling>
     <Nullable>enable</Nullable>
+    <!-- MVVMTK0045: [ObservableProperty] on fields isn't trimming/AOT-safe for WinRT. ArcX is not
+         published trimmed or AOT, and the partial-property alternative needs C# 13, which would
+         stop the app building with the .NET 8 SDK. -->
+    <NoWarn>$(NoWarn);MVVMTK0045</NoWarn>
   </PropertyGroup>
 
   <PropertyGroup>
