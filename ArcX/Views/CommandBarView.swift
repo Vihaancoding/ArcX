@@ -277,7 +277,7 @@ struct CommandBarView: View {
         }
         add("New Space…", "plus.square.on.square", nil, keywords: "workspace create") { state.spaceSheet = .create }
         if let space = state.currentSpace {
-            add("Edit Space…", "pencil", nil, keywords: "rename color icon workspace") { state.spaceSheet = .edit(space) }
+            add("Space Settings…", "gearshape", nil, keywords: "edit rename color icon profile workspace") { state.spaceSheet = .edit(space) }
             add("Clear Today’s Tabs", "xmark.circle", nil, keywords: "close all archive", enabled: !space.tabs.isEmpty) {
                 withAnimation(DS.Motion.standard) { state.clearUnpinnedTabs(in: space) }
             }

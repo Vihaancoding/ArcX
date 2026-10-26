@@ -611,7 +611,9 @@ private struct SpaceTitle: View {
             }
             Divider()
             Button { state.spaceSheet = .create } label: { Label("New Space…", systemImage: "plus") }
-            Button { state.spaceSheet = .edit(space) } label: { Label("Edit “\(space.name)”…", systemImage: "pencil") }
+            Button { state.spaceSheet = .edit(space) } label: { Label("“\(space.name)” Settings…", systemImage: "gearshape") }
+            Divider()
+            Text("Profile: \(state.profile(for: space).name)")
         } label: {
             HStack(spacing: 6) {
                 SpaceIconView(icon: space.icon, color: space.color, size: 11)

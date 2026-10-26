@@ -45,11 +45,12 @@ struct SpaceBar: View {
                             state.selectSpace(space)
                         }
                         .contextMenu {
-                            Button { state.spaceSheet = .edit(space) } label: { Label("Edit Space…", systemImage: "pencil") }
+                            Button { state.spaceSheet = .edit(space) } label: { Label("Space Settings…", systemImage: "gearshape") }
                             Button {
-                                Task { await state.clearWebsiteData(for: space) }
+                                let profile = state.profile(for: space)
+                                Task { await state.clearWebsiteData(for: profile) }
                             } label: {
-                                Label("Clear Website Data", systemImage: "trash")
+                                Label("Clear “\(state.profile(for: space).name)” Website Data", systemImage: "trash")
                             }
                             Divider()
                             Button(role: .destructive) { spaceToDelete = space } label: {
@@ -86,7 +87,7 @@ struct SpaceBar: View {
             }
             Button("Cancel", role: .cancel) { spaceToDelete = nil }
         } message: {
-            Text("Its tabs and its cookies and website data will be removed. This can’t be undone.")
+            Text("Its tabs will be closed. Its profile, with its cookies and website data, stays. This can’t be undone.")
         }
     }
 }
@@ -119,7 +120,8 @@ private struct SpaceButton: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help(index < 9 ? "\(space.name)  ⌃\(index + 1)" : space.name)
+        .help(index < 9 ? "\(space.name)  ⌃\(index + 1)\n\(state.profile(for: space).name) profile"
+                        : "\(space.name)\n\(state.profile(for: space).name) profile")
         .onHover { hovering = $0 }
         .sidebarDrop("space-\(space.name)", isTargeted: $dropTargeted) { item in
             // Lands at the top of that space's Today list.
@@ -157,6 +159,10 @@ struct SpaceEditorView: View {
     @State private var colorHex = Space.palette[0]
     @State private var icon = "circle.fill"
     @State private var emoji = ""
+    /// nil = "Create New Profile…".
+    @State private var profileID: UUID?
+    @State private var newProfileName = ""
+    @State private var confirmDelete = false
 
     static let symbols = [
         "person.fill", "briefcase.fill", "house.fill", "star.fill", "heart.fill", "bolt.fill",
@@ -165,18 +171,26 @@ struct SpaceEditorView: View {
         "airplane", "camera.fill", "chart.bar.fill", "terminal.fill", "newspaper.fill", "circle.fill"
     ]
 
-    private var isEditing: Bool {
-        if case .edit = sheet { return true }
-        return false
+    private var editedSpace: Space? {
+        if case .edit(let space) = sheet { return space }
+        return nil
+    }
+
+    private var isEditing: Bool { editedSpace != nil }
+
+    private var canSave: Bool {
+        !name.trimmingCharacters(in: .whitespaces).isEmpty
+            && (profileID != nil || !newProfileName.trimmingCharacters(in: .whitespaces).isEmpty)
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text(isEditing ? "Edit Space" : "New Space")
+            Text(isEditing ? "Space Settings" : "New Space")
                 .font(.title2.weight(.semibold))
 
             TextField("Name", text: $name)
                 .textFieldStyle(.roundedBorder)
+                .accessibilityIdentifier("space-name-field")
 
             VStack(alignment: .leading, spacing: 8) {
                 Text("Color").font(.subheadline).foregroundStyle(.secondary)
@@ -218,18 +232,62 @@ struct SpaceEditorView: View {
                 }
             }
 
+            VStack(alignment: .leading, spacing: 8) {
+                Picker("Profile", selection: $profileID) {
+                    ForEach(state.profiles) { profile in
+                        Text(profile.name).tag(Optional(profile.id))
+                    }
+                    Divider()
+                    Text("Create New Profile…").tag(UUID?.none)
+                }
+                .accessibilityIdentifier("space-profile-picker")
+                if profileID == nil {
+                    TextField("New profile name", text: $newProfileName)
+                        .textFieldStyle(.roundedBorder)
+                        .accessibilityIdentifier("new-profile-name-field")
+                }
+                Text(profileHint)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
             HStack {
+                if let space = editedSpace {
+                    Button("Delete Space…", role: .destructive) { confirmDelete = true }
+                        .disabled(state.spaces.count < 2)
+                        .help(state.spaces.count < 2 ? "The last space can’t be deleted." : "Close this space’s tabs and remove it.")
+                        .alert("Delete “\(space.name)”?", isPresented: $confirmDelete) {
+                            Button("Delete", role: .destructive) {
+                                state.deleteSpace(space)
+                                dismiss()
+                            }
+                            Button("Cancel", role: .cancel) {}
+                        } message: {
+                            Text("Its tabs will be closed. Its profile, with its cookies and website data, stays. This can’t be undone.")
+                        }
+                }
                 Spacer()
                 Button("Cancel") { dismiss() }
                     .keyboardShortcut(.cancelAction)
                 Button(isEditing ? "Save" : "Create") { save() }
                     .keyboardShortcut(.defaultAction)
-                    .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
+                    .disabled(!canSave)
             }
         }
         .padding(22)
         .frame(width: 400)
         .onAppear(perform: load)
+    }
+
+    private var profileHint: String {
+        if profileID == nil {
+            return "A new profile starts signed out of every website, with its own cookies, storage and history."
+        }
+        if let space = editedSpace, profileID != space.profileID {
+            return "Tabs in this space will reload using the selected profile’s logins and storage."
+        }
+        return "Tabs in this space use this profile’s logins, cookies, storage and history. Spaces can share a profile."
     }
 
     private func load() {
@@ -238,6 +296,7 @@ struct SpaceEditorView: View {
             name = ""
             colorHex = Space.palette[state.spaces.count % Space.palette.count]
             icon = "circle.fill"
+            profileID = state.currentProfile?.id ?? state.profiles.first?.id
         case .edit(let space):
             name = space.name
             colorHex = space.colorHex
@@ -246,17 +305,19 @@ struct SpaceEditorView: View {
             } else {
                 emoji = space.icon
             }
+            profileID = space.profileID
         }
     }
 
     private func save() {
         let trimmed = name.trimmingCharacters(in: .whitespaces)
         let finalIcon = emoji.isEmpty ? icon : String(emoji.prefix(1))
+        let profile = profileID.flatMap(state.profile(withID:)) ?? state.addProfile(name: newProfileName)
         switch sheet {
         case .create:
-            state.addSpace(name: trimmed, colorHex: colorHex, icon: finalIcon)
+            state.addSpace(name: trimmed, colorHex: colorHex, icon: finalIcon, profile: profile)
         case .edit(let space):
-            state.updateSpace(space, name: trimmed, colorHex: colorHex, icon: finalIcon)
+            state.updateSpace(space, name: trimmed, colorHex: colorHex, icon: finalIcon, profile: profile)
         }
         dismiss()
     }

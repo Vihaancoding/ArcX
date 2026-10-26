@@ -18,12 +18,21 @@ struct TabRecord: Codable, Identifiable, Sendable {
     var customIconColor: String?
 }
 
+struct ProfileRecord: Codable, Identifiable, Hashable, Sendable {
+    /// Also the identifier of the profile's persistent `WKWebsiteDataStore`.
+    var id: UUID
+    var name: String
+    var arcProfile: String?
+}
+
 struct SpaceRecord: Codable, Identifiable, Sendable {
     var id: UUID
     var name: String
     var colorHex: String
     var icon: String
-    var dataStoreID: UUID
+    var profileID: UUID?
+    /// Version 1 sessions: each space had its own data store. Migrated to a profile on load.
+    var dataStoreID: UUID?
     var arcProfile: String?
     var pinned: [TabRecord]
     var tabs: [TabRecord]
@@ -31,11 +40,56 @@ struct SpaceRecord: Codable, Identifiable, Sendable {
 }
 
 struct SessionRecord: Codable, Sendable {
+    static let currentVersion = 2
+
     var version: Int
+    /// Missing in version 1 sessions.
+    var profiles: [ProfileRecord]?
     var spaces: [SpaceRecord]
     var selectedSpaceID: UUID?
     var favorites: [Bookmark]
     var sidebarVisible: Bool
+
+    /// Makes the session self-consistent: at least one profile and one space exist, and every
+    /// space points at an existing profile. A version 1 space becomes a profile of its own,
+    /// named after the space and reusing its data store, so its logins carry over.
+    func normalized() -> SessionRecord {
+        var result = self
+        var profiles = self.profiles ?? []
+        var known = Set(profiles.map(\.id))
+        for index in result.spaces.indices {
+            var space = result.spaces[index]
+            if let id = space.profileID, known.contains(id) {
+                // Already consistent.
+            } else if let legacy = space.dataStoreID, space.profileID == nil {
+                if known.insert(legacy).inserted {
+                    profiles.append(ProfileRecord(id: legacy, name: space.name, arcProfile: space.arcProfile))
+                }
+                space.profileID = legacy
+            } else {
+                space.profileID = nil
+            }
+            space.dataStoreID = nil
+            space.arcProfile = nil
+            result.spaces[index] = space
+        }
+        if profiles.isEmpty {
+            profiles = [ProfileRecord(id: UUID(), name: "Default")]
+        }
+        for index in result.spaces.indices where result.spaces[index].profileID == nil {
+            result.spaces[index].profileID = profiles[0].id
+        }
+        if result.spaces.isEmpty {
+            result.spaces = [SpaceRecord(id: UUID(), name: "Personal", colorHex: Space.palette[0], icon: "person.fill",
+                                         profileID: profiles[0].id, pinned: [], tabs: [])]
+        }
+        if !result.spaces.contains(where: { $0.id == result.selectedSpaceID }) {
+            result.selectedSpaceID = result.spaces.first?.id
+        }
+        result.profiles = profiles
+        result.version = Self.currentVersion
+        return result
+    }
 }
 
 struct Bookmark: Codable, Identifiable, Hashable, Sendable {
@@ -52,6 +106,8 @@ struct HistoryEntry: Codable, Identifiable, Hashable, Sendable {
     var url: URL
     var title: String
     var date: Date
+    /// Profile the page was visited in. nil (entries from before profiles) = the first profile.
+    var profileID: UUID?
 }
 
 /// A "Today" tab that was archived automatically after a period of inactivity.
