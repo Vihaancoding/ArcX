@@ -790,7 +790,7 @@ struct TabRow: View {
                 Button {
                     withAnimation(DS.Motion.standard) { state.closeTab(tab) }
                 } label: {
-                    Image(systemName: tab.isPinned ? "minus" : "xmark")
+                    Image(systemName: "xmark")
                         .font(.system(size: 8.5, weight: .bold))
                         .frame(width: 18, height: 18)
                         .background(Circle().fill(DS.Palette.itemHover))
@@ -798,7 +798,7 @@ struct TabRow: View {
                 }
                 .buttonStyle(.plain)
                 .foregroundStyle(DS.Palette.textSecondary)
-                .help(tab.isPinned ? "Unload  ⌘W" : "Close  ⌘W")
+                .help(tab.isPinned ? "Close Pinned Tab" : "Close  ⌘W")
                 .transition(.opacity)
             } else if tab.isLoading {
                 ProgressView()
@@ -885,10 +885,17 @@ struct TabContextMenu: View {
             }
         }
         Divider()
+        if tab.isPinned && !tab.isAsleep {
+            Button {
+                withAnimation(DS.Motion.standard) { state.unloadTab(tab) }
+            } label: {
+                Label("Unload Tab", systemImage: "minus.circle")
+            }
+        }
         Button(role: .destructive) {
             withAnimation(DS.Motion.standard) { state.closeTab(tab) }
         } label: {
-            Label(tab.isPinned ? "Unload Tab" : "Close Tab", systemImage: "xmark")
+            Label("Close Tab", systemImage: "xmark")
         }
     }
 }

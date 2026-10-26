@@ -49,7 +49,23 @@ final class SidebarDragDropUITests: XCTestCase {
         XCTAssertTrue(element("today-tab-Gamma").waitForExistence(timeout: 5), "Gamma should be in Work's Today list")
         attachScreenshot("4 Work space with Gamma")
 
-        // 4. Drop zone visuals. A drag that ends outside any drop target leaves the zones up
+        // 4. Pinned tabs can be closed, and ⇧⌘T brings them back pinned.
+        element("space-Personal").click()
+        let pinnedAlphaRow = element("pinned-tab-Alpha")
+        XCTAssertTrue(pinnedAlphaRow.waitForExistence(timeout: 5))
+        waitUntilSettled(pinnedAlphaRow)
+        pinnedAlphaRow.rightClick()
+        let close = app.menuItems.matching(NSPredicate(format: "title == 'Close Tab'"))
+            .allElementsBoundByIndex.first { $0.isHittable }
+        XCTAssertNotNil(close, "Pinned tab context menu should offer Close Tab")
+        close?.click()
+        let alphaClosed = waitForNonExistence(of: element("pinned-tab-Alpha"), timeout: 5)
+        attachScreenshot("4b Pinned Alpha closed")
+        XCTAssertTrue(alphaClosed, "Closing a pinned tab should remove it")
+        app.typeKey("t", modifierFlags: [.command, .shift])
+        XCTAssertTrue(element("pinned-tab-Alpha").waitForExistence(timeout: 5), "⇧⌘T should restore Alpha to Pinned")
+
+        // 5. Drop zone visuals. A drag that ends outside any drop target leaves the zones up
         //    until the next click, which lets the screenshot show them.
         element("space-Personal").click()
         XCTAssertTrue(element("pinned-tab-Alpha").waitForExistence(timeout: 5))

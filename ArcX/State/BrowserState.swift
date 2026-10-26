@@ -11,6 +11,7 @@ struct ClosedTab {
     let record: TabRecord
     let spaceID: UUID
     let index: Int
+    var pinned = false
 }
 
 /// Central app state (MVVM view model). All tab/space mutations go through here.
@@ -385,14 +386,16 @@ final class BrowserState: ObservableObject {
         }
     }
 
+    /// ⌘W. Like Arc, a pinned tab is unloaded rather than removed; Today tabs close.
     func closeSelectedTab() {
         if let tab = selectedTab {
-            closeTab(tab)
+            if tab.isPinned { unloadTab(tab) } else { closeTab(tab) }
         } else {
             NSApp.keyWindow?.performClose(nil)
         }
     }
 
+    /// Removes the tab, pinned or not. ⇧⌘T brings it back to the same place.
     func closeTab(_ tab: BrowserTab) {
         guard let space = space(containing: tab) else { return }
         let wasSelected = space.selectedTabID == tab.id
@@ -400,28 +403,42 @@ final class BrowserState: ObservableObject {
         var nextIndex = 0
 
         if tab.isPinned {
-            // Like Arc: closing a pinned tab unloads it but keeps it pinned.
-            tab.detachWebView()
-            tab.setSnapshot(nil, bytes: 0)
+            let index = space.pinnedTabs.firstIndex { $0 === tab } ?? 0
+            closedTabs.append(ClosedTab(record: tab.record, spaceID: space.id, index: index, pinned: true))
+            space.pinnedTabs.removeAll { $0 === tab }
         } else {
             let index = space.tabs.firstIndex { $0 === tab } ?? 0
             nextIndex = index
             closedTabs.append(ClosedTab(record: tab.record, spaceID: space.id, index: index))
-            if closedTabs.count > 50 { closedTabs.removeFirst() }
             space.tabs.removeAll { $0 === tab }
-            tab.detachWebView()
         }
+        if closedTabs.count > 50 { closedTabs.removeFirst() }
+        tab.detachWebView()
 
         if wasSelected {
-            if !space.tabs.isEmpty {
-                let next = space.tabs[min(nextIndex, space.tabs.count - 1)]
-                space.selectedTabID = nil
-                select(next)
-            } else {
-                space.selectedTabID = nil
-            }
+            selectNextTab(in: space, near: nextIndex)
         }
         scheduleSave()
+    }
+
+    /// Frees a pinned tab's web view but keeps it pinned (Arc's ⌘W on a pinned tab).
+    func unloadTab(_ tab: BrowserTab) {
+        guard let space = space(containing: tab) else { return }
+        let wasSelected = space.selectedTabID == tab.id
+        if splitTabID == tab.id { splitTabID = nil }
+        tab.detachWebView()
+        tab.setSnapshot(nil, bytes: 0)
+        if wasSelected {
+            selectNextTab(in: space, near: 0)
+        }
+        scheduleSave()
+    }
+
+    private func selectNextTab(in space: Space, near nextIndex: Int) {
+        space.selectedTabID = nil
+        if !space.tabs.isEmpty {
+            select(space.tabs[min(nextIndex, space.tabs.count - 1)])
+        }
     }
 
     func clearUnpinnedTabs(in space: Space) {
@@ -440,8 +457,12 @@ final class BrowserState: ObservableObject {
     func reopenClosedTab() {
         guard let closed = closedTabs.popLast() else { return }
         guard let space = spaces.first(where: { $0.id == closed.spaceID }) ?? currentSpace else { return }
-        let tab = BrowserTab(record: closed.record, pinned: false)
-        space.tabs.insert(tab, at: min(closed.index, space.tabs.count))
+        let tab = BrowserTab(record: closed.record, pinned: closed.pinned)
+        if closed.pinned {
+            space.pinnedTabs.insert(tab, at: min(closed.index, space.pinnedTabs.count))
+        } else {
+            space.tabs.insert(tab, at: min(closed.index, space.tabs.count))
+        }
         select(tab)
         scheduleSave()
     }
