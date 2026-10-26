@@ -641,6 +641,8 @@ final class BrowserState: ObservableObject {
         var item = bookmark
         var target = index ?? favorites.count
         if let existing = favorites.firstIndex(where: { $0.url == bookmark.url }) {
+            // "Add to Favorites" on a page that already is one changes nothing.
+            guard index != nil else { return }
             item = favorites.remove(at: existing)
             if existing < target { target -= 1 }
         }
