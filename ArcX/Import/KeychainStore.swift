@@ -16,6 +16,10 @@ enum KeychainError: LocalizedError {
 /// Keychain access. Decrypted passwords are only ever written here.
 enum KeychainStore {
     static let importedDescription = "ArcX imported password"
+    /// Passwords the user saved while signing in on a page.
+    static let savedDescription = "ArcX saved password"
+    /// Only items ArcX wrote itself are listed or filled; other apps' items are never read.
+    static let ownDescriptions = [savedDescription, importedDescription]
 
     struct Item: Identifiable, Hashable {
         let server: String
@@ -40,7 +44,8 @@ enum KeychainStore {
         return data
     }
 
-    static func savePassword(server: String, account: String, password: Data, secure: Bool) throws {
+    static func savePassword(server: String, account: String, password: Data, secure: Bool,
+                             description: String = importedDescription) throws {
         let protocolValue = secure ? kSecAttrProtocolHTTPS : kSecAttrProtocolHTTP
         let base: [String: Any] = [
             kSecClass as String: kSecClassInternetPassword,
@@ -50,15 +55,15 @@ enum KeychainStore {
         ]
         var attributes = base
         attributes[kSecValueData as String] = password
-        attributes[kSecAttrDescription as String] = importedDescription
+        attributes[kSecAttrDescription as String] = description
         attributes[kSecAttrLabel as String] = server
-        attributes[kSecAttrComment as String] = "Imported into ArcX"
+        attributes[kSecAttrComment as String] = description == importedDescription ? "Imported into ArcX" : "Saved by ArcX"
 
         let status = SecItemAdd(attributes as CFDictionary, nil)
         if status == errSecDuplicateItem {
             let update: [String: Any] = [
                 kSecValueData as String: password,
-                kSecAttrDescription as String: importedDescription
+                kSecAttrDescription as String: description
             ]
             let updateStatus = SecItemUpdate(base as CFDictionary, update as CFDictionary)
             guard updateStatus == errSecSuccess else { throw KeychainError.status(updateStatus) }
@@ -67,43 +72,95 @@ enum KeychainStore {
         }
     }
 
-    static func listImported() -> [Item] {
-        let query: [String: Any] = [
-            kSecClass as String: kSecClassInternetPassword,
-            kSecAttrDescription as String: importedDescription,
-            kSecReturnAttributes as String: true,
-            kSecMatchLimit as String: kSecMatchLimitAll
-        ]
-        var result: AnyObject?
-        guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess,
-              let rows = result as? [[String: Any]] else { return [] }
-        let items = rows.compactMap { row -> Item? in
-            guard let server = row[kSecAttrServer as String] as? String else { return nil }
-            return Item(server: server, account: row[kSecAttrAccount as String] as? String ?? "")
+    /// Every password ArcX imported or saved.
+    static func listAll() -> [Item] {
+        let items = ownDescriptions.flatMap { description in
+            find([kSecAttrDescription as String: description])
         }
         return Array(Set(items)).sorted { ($0.server, $0.account) < ($1.server, $1.account) }
     }
 
-    static func password(server: String, account: String) -> String? {
-        let query: [String: Any] = [
-            kSecClass as String: kSecClassInternetPassword,
-            kSecAttrServer as String: server,
-            kSecAttrAccount as String: account,
-            kSecAttrDescription as String: importedDescription,
-            kSecReturnData as String: true,
-            kSecMatchLimit as String: kSecMatchLimitOne
-        ]
-        var result: AnyObject?
-        guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess,
-              let data = result as? Data else { return nil }
-        return String(data: data, encoding: .utf8)
+    /// Saved accounts for a site. `secure == false` (an http page) never sees https passwords.
+    static func accounts(forHost host: String, secure: Bool) -> [Item] {
+        let items = serverVariants(host).flatMap { server in
+            ownDescriptions.flatMap { description in
+                find([kSecAttrServer as String: server, kSecAttrDescription as String: description], secure: secure)
+            }
+        }
+        var seen = Set<String>()
+        return items.filter { seen.insert($0.account).inserted }
+            .sorted { $0.account.localizedCaseInsensitiveCompare($1.account) == .orderedAscending }
     }
 
-    static func deleteAllImported() {
-        let query: [String: Any] = [
-            kSecClass as String: kSecClassInternetPassword,
-            kSecAttrDescription as String: importedDescription
-        ]
-        SecItemDelete(query as CFDictionary)
+    /// The password for one account of a site, looked up the same way as `accounts(forHost:secure:)`.
+    static func password(forHost host: String, account: String, secure: Bool) -> String? {
+        guard let item = accounts(forHost: host, secure: secure).first(where: { $0.account == account }) else { return nil }
+        return password(server: item.server, account: account, protocolValue: secure ? nil : kSecAttrProtocolHTTP)
+    }
+
+    static func password(server: String, account: String, protocolValue: CFString? = nil) -> String? {
+        for description in ownDescriptions {
+            var query: [String: Any] = [
+                kSecClass as String: kSecClassInternetPassword,
+                kSecAttrServer as String: server,
+                kSecAttrAccount as String: account,
+                kSecAttrDescription as String: description,
+                kSecReturnData as String: true,
+                kSecMatchLimit as String: kSecMatchLimitOne
+            ]
+            if let protocolValue { query[kSecAttrProtocol as String] = protocolValue }
+            var result: AnyObject?
+            if SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess,
+               let data = result as? Data, let password = String(data: data, encoding: .utf8) {
+                return password
+            }
+        }
+        return nil
+    }
+
+    static func delete(_ item: Item) {
+        for description in ownDescriptions {
+            let query: [String: Any] = [
+                kSecClass as String: kSecClassInternetPassword,
+                kSecAttrServer as String: item.server,
+                kSecAttrAccount as String: item.account,
+                kSecAttrDescription as String: description
+            ]
+            SecItemDelete(query as CFDictionary)
+        }
+    }
+
+    static func deleteAll() {
+        for description in ownDescriptions {
+            let query: [String: Any] = [
+                kSecClass as String: kSecClassInternetPassword,
+                kSecAttrDescription as String: description
+            ]
+            SecItemDelete(query as CFDictionary)
+        }
+    }
+
+    /// "www.example.com" and "example.com" share passwords.
+    static func serverVariants(_ host: String) -> [String] {
+        let lower = host.lowercased()
+        if lower.hasPrefix("www.") { return [lower, String(lower.dropFirst(4))] }
+        return [lower, "www." + lower]
+    }
+
+    private static func find(_ attributes: [String: Any], secure: Bool? = nil) -> [Item] {
+        var query = attributes
+        query[kSecClass as String] = kSecClassInternetPassword
+        query[kSecReturnAttributes as String] = true
+        query[kSecMatchLimit as String] = kSecMatchLimitAll
+        var result: AnyObject?
+        guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess,
+              let rows = result as? [[String: Any]] else { return [] }
+        return rows.compactMap { row -> Item? in
+            guard let server = row[kSecAttrServer as String] as? String else { return nil }
+            if secure == false, (row[kSecAttrProtocol as String] as? String) == (kSecAttrProtocolHTTPS as String) {
+                return nil
+            }
+            return Item(server: server, account: row[kSecAttrAccount as String] as? String ?? "")
+        }
     }
 }

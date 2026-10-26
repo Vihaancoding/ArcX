@@ -66,6 +66,19 @@ your free *Personal Team* (Xcode › Settings › Accounts › add your Apple ID
 * **Start page.** A greeting, one search field, space chips, pinned destinations and recent sites.
 * **Responsive.** Wide windows get a 264 pt sidebar and medium ones 236 pt. Below 860 pt the sidebar
   becomes a hover overlay, and a compact floating toolbar appears.
+* **Peek.** ⇧-click a link, or right-click › *Open Link in Peek*, to open it in a floating card over
+  the current page. Links from pinned tabs to other sites and sized sign-in popups ("Sign in with…")
+  open there too, so `window.opener` keeps working. Click outside, press Esc or ⌘W to close it; press ⌘O
+  or the expand button to keep it as a Today tab with its history. WebKit's *Open Link in New Window*
+  is relabelled *Open Link in New Tab*, which is what it does.
+* **Passwords.** When you sign in, a card offers to save (or update) the password in your login
+  Keychain, with *Not Now* and *Never for This Website*. Two-step sign-ins (email first, password
+  on the next page) are recognised. Focusing a sign-in field lists the saved accounts for that site;
+  picking one fills the username and password. Settings › Passwords lists, searches, copies and
+  deletes saved and imported passwords, and can turn the feature off.
+* **Picture in Picture.** ⌥⌘P floats the page's main video. Leaving a tab whose video plays with
+  sound moves it into Picture in Picture automatically; coming back puts it back in the page
+  (Settings › General).
 * **Search engine.** Google is the default. DuckDuckGo, Bing and Ecosia can be chosen in Settings.
 
 Not possible in this build: dragging tabs into *another window*, because ArcX is a single-window app.
@@ -86,6 +99,8 @@ Not possible in this build: dragging tabs into *another window*, because ArcX is
 | Zoom in / out / actual size | ⌘= / ⌘- / ⌘0 |
 | Back / forward / reload / stop | ⌘[ / ⌘] / ⌘R / ⌘. |
 | Split view | ⌃⇧= |
+| Peek a link / keep Peek as tab / close Peek | ⇧-click / ⌘O / Esc |
+| Picture in Picture | ⌥⌘P |
 | History, bookmarks and archive | ⌘Y |
 | Tab memory debug view | ⌥⌘M |
 
@@ -97,8 +112,9 @@ ArcX/
   Models/     Space, BrowserTab ("Tab"), Codable records
   State/      BrowserState (view model), TabSleepManager
   Web/        WebViewRepresentable (+ WebViewController: WKNavigationDelegate, WKUIDelegate),
-              DownloadManager (WKDownloadDelegate), ContentBlocker (WKContentRuleList)
-  Views/      Sidebar, CommandBar, MainContent (split view, find bar), Settings,
+              BrowserWebView (link context menu), DownloadManager (WKDownloadDelegate),
+              ContentBlocker (WKContentRuleList), PasswordManager (save + autofill)
+  Views/      Sidebar, CommandBar, MainContent (split view, find bar), Peek, PasswordPrompt, Settings,
               History, MemoryDebug, ArcImport, SpaceSwitcher (+ downloads popover)
   Import/     ArcImporter, ArcSidebarParser, SQLite wrapper, ChromiumDecryptor, KeychainStore
   Support/    Persistence, URL parsing, favicons, colors, visual effect, memory stats
@@ -112,10 +128,16 @@ Data is stored in `~/Library/Containers/local.arcx.browser/Data/Library/Applicat
 
 ## How WebKit's advantages are kept
 
-* **Stock WKWebView only.** No private API and no Chromium flags. The only JavaScript ArcX runs is
-  one-off `evaluateJavaScript` calls in an isolated content world. These run on events (read the favicon
-  link after load, read/restore scroll position, check Picture in Picture before sleeping).
-  There are no injected or polling user scripts.
+* **Stock WKWebView only.** No private API and no Chromium flags. Apart from the password script
+  below, the only JavaScript ArcX runs is one-off `evaluateJavaScript` calls. These run on events (read
+  the favicon link after load, read/restore scroll position, check or toggle Picture in Picture).
+  Nothing polls.
+* **Password script.** Saving and autofill use one small user script in its own `WKContentWorld`
+  ("ArcXPasswords"). Pages can't see its variables or message handler. It only listens for focus,
+  submit, click and Enter events, and draws the account list in a closed shadow root that accepts
+  only real clicks. The site is taken from WebKit's `WKFrameInfo.securityOrigin`, not from the page,
+  so a frame only gets its own site's passwords, and https passwords are never offered to http
+  pages. Settings › Passwords turns it off, and then nothing is injected.
 * **Tab sleeping.** `TabSleepManager` destroys the `WKWebView` of background tabs after N minutes
   (default 10, set in Settings › General). This frees the tab's WebContent process. A sleeping
   tab keeps its URL, title, favicon, scroll position, WebKit `interactionState` (back/forward list)
@@ -151,7 +173,7 @@ switch away from a few tabs. Then press *Run Sleep Check Now*, or wait. In Activ
 3. **Optional and sensitive: Passwords & Cookies.** This is behind a confirmation screen that explains the
    risk. It reads the "Arc Safe Storage" Keychain item, and macOS asks you to allow that. It derives the
    key with PBKDF2-SHA1 (salt `saltysalt`, 1003 rounds) and decrypts Chromium's `v10` AES-128-CBC values.
-   Passwords go only into your login Keychain. Cookies go only into the matching space's
+   Passwords go only into your login Keychain, where autofill finds them. Cookies go only into the matching space's
    `WKHTTPCookieStore`. Nothing decrypted is logged or written anywhere else.
    **Safer alternative:** export passwords from Arc as CSV and use **Import Passwords CSV…**, then delete the CSV.
 4. A summary lists what was imported, what was skipped, and any errors.
@@ -164,9 +186,7 @@ switch away from a few tabs. Then press *Run Sleep Check Now*, or wait. In Activ
   scripts, which ArcX deliberately avoids.
 * **Easels and Notes.** These are Arc-only formats.
 * **Split-view layouts.** The tabs are imported individually.
-* Little Arc, Peek, Air Traffic Control and Arc Max features.
-* **Password autofill.** Imported passwords are in the Keychain, and Settings › Passwords can copy them.
-  WKWebView has no public autofill API for third-party browsers.
+* Little Arc, Air Traffic Control and Arc Max features.
 * **Keychain access from the sandbox.** If macOS refuses access to "Arc Safe Storage" for a
   sandboxed, locally signed app, the importer reports this clearly. Use the CSV route instead.
 
@@ -176,3 +196,8 @@ switch away from a few tabs. Then press *Run Sleep Check Now*, or wait. In Activ
   which tabs are awake or asleep, and snapshot sizes. Use Activity Monitor for the WebContent processes.
 * Picture in Picture is detected before sleeping by a one-off DOM check (`webkitPresentationMode`).
   A tab whose video is *playing* is never slept, whether or not it is in PiP.
+* ⌥⌘P and automatic Picture in Picture look at videos in the page itself, not inside cross-origin
+  iframes (for example an embedded YouTube player). Use the player's own PiP button there.
+* Password saving is heuristic: it reacts to form submits, submit-button clicks and Enter in a
+  password field. Sign-ins that do none of these won't be offered for saving. WebKit has no public
+  API for the system's own password AutoFill (Safari/iCloud Keychain) in third-party browsers.

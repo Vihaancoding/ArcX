@@ -51,6 +51,41 @@ final class WebViewContainer: NSView {
     }
 }
 
+/// The browser's WKWebView. Adds "Open Link in Peek" to the link context menu, and since
+/// ArcX opens new windows as tabs, labels WebKit's "Open Link in New Window" accordingly.
+final class BrowserWebView: WKWebView {
+    /// Set while WebKit opens the link chosen with "Open Link in Peek".
+    private var peekRequestedAt: Date?
+
+    override func willOpenMenu(_ menu: NSMenu, with event: NSEvent) {
+        super.willOpenMenu(menu, with: event)
+        guard let index = menu.items.firstIndex(where: { $0.identifier?.rawValue == "WKMenuItemIdentifierOpenLinkInNewWindow" }) else {
+            return
+        }
+        let newWindow = menu.items[index]
+        newWindow.title = "Open Link in New Tab"
+        let peek = NSMenuItem(title: "Open Link in Peek", action: #selector(openLinkInPeek(_:)), keyEquivalent: "")
+        peek.target = self
+        peek.representedObject = newWindow
+        menu.insertItem(peek, at: index + 1)
+    }
+
+    /// Runs WebKit's own "open in new window" action (which knows the clicked link) and marks
+    /// the window it creates for the Peek.
+    @objc private func openLinkInPeek(_ sender: NSMenuItem) {
+        guard let original = sender.representedObject as? NSMenuItem, let action = original.action else { return }
+        peekRequestedAt = Date()
+        NSApp.sendAction(action, to: original.target, from: original)
+    }
+
+    /// True once, right after "Open Link in Peek".
+    func takePeekRequest() -> Bool {
+        defer { peekRequestedAt = nil }
+        guard let peekRequestedAt else { return false }
+        return Date().timeIntervalSince(peekRequestedAt) < 5
+    }
+}
+
 /// WKNavigationDelegate + WKUIDelegate for one tab. Download delegation is handed to
 /// `DownloadManager` (WKDownloadDelegate) as soon as a navigation becomes a download.
 @MainActor
@@ -128,11 +163,18 @@ final class WebViewController: NSObject, WKNavigationDelegate, WKUIDelegate {
             return .cancel
         }
 
-        if navigationAction.navigationType == .linkActivated,
-           navigationAction.modifierFlags.contains(.command),
-           let tab, let state {
-            state.openInNewTab(url, from: tab, select: navigationAction.modifierFlags.contains(.shift))
-            return .cancel
+        if navigationAction.navigationType == .linkActivated, let tab, let state {
+            let flags = navigationAction.modifierFlags
+            if flags.contains(.command) {
+                state.openInNewTab(url, from: tab, select: flags.contains(.shift))
+                return .cancel
+            }
+            // ⇧-click peeks at a link; pinned tabs peek at links to other sites.
+            if tab !== state.peekTab, scheme == "http" || scheme == "https",
+               flags.contains(.shift) || (navigationAction.targetFrame?.isMainFrame == true && state.shouldPeek(url, from: tab)) {
+                state.openPeek(url, from: tab)
+                return .cancel
+            }
         }
         return .allow
     }
@@ -226,13 +268,26 @@ final class WebViewController: NSObject, WKNavigationDelegate, WKUIDelegate {
                  for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
         guard let state, let tab else { return nil }
         // window.open / target=_blank: WebKit requires us to use the supplied configuration.
+        let url = navigationAction.request.url
         let newWebView = state.makeWebView(configuration: configuration)
-        state.adoptPopup(newWebView, opener: tab, url: navigationAction.request.url)
+        // Sized popups (usually "Sign in with…" windows) and pinned tabs' links to other sites
+        // open in a Peek, which keeps window.opener working.
+        let peekRequested = (webView as? BrowserWebView)?.takePeekRequest() == true
+        let sizedPopup = windowFeatures.width != nil && windowFeatures.height != nil
+        let wantsPeek = peekRequested || sizedPopup
+            || (navigationAction.navigationType == .linkActivated && state.shouldPeek(url, from: tab))
+        if !(wantsPeek && state.adoptPeek(newWebView, opener: tab, url: url)) {
+            state.adoptPopup(newWebView, opener: tab, url: url)
+        }
         return newWebView
     }
 
     func webViewDidClose(_ webView: WKWebView) {
         guard let tab, let state, tab.webView === webView else { return }
+        if tab === state.peekTab {
+            state.closePeek()
+            return
+        }
         // A page closing itself shouldn't remove a pinned tab.
         if tab.isPinned { state.unloadTab(tab) } else { state.closeTab(tab) }
     }

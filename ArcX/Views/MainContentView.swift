@@ -18,6 +18,12 @@ struct MainContentView: View {
                 StartPageView()
             }
         }
+        .overlay {
+            if let peek = state.peekTab {
+                PeekOverlay(tab: peek)
+                    .id(peek.id)
+            }
+        }
         .background(DS.Palette.content)
         .clipShape(RoundedRectangle(cornerRadius: DS.Radius.panel, style: .continuous))
         .overlay(
@@ -26,6 +32,7 @@ struct MainContentView: View {
         )
         .shadow(color: DS.Palette.shadow, radius: 3, y: 1)
         .animation(DS.Motion.quick, value: state.findBarVisible)
+        .animation(DS.Motion.surface, value: state.peekTab?.id)
     }
 }
 
@@ -119,7 +126,11 @@ struct TabPane: View {
                     LoadingBar(progress: tab.progress)
                 }
             }
+            .overlay(alignment: .topTrailing) {
+                PasswordPromptCard(tab: tab)
+            }
             .animation(.easeOut(duration: 0.2), value: tab.showSnapshotOverlay)
+            .animation(DS.Motion.quick, value: tab.passwordPrompt?.id)
         }
         .onAppear { state.wake(tab) }
     }

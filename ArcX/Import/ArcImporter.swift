@@ -19,8 +19,7 @@ final class ArcImporter: ObservableObject {
         "Boosts — Arc-specific CSS/JS page modifications. Re-creating them would require injecting user scripts, which ArcX deliberately avoids.",
         "Easels and Notes — Arc-only document formats with no WebKit equivalent.",
         "Split-view layouts — the tabs are imported individually; re-open split view with ⌃⇧=.",
-        "Little Arc, Peek, Air Traffic Control rules, Library media and Arc Max features.",
-        "Password autofill — passwords can be imported into the Keychain, but WKWebView offers no public autofill API."
+        "Little Arc, Air Traffic Control rules, Library media and Arc Max features."
     ]
 
     @Published var arcFolder: URL?
