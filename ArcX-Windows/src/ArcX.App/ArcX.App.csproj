@@ -17,7 +17,10 @@
          Windows 11 and current Windows 10). -->
     <WindowsPackageType>None</WindowsPackageType>
     <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
-    <EnableMsixTooling>false</EnableMsixTooling>
+    <!-- Required even though the app is unpackaged: it makes the build generate ArcX's resource
+         index (.pri) that maps ms-appx:/// XAML pages. Without it the app crashes at startup
+         with "XAML parsing failed" (caught by the packaged-build launch test). -->
+    <EnableMsixTooling>true</EnableMsixTooling>
     <Nullable>enable</Nullable>
     <!-- MVVMTK0045: [ObservableProperty] on fields isn't trimming/AOT-safe for WinRT. ArcX is not
          published trimmed or AOT, and the partial-property alternative needs C# 13, which would
