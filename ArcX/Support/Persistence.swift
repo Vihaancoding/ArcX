@@ -1,6 +1,7 @@
 import Foundation
 
-/// JSON files in ~/Library/Containers/local.arcx.browser/Data/Library/Application Support/ArcX.
+/// JSON files in ~/Library/Containers/local.arcx.browser/Data/Library/Application Support/ArcX
+/// (a fresh temporary directory when running UI tests).
 enum Persistence {
     static let sessionFile = "session.json"
     static let historyFile = "history.json"
@@ -8,8 +9,14 @@ enum Persistence {
     static let archiveFile = "archive.json"
 
     static let directory: URL = {
-        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("ArcX", isDirectory: true)
+        let base: URL
+        if UITestSupport.isActive {
+            base = FileManager.default.temporaryDirectory
+                .appendingPathComponent("ArcXUITest-\(UUID().uuidString)", isDirectory: true)
+        } else {
+            base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+                .appendingPathComponent("ArcX", isDirectory: true)
+        }
         try? FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
         return base
     }()
