@@ -50,14 +50,14 @@ struct HistoryView: View {
             }
             .padding(10)
         }
-        .confirmationDialog("Clear all browsing history?", isPresented: $confirmClear) {
+        .confirmationDialog("Clear the browsing history of the “\(state.currentProfile?.name ?? "")” profile?", isPresented: $confirmClear) {
             Button("Clear History", role: .destructive) { state.clearHistory() }
         }
     }
 
     private var footerText: String {
         switch mode {
-        case 0: return "\(state.history.count) entries"
+        case 0: return "\(state.history.count) entries in the “\(state.currentProfile?.name ?? "")” profile"
         case 1: return "\(state.bookmarks.count) bookmarks"
         default: return "\(state.archivedTabs.count) archived tabs — Today tabs are archived after a period of inactivity"
         }

@@ -47,12 +47,17 @@ final class FaviconStore {
     }
 }
 
+/// Site icon. When no favicon can be loaded it falls back to a rounded tile with the site's
+/// first letter — never a generic globe.
 struct FaviconView: View {
     let faviconURL: URL?
     let pageURL: URL?
     var size: CGFloat = 16
+    /// Used for the letter tile when the page has no host (e.g. a new tab).
+    var fallbackText: String? = nil
 
     @State private var image: NSImage?
+    @State private var failed = false
 
     private var resolvedURL: URL? { faviconURL ?? FaviconStore.fallbackURL(for: pageURL) }
 
@@ -62,31 +67,55 @@ struct FaviconView: View {
                 Image(nsImage: image)
                     .resizable()
                     .interpolation(.high)
+                    .aspectRatio(contentMode: .fit)
+            } else if failed {
+                LetterTile(letter: letter, size: size)
             } else {
-                Image(systemName: "globe")
-                    .resizable()
-                    .foregroundStyle(.secondary)
+                Color.clear
             }
         }
-        .aspectRatio(contentMode: .fit)
         .frame(width: size, height: size)
-        .clipShape(RoundedRectangle(cornerRadius: size / 5, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: size / 4, style: .continuous))
         .task(id: resolvedURL) {
             guard let url = resolvedURL else {
                 image = nil
+                failed = true
                 return
             }
             if let cached = FaviconStore.shared.cached(url) {
                 image = cached
+                failed = false
                 return
             }
-            let loaded = await FaviconStore.shared.image(for: url)
+            var loaded = await FaviconStore.shared.image(for: url)
             if loaded == nil, let fallback = FaviconStore.fallbackURL(for: pageURL), fallback != url {
-                image = await FaviconStore.shared.image(for: fallback)
-            } else {
-                image = loaded
+                loaded = await FaviconStore.shared.image(for: fallback)
             }
+            image = loaded
+            failed = loaded == nil
         }
+    }
+
+    private var letter: String {
+        var host = pageURL?.host() ?? ""
+        if host.hasPrefix("www.") { host = String(host.dropFirst(4)) }
+        let source = host.isEmpty ? (fallbackText ?? "") : host
+        return source.first.map { String($0).uppercased() } ?? ""
+    }
+}
+
+private struct LetterTile: View {
+    let letter: String
+    let size: CGFloat
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: size / 4, style: .continuous)
+            .fill(DS.Palette.sidebarActive)
+            .overlay(
+                Text(letter)
+                    .font(.system(size: size * 0.62, weight: .semibold))
+                    .foregroundStyle(DS.Palette.textSecondary)
+            )
     }
 }
 
@@ -98,6 +127,8 @@ struct TabIconView: View {
     let faviconURL: URL?
     let pageURL: URL?
     var size: CGFloat = 16
+    /// Letter source for the favicon fallback tile when the page has no host.
+    var fallbackText: String? = nil
 
     var body: some View {
         ZStack {
@@ -106,7 +137,7 @@ struct TabIconView: View {
                     .id(customIcon + (customIconColor ?? ""))
                     .transition(.scale(scale: 0.6).combined(with: .opacity))
             } else {
-                FaviconView(faviconURL: faviconURL, pageURL: pageURL, size: size)
+                FaviconView(faviconURL: faviconURL, pageURL: pageURL, size: size, fallbackText: fallbackText)
                     .transition(.scale(scale: 0.6).combined(with: .opacity))
             }
         }
@@ -119,7 +150,7 @@ struct TabIconView: View {
 extension TabIconView {
     init(tab: BrowserTab, size: CGFloat = 16) {
         self.init(customIcon: tab.customIcon, customIconColor: tab.customIconColor,
-                  faviconURL: tab.faviconURL, pageURL: tab.url, size: size)
+                  faviconURL: tab.faviconURL, pageURL: tab.url, size: size, fallbackText: tab.displayTitle)
     }
 }
 

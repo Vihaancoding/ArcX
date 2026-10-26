@@ -7,6 +7,12 @@ enum CommandBarScope {
     case spaces
 }
 
+/// Identifies a favorite's live tab: favorites are shared, but storage is per profile.
+struct FavoriteTabKey: Hashable {
+    let favoriteID: UUID
+    let profileID: UUID
+}
+
 struct ClosedTab {
     let record: TabRecord
     let spaceID: UUID
@@ -17,11 +23,16 @@ struct ClosedTab {
 /// Central app state (MVVM view model). All tab/space mutations go through here.
 @MainActor
 final class BrowserState: ObservableObject {
+    @Published private(set) var profiles: [Profile] = []
     @Published var spaces: [Space] = []
     @Published var selectedSpaceID: UUID?
     @Published var favorites: [Bookmark] = []
+    /// Live tabs opened from favorites, one per favorite and profile. They belong to no space,
+    /// so every space on that profile shows the same tab. Not saved: they reopen from the favorite.
+    private var favoriteTabs: [FavoriteTabKey: BrowserTab] = [:]
     @Published private(set) var bookmarks: [Bookmark] = []
-    @Published private(set) var history: [HistoryEntry] = []
+    /// Browsing history of every profile. Views read `history`, the current profile's part.
+    @Published private var allHistory: [HistoryEntry] = []
     @Published var sidebarVisible = true
 
     @Published var commandBarVisible = false
@@ -68,6 +79,8 @@ final class BrowserState: ObservableObject {
     private var bookmarksDirty = false
     private var archiveDirty = false
     private var started = false
+    /// False for states built from a given session (unit tests): nothing is written to disk.
+    private let persists: Bool
 
     nonisolated static let pictureInPictureScript = """
     (() => {
@@ -79,8 +92,14 @@ final class BrowserState: ObservableObject {
     })()
     """
 
-    init() {
-        restore()
+    /// With `session`, starts from that session instead of the files on disk and never saves.
+    init(session: SessionRecord? = nil) {
+        persists = session == nil
+        if let session {
+            apply(session)
+        } else {
+            restore()
+        }
         downloads.state = self
         sleepManager.state = self
         swipe.state = self
@@ -100,7 +119,30 @@ final class BrowserState: ObservableObject {
         return currentSpace?.allTabs.first { $0.id == splitTabID }
     }
 
-    var allTabs: [BrowserTab] { spaces.flatMap { $0.allTabs } }
+    /// Every tab, including favorite tabs, which belong to no space.
+    var allTabs: [BrowserTab] { spaces.flatMap { $0.allTabs } + favoriteTabs.values }
+
+    /// The active profile is always the current space's profile.
+    var currentProfile: Profile? { currentSpace.map { profile(for: $0) } }
+
+    /// Profiles always has at least one entry; spaces always point at an existing profile.
+    func profile(for space: Space) -> Profile {
+        profiles.first { $0.id == space.profileID } ?? profiles[0]
+    }
+
+    func profile(withID id: UUID) -> Profile? {
+        profiles.first { $0.id == id }
+    }
+
+    func spaces(using profile: Profile) -> [Space] {
+        spaces.filter { $0.profileID == profile.id }
+    }
+
+    /// The current profile's history.
+    var history: [HistoryEntry] {
+        guard let current = currentProfile?.id else { return [] }
+        return allHistory.filter { $0.profileID == current }
+    }
 
     /// The tab (or Peek) that owns a web view.
     func tab(showing webView: WKWebView?) -> BrowserTab? {
@@ -113,10 +155,21 @@ final class BrowserState: ObservableObject {
         spaces.first { space in space.allTabs.contains { $0 === tab } }
     }
 
+    /// The profile whose storage the tab uses: its space's, or for a favorite tab, the one it was opened in.
+    func profile(containing tab: BrowserTab) -> Profile? {
+        if let space = space(containing: tab) { return profile(for: space) }
+        if tab === peekTab, let space = peekSpace { return profile(for: space) }
+        return favoriteTabs.first { $0.value === tab }.flatMap { profile(withID: $0.key.profileID) }
+    }
+
+    func isFavoriteTab(_ tab: BrowserTab) -> Bool {
+        favoriteTabs.values.contains { $0 === tab }
+    }
+
     /// A tab is visible when it's the selected tab of the current space or its split partner.
     func isVisible(_ tab: BrowserTab) -> Bool {
-        guard let space = currentSpace, space.allTabs.contains(where: { $0 === tab }) else { return false }
-        return space.selectedTabID == tab.id || splitTabID == tab.id
+        guard let space = currentSpace else { return false }
+        return space.selectedTab === tab || (splitTabID == tab.id && splitTab === tab)
     }
 
     // MARK: Lifecycle
@@ -140,31 +193,42 @@ final class BrowserState: ObservableObject {
             seedForUITests()
             return
         }
-        if let session = Persistence.load(SessionRecord.self, from: Persistence.sessionFile) {
-            spaces = session.spaces.map { Space(record: $0) }
-            selectedSpaceID = session.selectedSpaceID
-            favorites = session.favorites
-            sidebarVisible = session.sidebarVisible
+        // First run: an empty session becomes a "Default" profile and a "Personal" space.
+        let session = Persistence.load(SessionRecord.self, from: Persistence.sessionFile)
+            ?? SessionRecord(version: SessionRecord.currentVersion, spaces: [], favorites: [], sidebarVisible: true)
+        apply(session)
+        ensureDistinctSpaceIcons()
+        allHistory = Persistence.load([HistoryEntry].self, from: Persistence.historyFile) ?? []
+        // History from before profiles belongs to the first profile.
+        if let first = profiles.first?.id, allHistory.contains(where: { $0.profileID == nil }) {
+            for index in allHistory.indices where allHistory[index].profileID == nil {
+                allHistory[index].profileID = first
+            }
+            historyDirty = true
         }
-        if spaces.isEmpty {
-            let space = Space(name: "Personal", colorHex: Space.palette[0], icon: "person.fill")
-            spaces = [space]
-        }
-        if !spaces.contains(where: { $0.id == selectedSpaceID }) {
-            selectedSpaceID = spaces.first?.id
-        }
-        history = Persistence.load([HistoryEntry].self, from: Persistence.historyFile) ?? []
         bookmarks = Persistence.load([Bookmark].self, from: Persistence.bookmarksFile) ?? []
         archivedTabs = Persistence.load([ArchivedTab].self, from: Persistence.archiveFile) ?? []
     }
 
-    /// Fixed session for ArcXUITests: "Personal" with Today tabs Alpha, Beta, Gamma (Gamma
-    /// selected), no pinned tabs, one favorite, and an empty "Work" space.
+    private func apply(_ session: SessionRecord) {
+        let session = session.normalized()
+        profiles = (session.profiles ?? []).map { Profile(record: $0) }
+        spaces = session.spaces.map { Space(record: $0) }
+        selectedSpaceID = session.selectedSpaceID
+        favorites = session.favorites
+        sidebarVisible = session.sidebarVisible
+    }
+
+    /// Fixed session for ArcXUITests: "Personal" (profile "Default") with Today tabs Alpha, Beta,
+    /// Gamma (Gamma selected), no pinned tabs, one favorite, and an empty "Work" space (profile "Work").
     private func seedForUITests() {
+        let defaultProfile = Profile(name: "Default")
+        let workProfile = Profile(name: "Work")
+        profiles = [defaultProfile, workProfile]
         let tabs = ["Alpha", "Beta", "Gamma"].map { BrowserTab(url: UITestSupport.page($0), title: $0) }
-        let personal = Space(name: "Personal", colorHex: Space.palette[0], icon: "person.fill",
-                             tabs: tabs, selectedTabID: tabs[2].id)
-        let work = Space(name: "Work", colorHex: Space.palette[5], icon: "briefcase.fill")
+        let personal = Space(name: "Personal", colorHex: Space.palette[0], icon: Space.icons[0],
+                             profileID: defaultProfile.id, tabs: tabs, selectedTabID: tabs[2].id)
+        let work = Space(name: "Work", colorHex: Space.palette[5], icon: Space.icons[1], profileID: workProfile.id)
         spaces = [personal, work]
         selectedSpaceID = personal.id
         favorites = [Bookmark(title: "Example", url: URL(string: "https://example.com/")!)]
@@ -172,6 +236,7 @@ final class BrowserState: ObservableObject {
     }
 
     func scheduleSave() {
+        guard persists else { return }
         saveWorkItem?.cancel()
         let item = DispatchWorkItem { [weak self] in
             MainActor.assumeIsolated { self?.saveNow(synchronously: false) }
@@ -183,8 +248,10 @@ final class BrowserState: ObservableObject {
     func saveNow(synchronously: Bool = true) {
         saveWorkItem?.cancel()
         saveWorkItem = nil
+        guard persists else { return }
         let session = SessionRecord(
-            version: 1,
+            version: SessionRecord.currentVersion,
+            profiles: profiles.map { $0.record },
             spaces: spaces.map { $0.record },
             selectedSpaceID: selectedSpaceID,
             favorites: favorites,
@@ -193,7 +260,7 @@ final class BrowserState: ObservableObject {
         Persistence.save(session, to: Persistence.sessionFile, synchronously: synchronously)
         if historyDirty {
             historyDirty = false
-            Persistence.save(history, to: Persistence.historyFile, synchronously: synchronously)
+            Persistence.save(allHistory, to: Persistence.historyFile, synchronously: synchronously)
         }
         if bookmarksDirty {
             bookmarksDirty = false
@@ -207,9 +274,10 @@ final class BrowserState: ObservableObject {
 
     // MARK: Web views
 
-    func makeConfiguration(for space: Space) -> WKWebViewConfiguration {
+    func makeConfiguration(for profile: Profile) -> WKWebViewConfiguration {
         let configuration = WKWebViewConfiguration()
-        configuration.websiteDataStore = space.dataStore
+        // Tabs only ever see their profile's storage, so logins never leak between profiles.
+        configuration.websiteDataStore = profile.dataStore
         configuration.allowsAirPlayForMediaPlayback = true
         configuration.preferences.isElementFullscreenEnabled = true
         configuration.preferences.isFraudulentWebsiteWarningEnabled = true
@@ -239,8 +307,8 @@ final class BrowserState: ObservableObject {
     /// Creates the tab's WKWebView if it is sleeping and restores its session.
     func wake(_ tab: BrowserTab) {
         tab.lastActive = Date()
-        guard tab.webView == nil, let space = space(containing: tab) else { return }
-        let webView = makeWebView(configuration: makeConfiguration(for: space))
+        guard tab.webView == nil, let profile = profile(containing: tab) else { return }
+        let webView = makeWebView(configuration: makeConfiguration(for: profile))
         install(webView, on: tab)
         tab.showSnapshotOverlay = tab.snapshot != nil
         if let saved = tab.savedInteractionState {
@@ -338,7 +406,15 @@ final class BrowserState: ObservableObject {
     // MARK: Tabs
 
     func select(_ tab: BrowserTab) {
-        guard let space = space(containing: tab) else { return }
+        let space: Space
+        if let owner = self.space(containing: tab) {
+            space = owner
+        } else if let current = currentSpace, profile(containing: tab)?.id == current.profileID {
+            // A favorite tab shows in whichever space on its profile selects it.
+            space = current
+        } else {
+            return
+        }
         let previous = selectedTab
         let previousSplit = splitTab
         closePeek()
@@ -346,6 +422,7 @@ final class BrowserState: ObservableObject {
             previous.lastActive = Date()
             captureSnapshot(of: previous)
         }
+        if space !== self.space(containing: tab) { space.favoriteTab = tab }
         if selectedSpaceID != space.id {
             selectedSpaceID = space.id
             splitTabID = nil
@@ -417,7 +494,7 @@ final class BrowserState: ObservableObject {
         if peekTab != nil {
             closePeek()
         } else if let tab = selectedTab {
-            if tab.isPinned { unloadTab(tab) } else { closeTab(tab) }
+            if tab.isPinned || isFavoriteTab(tab) { unloadTab(tab) } else { closeTab(tab) }
         } else {
             NSApp.keyWindow?.performClose(nil)
         }
@@ -452,6 +529,10 @@ final class BrowserState: ObservableObject {
 
     /// Frees a pinned tab's web view but keeps it pinned (Arc's ⌘W on a pinned tab).
     func unloadTab(_ tab: BrowserTab) {
+        if isFavoriteTab(tab) {
+            unloadFavoriteTab(tab)
+            return
+        }
         guard let space = space(containing: tab) else { return }
         let wasSelected = space.selectedTabID == tab.id
         if splitTabID == tab.id { splitTabID = nil }
@@ -459,6 +540,20 @@ final class BrowserState: ObservableObject {
         tab.setSnapshot(nil, bytes: 0)
         if wasSelected {
             selectNextTab(in: space, near: 0)
+        }
+        scheduleSave()
+    }
+
+    /// Frees a favorite's tab and deselects it in every space showing it.
+    private func unloadFavoriteTab(_ tab: BrowserTab) {
+        tab.detachWebView()
+        tab.setSnapshot(nil, bytes: 0)
+        for space in spaces where space.favoriteTab === tab {
+            space.favoriteTab = nil
+            if space.selectedTabID == tab.id {
+                space.selectedTabID = nil
+                if space === currentSpace { selectNextTab(in: space, near: 0) }
+            }
         }
         scheduleSave()
     }
@@ -581,11 +676,14 @@ final class BrowserState: ObservableObject {
 
         if crossSpace {
             if splitTabID == tab.id { splitTabID = nil }
-            if let state = tab.webView?.interactionState as? Data {
-                tab.savedInteractionState = state
+            if source.profileID != target.profileID {
+                // Different profile = different website data store, so the web view is recreated
+                // later and the page reloads with the target profile's cookies.
+                if let state = tab.webView?.interactionState as? Data {
+                    tab.savedInteractionState = state
+                }
+                tab.detachWebView()
             }
-            // Different space = different website data store, so the web view is recreated later.
-            tab.detachWebView()
         }
 
         source.pinnedTabs.removeAll { $0 === tab }
@@ -733,15 +831,32 @@ final class BrowserState: ObservableObject {
 
     func removeFavorite(_ favorite: Bookmark) {
         favorites.removeAll { $0.id == favorite.id }
+        for (key, tab) in favoriteTabs where key.favoriteID == favorite.id {
+            unloadFavoriteTab(tab)
+            favoriteTabs[key] = nil
+        }
         scheduleSave()
     }
 
+    /// The favorite's live tab in `profile`, shared by every space on that profile.
+    func favoriteTab(for favorite: Bookmark, in profile: Profile) -> BrowserTab? {
+        favoriteTabs[FavoriteTabKey(favoriteID: favorite.id, profileID: profile.id)]
+    }
+
+    /// Like Arc, a favorite isn't tied to a space: it opens one tab per profile, and every space
+    /// on that profile shows the same tab with its page, scroll position and history.
     func openFavorite(_ favorite: Bookmark) {
-        if let existing = currentSpace?.allTabs.first(where: { $0.url?.host() == favorite.url.host() && $0.url == favorite.url }) {
-            select(existing)
-        } else {
-            openFavoriteInNewTab(favorite)
+        guard let profile = currentProfile else { return }
+        let key = FavoriteTabKey(favoriteID: favorite.id, profileID: profile.id)
+        if let tab = favoriteTabs[key] {
+            select(tab)
+            return
         }
+        let tab = BrowserTab(url: favorite.url, title: favorite.title)
+        tab.customIcon = favorite.customIcon
+        tab.customIconColor = favorite.customIconColor
+        favoriteTabs[key] = tab
+        select(tab)
     }
 
     /// Opens a favorite in a new tab that carries the favorite's custom icon.
@@ -777,42 +892,55 @@ final class BrowserState: ObservableObject {
 
     private static let historyLimit = 20_000
 
-    func recordHistory(url: URL, title: String) {
-        if let last = history.last, last.url == url, Date().timeIntervalSince(last.date) < 60 {
-            if !title.isEmpty && last.title != title {
-                history[history.count - 1].title = title
+    /// Records a visit in the profile of the tab that made it.
+    func recordHistory(url: URL, title: String, in tab: BrowserTab) {
+        guard let profileID = profile(containing: tab)?.id else { return }
+        if let index = allHistory.lastIndex(where: { $0.profileID == profileID }),
+           allHistory[index].url == url, Date().timeIntervalSince(allHistory[index].date) < 60 {
+            if !title.isEmpty && allHistory[index].title != title {
+                allHistory[index].title = title
                 historyDirty = true
             }
             return
         }
-        history.append(HistoryEntry(url: url, title: title, date: Date()))
-        if history.count > Self.historyLimit {
-            history.removeFirst(history.count - Self.historyLimit)
+        allHistory.append(HistoryEntry(url: url, title: title, date: Date(), profileID: profileID))
+        if allHistory.count > Self.historyLimit {
+            allHistory.removeFirst(allHistory.count - Self.historyLimit)
         }
         historyDirty = true
         scheduleSave()
     }
 
+    /// Adds imported entries, which keep their own `profileID`.
     @discardableResult
     func mergeHistory(_ entries: [HistoryEntry]) -> Int {
-        var known = Set(history.map { "\($0.url.absoluteString)|\(Int($0.date.timeIntervalSince1970))" })
+        func key(_ entry: HistoryEntry) -> String {
+            "\(entry.profileID?.uuidString ?? "")|\(entry.url.absoluteString)|\(Int(entry.date.timeIntervalSince1970))"
+        }
+        var known = Set(allHistory.map(key))
         var added: [HistoryEntry] = []
-        for entry in entries where known.insert("\(entry.url.absoluteString)|\(Int(entry.date.timeIntervalSince1970))").inserted {
+        for entry in entries where known.insert(key(entry)).inserted {
             added.append(entry)
         }
         guard !added.isEmpty else { return 0 }
-        var merged = (history + added).sorted { $0.date < $1.date }
+        var merged = (allHistory + added).sorted { $0.date < $1.date }
         if merged.count > Self.historyLimit {
             merged.removeFirst(merged.count - Self.historyLimit)
         }
-        history = merged
+        allHistory = merged
         historyDirty = true
         scheduleSave()
         return added.count
     }
 
+    /// Clears the current profile's history only.
     func clearHistory() {
-        history = []
+        guard let current = currentProfile else { return }
+        removeHistory(of: current)
+    }
+
+    private func removeHistory(of profile: Profile) {
+        allHistory.removeAll { $0.profileID == profile.id }
         historyDirty = true
         scheduleSave()
     }
@@ -924,20 +1052,72 @@ final class BrowserState: ObservableObject {
         scheduleSave()
     }
 
+    /// The first default icon no space uses yet.
+    func nextSpaceIcon() -> String {
+        let used = Set(spaces.map(\.icon))
+        return Space.icons.first { !used.contains($0) } ?? Space.icons[spaces.count % Space.icons.count]
+    }
+
+    /// Gives spaces still on a generic placeholder icon (person, school, circle) a distinct one.
+    func ensureDistinctSpaceIcons() {
+        for space in spaces where Space.genericIcons.contains(space.icon) {
+            space.icon = nextSpaceIcon()
+        }
+    }
+
+    /// Groups the space's open tabs by site, keeping first-seen order. Pinned tabs are untouched.
+    func tidyTabs(in space: Space) {
+        var order: [String] = []
+        var groups: [String: [BrowserTab]] = [:]
+        for tab in space.tabs {
+            let key = tab.url?.host() ?? ""
+            if groups[key] == nil { order.append(key) }
+            groups[key, default: []].append(tab)
+        }
+        space.tabs = order.flatMap { groups[$0] ?? [] }
+        scheduleSave()
+    }
+
     @discardableResult
-    func addSpace(name: String, colorHex: String, icon: String) -> Space {
-        let space = Space(name: name, colorHex: colorHex, icon: icon)
+    func addSpace(name: String, colorHex: String, icon: String, profile: Profile) -> Space {
+        let space = Space(name: name, colorHex: colorHex, icon: icon, profileID: profile.id)
         spaces.append(space)
         selectSpace(space)
         scheduleSave()
         return space
     }
 
-    func updateSpace(_ space: Space, name: String, colorHex: String, icon: String) {
+    func updateSpace(_ space: Space, name: String, colorHex: String, icon: String, profile: Profile) {
         space.name = name
         space.colorHex = colorHex
         space.icon = icon
+        setProfile(profile, for: space)
         objectWillChange.send()
+        scheduleSave()
+    }
+
+    /// Moves a space to another profile. Its tabs are unloaded and reload under the new
+    /// profile's storage; the visible ones right away, the rest when they are next selected.
+    func setProfile(_ profile: Profile, for space: Space) {
+        guard space.profileID != profile.id, profiles.contains(where: { $0 === profile }) else { return }
+        for tab in space.allTabs {
+            if let webView = tab.webView, let url = webView.url { tab.url = url }
+            // WebKit session state belongs to the old profile's pages, so start fresh from the URL.
+            tab.savedInteractionState = nil
+            tab.pendingScrollRestore = nil
+            tab.setSnapshot(nil, bytes: 0)
+            tab.detachWebView()
+        }
+        // The old profile's favorite tab stays with spaces still on that profile.
+        if let favorite = space.favoriteTab {
+            space.favoriteTab = nil
+            if space.selectedTabID == favorite.id { space.selectedTabID = nil }
+        }
+        space.profileID = profile.id
+        if space === currentSpace {
+            if let tab = space.selectedTab { wake(tab) }
+            if let tab = splitTab { wake(tab) }
+        }
         scheduleSave()
     }
 
@@ -950,9 +1130,47 @@ final class BrowserState: ObservableObject {
             selectedSpaceID = nil
             selectSpace(spaces[max(0, index - 1)])
         }
-        let storeID = space.dataStoreID
-        space.releaseDataStore()
+        // The space's profile and its website data stay; delete the profile in Settings › Profiles.
         scheduleSave()
+    }
+
+    // MARK: Profiles
+
+    @discardableResult
+    func addProfile(name: String) -> Profile {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let profile = Profile(name: trimmed.isEmpty ? "Profile \(profiles.count + 1)" : trimmed)
+        profiles.append(profile)
+        scheduleSave()
+        return profile
+    }
+
+    func renameProfile(_ profile: Profile, to name: String) {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        profile.name = trimmed
+        objectWillChange.send()
+        scheduleSave()
+    }
+
+    /// A profile can only be deleted while no space uses it (so the last profile always stays).
+    func canDeleteProfile(_ profile: Profile) -> Bool {
+        spaces(using: profile).isEmpty && profiles.count > 1
+    }
+
+    /// Deletes the profile, its history and its cookies and website data on disk.
+    func deleteProfile(_ profile: Profile) {
+        guard canDeleteProfile(profile), let index = profiles.firstIndex(where: { $0 === profile }) else { return }
+        removeHistory(of: profile)
+        for (key, tab) in favoriteTabs where key.profileID == profile.id {
+            tab.detachWebView()
+            favoriteTabs[key] = nil
+        }
+        profiles.remove(at: index)
+        let storeID = profile.id
+        profile.releaseDataStore()
+        scheduleSave()
+        guard persists else { return }
         Task {
             // Give WebKit a moment to release the store before deleting it from disk.
             try? await Task.sleep(for: .seconds(2))
@@ -960,8 +1178,8 @@ final class BrowserState: ObservableObject {
         }
     }
 
-    func clearWebsiteData(for space: Space) async {
-        let store = space.dataStore
+    func clearWebsiteData(for profile: Profile) async {
+        let store = profile.dataStore
         let types = WKWebsiteDataStore.allWebsiteDataTypes()
         await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
             store.removeData(ofTypes: types, modifiedSince: .distantPast) {
@@ -970,12 +1188,37 @@ final class BrowserState: ObservableObject {
         }
     }
 
-    /// Website data stores that should receive cookies imported from an Arc profile.
-    func dataStores(forArcProfile profile: String) -> [WKWebsiteDataStore] {
-        let matching = spaces.filter { $0.arcProfile == profile }
+    /// The ArcX profile that holds data imported from an Arc profile directory. Arc's "Default"
+    /// profile maps to the first ArcX profile; other Arc profiles get a profile of their own.
+    /// Only `creating: true` changes anything: it records the mapping and makes missing profiles.
+    func profile(forArcProfile name: String, creating: Bool) -> Profile? {
+        if let existing = profiles.first(where: { $0.arcProfile == name }) { return existing }
+        if name == "Default", let first = profiles.first, first.arcProfile == nil {
+            if creating {
+                first.arcProfile = name
+                scheduleSave()
+            }
+            return first
+        }
+        guard creating else { return nil }
+        let profile = addProfile(name: name)
+        profile.arcProfile = name
+        return profile
+    }
+
+    /// Records that `profile` holds an Arc profile's data, unless another profile already does.
+    func adoptArcProfile(_ name: String, for profile: Profile) {
+        guard profile.arcProfile == nil, !profiles.contains(where: { $0.arcProfile == name }) else { return }
+        profile.arcProfile = name
+        scheduleSave()
+    }
+
+    /// Website data stores that should receive cookies imported from an Arc profile. Sessions
+    /// migrated from before profiles can have several profiles for one Arc profile.
+    func dataStores(forArcProfile name: String) -> [WKWebsiteDataStore] {
+        let matching = profiles.filter { $0.arcProfile == name }
         if !matching.isEmpty { return matching.map { $0.dataStore } }
-        if profile == "Default", let current = currentSpace { return [current.dataStore] }
-        return []
+        return profile(forArcProfile: name, creating: false).map { [$0.dataStore] } ?? []
     }
 
     // MARK: Split view
@@ -1055,19 +1298,20 @@ final class BrowserState: ObservableObject {
 
     nonisolated static let peekFromPinnedKey = "peekLinksFromPinnedTabs"
 
-    /// Like Arc, links from a pinned tab to another site open in a Peek instead of
-    /// navigating the pinned tab away.
+    /// Like Arc, links from a pinned or favorite tab to another site open in a Peek instead of
+    /// navigating that tab away.
     func shouldPeek(_ url: URL?, from tab: BrowserTab) -> Bool {
-        guard tab.isPinned, tab !== peekTab, let url, let scheme = url.scheme?.lowercased(),
+        guard tab.isPinned || isFavoriteTab(tab), tab !== peekTab, let url, let scheme = url.scheme?.lowercased(),
               scheme == "http" || scheme == "https",
               UserDefaults.standard.object(forKey: Self.peekFromPinnedKey) as? Bool ?? true else { return false }
         return !URLParser.isSameSite(url, tab.url)
     }
 
-    /// Opens `url` in a Peek using the website data of the opener's space.
+    /// Opens `url` in a Peek using the website data of the opener's profile. Favorite tabs
+    /// belong to no space; they show in the current one, which shares their profile.
     func openPeek(_ url: URL, from opener: BrowserTab?) {
         guard let space = opener.flatMap({ self.space(containing: $0) }) ?? peekSpace ?? currentSpace else { return }
-        let webView = makeWebView(configuration: makeConfiguration(for: space))
+        let webView = makeWebView(configuration: makeConfiguration(for: profile(for: space)))
         showPeek(webView, url: url, space: space)
         webView.load(URLRequest(url: url))
     }

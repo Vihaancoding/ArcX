@@ -208,7 +208,7 @@ final class WebViewController: NSObject, WKNavigationDelegate, WKUIDelegate {
         tab.showSnapshotOverlay = false
 
         if let url = webView.url, let scheme = url.scheme, scheme == "http" || scheme == "https" {
-            state.recordHistory(url: url, title: webView.title ?? "")
+            state.recordHistory(url: url, title: webView.title ?? "", in: tab)
         }
 
         if let y = tab.pendingScrollRestore {

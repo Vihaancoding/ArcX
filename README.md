@@ -20,7 +20,7 @@ open ArcX.xcodeproj
 
 In Xcode, pick the **ArcX** scheme and **My Mac**, then press **⌘R**.
 Press **⌘U** to run the unit tests (`ArcXTests/`), which check that custom tab icons survive
-saving and loading the session.
+saving and loading the session, and the profile rules (first run, migration, isolation, deletion).
 
 Signing is preset to *Sign to Run Locally* (`CODE_SIGN_IDENTITY = "-"`). If Xcode asks, open
 **Target ArcX › Signing & Capabilities** and either leave *Sign to Run Locally* selected or choose
@@ -46,12 +46,25 @@ your free *Personal Team* (Xcode › Settings › Accounts › add your Apple ID
 * **Design tokens.** `Support/DesignSystem.swift` holds the 4-pt spacing scale, the radius hierarchy
   (control 7, item 9, panel 12, floating 18), system-font type styles, the layered light/dark palette
   (no pure black) and short spring/ease-out motion curves.
-* **Sidebar.** A translucent material carries a faint tint in the current space's color. It holds a
-  workspace selector, Pinned and Today sections, foldable folders, and favorites. While you read, it
-  softens (Settings › General › Quiet sidebar).
+* **Sidebar.** The whole interface: nav row, URL pill (the only address bar), a 2-column favorites
+  grid, a named space header, and one tab list where pinned tabs sit above a thin divider and open
+  tabs below it (with Tidy and Clear). Each space washes the sidebar in a soft gradient of its color.
+  While you read, it softens (Settings › General › Quiet sidebar). Sizes and colors are tokens in
+  `Support/DesignSystem.swift`.
 * **Spaces.** Swipe with two fingers over the sidebar to switch spaces, or use ⌃1…9, ⌥⌘← / ⌥⌘→,
   ⌘⇧P, or the space bar. The sidebar follows your fingers. The active-space indicator slides between icons.
-* **Drag and drop.** Reorder tabs. Drop a tab into Pinned to pin it, or into Today to unpin it.
+* **Profiles.** A profile holds its own cookies, logins, website storage, cache and history. Every
+  Space uses one profile and several spaces can share one, so switching spaces switches the profile;
+  there is no separate profile switcher. Pick a space's profile in the New Space dialog (or create a
+  profile right there), or right-click a space › *Space Settings…* to rename, recolor, move it to
+  another profile (its tabs reload signed in as that profile) or delete it. Settings › Profiles lists
+  every profile with the spaces using it, and creates, renames and deletes profiles. A profile can't
+  be deleted while a space uses it.
+* **Favorites** belong to no space. Like Arc, opening a favorite opens one tab for it per profile,
+  and every space on that profile shows that same tab (page, scroll position, back/forward), so
+  switching spaces never duplicates it. Spaces on another profile get their own tab for the
+  favorite, so logins stay apart. ⌘W unloads a favorite's tab; removing the favorite closes it.
+* **Drag and drop.** Reorder tabs. Drop a tab above the divider (or on it) to pin it, below to unpin it.
   Drop it on a space icon to move it to that space. Insertion points and targets are highlighted.
 * **Custom tab icons.** Like Arc, any tab can show an emoji or an SF Symbol instead of its favicon.
   Right-click a tab (or use ⋯ › Change Icon…, or *Change Tab Icon…* in the command bar) to open a small
@@ -60,14 +73,15 @@ your free *Personal Team* (Xcode › Settings › Accounts › add your Apple ID
   split-view headers and the start page. It is saved with the session and kept when a tab is moved,
   pinned, duplicated, archived or reopened with ⇧⌘T.
 * **Today tabs** are archived after 12 hours of inactivity by default. Change this in Settings, or
-  right-click the Today header. Archived tabs can be restored from History › Archived.
+  use the space header's "⋯" menu. Archived tabs can be restored from History › Archived.
 * **Command bar (⌘T / ⌘L / ⌘K).** Results are grouped as Suggestions, Tabs, Spaces, Bookmarks,
   History and Commands, and it is fully keyboard-driven.
 * **Start page.** A greeting, one search field, space chips, pinned destinations and recent sites.
-* **Responsive.** Wide windows get a 264 pt sidebar and medium ones 236 pt. Below 860 pt the sidebar
+* **Responsive.** The sidebar defaults to 264 pt; drag its right edge (or use Settings › Appearance)
+  to make it 200–420 pt, capped at 40% of the window. Below 860 pt the sidebar
   becomes a hover overlay, and a compact floating toolbar appears.
 * **Peek.** ⇧-click a link, or right-click › *Open Link in Peek*, to open it in a floating card over
-  the current page. Links from pinned tabs to other sites and sized sign-in popups ("Sign in with…")
+  the current page. Links from pinned and favorite tabs to other sites and sized sign-in popups ("Sign in with…")
   open there too, so `window.opener` keeps working. Click outside, press Esc or ⌘W to close it; press ⌘O
   or the expand button to keep it as a Today tab with its history. WebKit's *Open Link in New Window*
   is relabelled *Open Link in New Tab*, which is what it does.
@@ -123,8 +137,10 @@ ArcX/
 The tab model is `BrowserTab` and not `Tab`, because SwiftUI on macOS 15 already has a `Tab` type.
 
 Data is stored in `~/Library/Containers/local.arcx.browser/Data/Library/Application Support/ArcX/`
-(`session.json`, `history.json`, `bookmarks.json`, `archive.json`). Each Space has its own persistent
-`WKWebsiteDataStore(forIdentifier:)`.
+(`session.json` with profiles and spaces, `history.json`, `bookmarks.json`, `archive.json`). Each
+Profile has its own persistent `WKWebsiteDataStore(forIdentifier:)`, keyed by the profile's id, and
+every tab's web view uses its space's profile store. Sessions from before profiles turn each space
+into a profile of its own that keeps the space's old data store, so nobody is signed out.
 
 ## How WebKit's advantages are kept
 
@@ -173,8 +189,9 @@ switch away from a few tabs. Then press *Run Sleep Check Now*, or wait. In Activ
 3. **Optional and sensitive: Passwords & Cookies.** This is behind a confirmation screen that explains the
    risk. It reads the "Arc Safe Storage" Keychain item, and macOS asks you to allow that. It derives the
    key with PBKDF2-SHA1 (salt `saltysalt`, 1003 rounds) and decrypts Chromium's `v10` AES-128-CBC values.
-   Passwords go only into your login Keychain, where autofill finds them. Cookies go only into the matching space's
-   `WKHTTPCookieStore`. Nothing decrypted is logged or written anywhere else.
+   Passwords go only into your login Keychain, where autofill finds them. Cookies go only into the matching profile's
+   `WKHTTPCookieStore` (Arc's Default profile maps to the first ArcX profile; other Arc profiles
+   become ArcX profiles of their own when their spaces are imported). Nothing decrypted is logged or written anywhere else.
    **Safer alternative:** export passwords from Arc as CSV and use **Import Passwords CSV…**, then delete the CSV.
 4. A summary lists what was imported, what was skipped, and any errors.
 
