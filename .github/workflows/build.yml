@@ -42,6 +42,20 @@ jobs:
             xcrun xcresulttool export attachments --path TestResults.xcresult --output-path screenshots || true
           fi
           ls -la screenshots
+      - name: Print screenshots and UI hierarchy to the log
+        if: always()
+        run: |
+          # The artifact is the real deliverable; this copy lets log-only readers see the results.
+          cd screenshots
+          [ -f manifest.json ] && cat manifest.json
+          for f in *.txt; do [ -f "$f" ] && { echo "::group::$f"; cat "$f"; echo "::endgroup::"; }; done
+          mkdir -p small
+          for f in *.png; do
+            [ -f "$f" ] || continue
+            sips -s format jpeg -s formatOptions 60 --resampleWidth 900 "$f" --out "small/$f.jpg" >/dev/null
+            echo "SCREENSHOT-B64 $f $(base64 -i "small/$f.jpg" | tr -d '\n')"
+          done
+          rm -rf small
       - name: Upload screenshots
         if: always()
         uses: actions/upload-artifact@v4
