@@ -6,12 +6,14 @@ import SwiftUI
 struct BrowserWindowView: View {
     @EnvironmentObject private var state: BrowserState
     @State private var peekingSidebar = false
+    @AppStorage(DS.Sidebar.widthKey) private var preferredSidebarWidth = DS.Sidebar.defaultWidth
 
     var body: some View {
         GeometryReader { proxy in
             let width = proxy.size.width
             let compact = width < 860
-            let sidebarWidth: CGFloat = width >= 1240 ? 264 : 236
+            // The preferred width, but never more than 40% of the window.
+            let sidebarWidth = CGFloat(min(preferredSidebarWidth, max(DS.Sidebar.minWidth, width * 0.4)))
             let showsSidebar = state.sidebarVisible && !compact
 
             ZStack(alignment: .topLeading) {
@@ -19,6 +21,10 @@ struct BrowserWindowView: View {
                     if showsSidebar {
                         SidebarView()
                             .frame(width: sidebarWidth)
+                            .overlay(alignment: .trailing) {
+                                SidebarResizeHandle(width: $preferredSidebarWidth, current: sidebarWidth)
+                                    .offset(x: DS.Spacing.xs / 2)
+                            }
                             .transition(.move(edge: .leading).combined(with: .opacity))
                     }
                     VStack(spacing: 0) {
@@ -86,6 +92,33 @@ struct BrowserWindowView: View {
         .task {
             state.start()
         }
+    }
+}
+
+/// Invisible strip on the sidebar's right edge: drag to make the sidebar thinner or wider,
+/// double-click to reset.
+private struct SidebarResizeHandle: View {
+    @Binding var width: Double
+    let current: CGFloat
+    @State private var startWidth: Double?
+
+    var body: some View {
+        Color.clear
+            .frame(width: 8)
+            .frame(maxHeight: .infinity)
+            .contentShape(Rectangle())
+            .pointerStyle(.columnResize)
+            .gesture(
+                DragGesture(minimumDistance: 1, coordinateSpace: .global)
+                    .onChanged { value in
+                        let start = startWidth ?? Double(current)
+                        startWidth = start
+                        width = min(DS.Sidebar.maxWidth, max(DS.Sidebar.minWidth, start + value.translation.width))
+                    }
+                    .onEnded { _ in startWidth = nil }
+            )
+            .onTapGesture(count: 2) { width = DS.Sidebar.defaultWidth }
+            .help("Drag to resize the sidebar · double-click to reset")
     }
 }
 

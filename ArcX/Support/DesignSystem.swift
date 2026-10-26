@@ -27,6 +27,11 @@ enum DS {
     /// Sidebar layout tokens. Every row (pinned, open, folder, New Tab) shares one height
     /// and one gap so the list reads as a single continuous column.
     enum Sidebar {
+        /// User-adjustable width (drag the sidebar's edge, or Settings › Appearance).
+        static let widthKey = "sidebarWidth"
+        static let defaultWidth: Double = 264
+        static let minWidth: Double = 200
+        static let maxWidth: Double = 420
         static let rowHeight: CGFloat = 36
         static let rowSpacing: CGFloat = 2
         /// The one gap between sidebar blocks and the horizontal inset of their contents.

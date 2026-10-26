@@ -58,7 +58,8 @@ your free *Personal Team* (Xcode › Settings › Accounts › add your Apple ID
 * **Command bar (⌘T / ⌘L / ⌘K).** Results are grouped as Suggestions, Tabs, Spaces, Bookmarks,
   History and Commands, and it is fully keyboard-driven.
 * **Start page.** A greeting, one search field, space chips, pinned destinations and recent sites.
-* **Responsive.** Wide windows get a 264 pt sidebar and medium ones 236 pt. Below 860 pt the sidebar
+* **Responsive.** The sidebar defaults to 264 pt; drag its right edge (or use Settings › Appearance)
+  to make it 200–420 pt, capped at 40% of the window. Below 860 pt the sidebar
   becomes a hover overlay, and a compact floating toolbar appears.
 * **Search engine.** Google is the default. DuckDuckGo, Bing and Ecosia can be chosen in Settings.
 
