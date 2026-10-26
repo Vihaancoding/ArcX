@@ -27,7 +27,7 @@ contains the complete app (self-contained: .NET 8 and the Windows App SDK are in
 * The **Microsoft Edge WebView2 Runtime**. It's already part of Windows 11 and up-to-date
   Windows 10. If ArcX says *"WebView2 couldn't start"*, install the free *Evergreen Bootstrapper*
   from https://developer.microsoft.com/microsoft-edge/webview2/ and start ArcX again.
-* About 400 MB of free disk space.
+* About 300 MB of free disk space.
 
 **Steps:**
 

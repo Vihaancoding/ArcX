@@ -22,7 +22,7 @@ Microsoft Edge WebView2 Runtime (see below).
   free "Evergreen Bootstrapper" from
     https://developer.microsoft.com/microsoft-edge/webview2/
   and start ArcX again.
-- About 400 MB of free disk space.
+- About 300 MB of free disk space.
 
 
 2. EXTRACT

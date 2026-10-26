@@ -76,7 +76,9 @@ jobs:
           $files = Get-ChildItem $dir -Recurse -File
           Write-Host "$($files.Count) files, $([math]::Round(($files | Measure-Object Length -Sum).Sum / 1MB)) MB"
           if (-not (Test-Path "$dir/ArcX.exe")) { throw "ArcX.exe missing from the publish output" }
-          if (-not (Get-ChildItem $dir -Filter resources.pri)) { throw "resources.pri missing (XAML resources)" }
+          $pri = Get-ChildItem $dir -Filter *.pri
+          if (-not $pri) { throw "No .pri file (compiled XAML resources) in the publish output" }
+          Write-Host "Resource index: $($pri.Name -join ', ')"
 
       - name: Create ZIP
         run: Compress-Archive -Path ../publish/ArcX-Windows-${{ matrix.arch }} -DestinationPath ../ArcX-Windows-${{ matrix.arch }}.zip -CompressionLevel Optimal
