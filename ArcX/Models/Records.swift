@@ -80,7 +80,7 @@ struct SessionRecord: Codable, Sendable {
             result.spaces[index].profileID = profiles[0].id
         }
         if result.spaces.isEmpty {
-            result.spaces = [SpaceRecord(id: UUID(), name: "Personal", colorHex: Space.palette[0], icon: "person.fill",
+            result.spaces = [SpaceRecord(id: UUID(), name: "Personal", colorHex: Space.palette[0], icon: Space.icons[0],
                                          profileID: profiles[0].id, pinned: [], tabs: [])]
         }
         if !result.spaces.contains(where: { $0.id == result.selectedSpaceID }) {

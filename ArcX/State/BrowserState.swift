@@ -164,6 +164,7 @@ final class BrowserState: ObservableObject {
         let session = Persistence.load(SessionRecord.self, from: Persistence.sessionFile)
             ?? SessionRecord(version: SessionRecord.currentVersion, spaces: [], favorites: [], sidebarVisible: true)
         apply(session)
+        ensureDistinctSpaceIcons()
         allHistory = Persistence.load([HistoryEntry].self, from: Persistence.historyFile) ?? []
         bookmarks = Persistence.load([Bookmark].self, from: Persistence.bookmarksFile) ?? []
         archivedTabs = Persistence.load([ArchivedTab].self, from: Persistence.archiveFile) ?? []
@@ -185,9 +186,9 @@ final class BrowserState: ObservableObject {
         let workProfile = Profile(name: "Work")
         profiles = [defaultProfile, workProfile]
         let tabs = ["Alpha", "Beta", "Gamma"].map { BrowserTab(url: UITestSupport.page($0), title: $0) }
-        let personal = Space(name: "Personal", colorHex: Space.palette[0], icon: "person.fill",
+        let personal = Space(name: "Personal", colorHex: Space.palette[0], icon: Space.icons[0],
                              profileID: defaultProfile.id, tabs: tabs, selectedTabID: tabs[2].id)
-        let work = Space(name: "Work", colorHex: Space.palette[5], icon: "briefcase.fill", profileID: workProfile.id)
+        let work = Space(name: "Work", colorHex: Space.palette[5], icon: Space.icons[1], profileID: workProfile.id)
         spaces = [personal, work]
         selectedSpaceID = personal.id
         favorites = [Bookmark(title: "Example", url: URL(string: "https://example.com/")!)]
@@ -950,6 +951,32 @@ final class BrowserState: ObservableObject {
     func clearArchive() {
         archivedTabs = []
         archiveDirty = true
+        scheduleSave()
+    }
+
+    /// The first default icon no space uses yet.
+    func nextSpaceIcon() -> String {
+        let used = Set(spaces.map(\.icon))
+        return Space.icons.first { !used.contains($0) } ?? Space.icons[spaces.count % Space.icons.count]
+    }
+
+    /// Gives spaces still on a generic placeholder icon (person, school, circle) a distinct one.
+    func ensureDistinctSpaceIcons() {
+        for space in spaces where Space.genericIcons.contains(space.icon) {
+            space.icon = nextSpaceIcon()
+        }
+    }
+
+    /// Groups the space's open tabs by site, keeping first-seen order. Pinned tabs are untouched.
+    func tidyTabs(in space: Space) {
+        var order: [String] = []
+        var groups: [String: [BrowserTab]] = [:]
+        for tab in space.tabs {
+            let key = tab.url?.host() ?? ""
+            if groups[key] == nil { order.append(key) }
+            groups[key, default: []].append(tab)
+        }
+        space.tabs = order.flatMap { groups[$0] ?? [] }
         scheduleSave()
     }
 

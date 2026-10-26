@@ -195,6 +195,8 @@ final class ArcImporter: ObservableObject {
             }
         }
 
+        state.ensureDistinctSpaceIcons()
+
         var favoritesAdded = 0
         for favorite in parsed.favorites where !state.favorites.contains(where: { $0.url == favorite.url }) {
             state.favorites.append(Bookmark(title: favorite.title, url: favorite.url))

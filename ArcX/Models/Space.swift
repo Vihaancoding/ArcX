@@ -5,6 +5,15 @@ import SwiftUI
 final class Space: ObservableObject, Identifiable {
     nonisolated static let palette = ["#7C5CFF", "#FF5C8A", "#FF8A3D", "#F5C542", "#3DD68C", "#2EB8E6", "#5C7CFF", "#8E8E93"]
 
+    /// Distinct default icons, handed out in order so no two spaces look alike in the space bar.
+    nonisolated static let icons = [
+        "sparkles", "leaf.fill", "flame.fill", "bolt.fill", "moon.stars.fill", "paintpalette.fill",
+        "cup.and.saucer.fill", "mountain.2.fill", "atom", "tortoise.fill", "hare.fill", "drop.fill"
+    ]
+
+    /// Older placeholder icons that read as generic; they are swapped for a distinct one.
+    nonisolated static let genericIcons: Set<String> = ["person.fill", "graduationcap.fill", "circle.fill"]
+
     let id: UUID
 
     @Published var name: String
