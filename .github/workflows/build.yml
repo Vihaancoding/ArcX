@@ -27,3 +27,9 @@ jobs:
           xcodebuild -project ArcX.xcodeproj -scheme ArcX -configuration Debug \
             -destination 'platform=macOS,arch=arm64' build 2>&1 | tee build.log | grep -E "error:|warning: .*(MainActor|Sendable)|BUILD (SUCCEEDED|FAILED)" || true
           grep -q "BUILD SUCCEEDED" build.log
+      - name: Test
+        run: |
+          set -o pipefail
+          xcodebuild -project ArcX.xcodeproj -scheme ArcX -configuration Debug \
+            -destination 'platform=macOS,arch=arm64' test 2>&1 | tee test.log | grep -E "error:|Test Case .*(passed|failed)|Executed|TEST (SUCCEEDED|FAILED)" || true
+          grep -q "TEST SUCCEEDED" test.log

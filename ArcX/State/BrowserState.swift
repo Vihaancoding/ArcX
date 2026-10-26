@@ -428,6 +428,7 @@ final class BrowserState: ObservableObject {
         let copy = newTab(url: url, in: space(containing: tab))
         copy?.customIcon = tab.customIcon
         copy?.customIconColor = tab.customIconColor
+        scheduleSave()
     }
 
     // MARK: Custom tab icons
@@ -461,7 +462,8 @@ final class BrowserState: ObservableObject {
                 }
             }
         }
-        scheduleSave()
+        // Icon changes are rare and deliberate: write them now instead of after the debounce.
+        saveNow(synchronously: false)
     }
 
     func togglePin(_ tab: BrowserTab) {
@@ -579,6 +581,7 @@ final class BrowserState: ObservableObject {
             let tab = newTab(url: favorite.url)
             tab?.customIcon = favorite.customIcon
             tab?.customIconColor = favorite.customIconColor
+            scheduleSave()
         }
     }
 

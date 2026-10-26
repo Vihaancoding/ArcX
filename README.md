@@ -19,6 +19,8 @@ open ArcX.xcodeproj
 ```
 
 In Xcode, pick the **ArcX** scheme and **My Mac**, then press **⌘R**.
+Press **⌘U** to run the unit tests (`ArcXTests/`), which check that custom tab icons survive
+saving and loading the session.
 
 Signing is preset to *Sign to Run Locally* (`CODE_SIGN_IDENTITY = "-"`). If Xcode asks, open
 **Target ArcX › Signing & Capabilities** and either leave *Sign to Run Locally* selected or choose
