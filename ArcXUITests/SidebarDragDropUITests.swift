@@ -25,22 +25,25 @@ final class SidebarDragDropUITests: XCTestCase {
 
         // 1. Today → Pinned
         drag(alpha, to: element("pinned-drop-zone"))
-        XCTAssertTrue(element("pinned-tab-Alpha").waitForExistence(timeout: 5), "Alpha should be pinned")
-        XCTAssertFalse(element("today-tab-Alpha").exists, "Alpha should have left Today")
+        let pinnedAlpha = element("pinned-tab-Alpha").waitForExistence(timeout: 5)
         attachScreenshot("1 Alpha dragged into Pinned")
+        XCTAssertTrue(pinnedAlpha, "Alpha should be pinned")
+        XCTAssertFalse(element("today-tab-Alpha").exists, "Alpha should have left Today")
 
         // 2. Today → Favorites (the tab stays open)
         drag(element("today-tab-Beta"), to: element("favorites-grid"))
-        XCTAssertTrue(element("favorite-Beta").waitForExistence(timeout: 5), "Beta should be a favorite")
-        XCTAssertTrue(element("today-tab-Beta").exists, "Beta should stay open as a tab")
+        let favoriteBeta = element("favorite-Beta").waitForExistence(timeout: 5)
         attachScreenshot("2 Beta dragged into Favorites")
+        XCTAssertTrue(favoriteBeta, "Beta should be a favorite")
+        XCTAssertTrue(element("today-tab-Beta").exists, "Beta should stay open as a tab")
 
         // 3. Today → another space
         let work = element("space-Work")
         XCTAssertTrue(work.waitForExistence(timeout: 5))
         drag(element("today-tab-Gamma"), to: work)
-        XCTAssertTrue(waitForNonExistence(of: element("today-tab-Gamma"), timeout: 5), "Gamma should have left Personal")
+        let gammaLeft = waitForNonExistence(of: element("today-tab-Gamma"), timeout: 5)
         attachScreenshot("3 Gamma dragged onto the Work space")
+        XCTAssertTrue(gammaLeft, "Gamma should have left Personal")
 
         work.click()
         XCTAssertTrue(element("today-tab-Gamma").waitForExistence(timeout: 5), "Gamma should be in Work's Today list")
@@ -87,12 +90,16 @@ final class SidebarDragDropUITests: XCTestCase {
     private func drag(_ source: XCUIElement, to target: XCUIElement) {
         XCTAssertTrue(source.waitForExistence(timeout: 5), "Missing drag source \(source)")
         XCTAssertTrue(target.waitForExistence(timeout: 5), "Missing drop target \(target)")
+        // Rows animate into place after the previous drop; grab them once they have settled.
+        waitUntilSettled(source)
+        waitUntilSettled(target)
         source.click(forDuration: 0.6, thenDragTo: target, withVelocity: .slow, thenHoldForDuration: 0.6)
     }
 
     /// Drags `source` onto the sidebar toolbar, which accepts no drops.
     private func cancelledDrag(_ source: XCUIElement) {
         XCTAssertTrue(source.waitForExistence(timeout: 5))
+        waitUntilSettled(source)
         let start = source.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
         start.click(forDuration: 0.6, thenDragTo: toolbarPoint(), withVelocity: .slow, thenHoldForDuration: 0.6)
     }
@@ -104,6 +111,19 @@ final class SidebarDragDropUITests: XCTestCase {
     /// Empty toolbar space right of the traffic lights.
     private func toolbarPoint() -> XCUICoordinate {
         app.windows.firstMatch.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 110, dy: 20))
+    }
+
+    /// Waits until the element's frame stops changing (animations finished), up to 3 s.
+    private func waitUntilSettled(_ element: XCUIElement) {
+        var last = element.frame
+        var stableReads = 0
+        let deadline = Date().addingTimeInterval(3)
+        while stableReads < 3 && Date() < deadline {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+            let frame = element.frame
+            stableReads = frame == last ? stableReads + 1 : 0
+            last = frame
+        }
     }
 
     private func waitForNonExistence(of element: XCUIElement, timeout: TimeInterval) -> Bool {
