@@ -37,6 +37,7 @@ enum TabDrag {
     @MainActor
     static func itemProvider(for tab: BrowserTab, state: BrowserState) -> NSItemProvider {
         state.beginDrag(tab: tab)
+        state.logDropEvent("begin \(tab.displayTitle)")
         let provider = NSItemProvider(object: payload(for: tab) as NSString)
         provider.suggestedName = tab.displayTitle
         return provider
@@ -141,19 +142,22 @@ enum TabDrag {
 
 extension View {
     /// Accepts sidebar tabs, favorites, links and URL text.
-    func sidebarDrop(isTargeted: Binding<Bool>?, perform: @escaping @MainActor (SidebarDropItem) -> Void) -> some View {
-        modifier(SidebarDropModifier(isTargeted: isTargeted, perform: perform))
+    /// `name` only labels the target in the UI-test drop log.
+    func sidebarDrop(_ name: String, isTargeted: Binding<Bool>?,
+                     perform: @escaping @MainActor (SidebarDropItem) -> Void) -> some View {
+        modifier(SidebarDropModifier(name: name, isTargeted: isTargeted, perform: perform))
     }
 }
 
 private struct SidebarDropModifier: ViewModifier {
     @EnvironmentObject private var state: BrowserState
+    let name: String
     let isTargeted: Binding<Bool>?
     let perform: @MainActor (SidebarDropItem) -> Void
 
     func body(content: Content) -> some View {
         content.onDrop(of: TabDrag.dropTypes,
-                       delegate: SidebarDropDelegate(state: state, isTargeted: isTargeted, perform: perform))
+                       delegate: SidebarDropDelegate(name: name, state: state, isTargeted: isTargeted, perform: perform))
     }
 }
 
@@ -161,30 +165,38 @@ private struct SidebarDropModifier: ViewModifier {
 /// "+" copy badge; links and text dragged in from elsewhere are still copies.
 @MainActor
 private struct SidebarDropDelegate: DropDelegate {
+    let name: String
     let state: BrowserState
     let isTargeted: Binding<Bool>?
     let perform: @MainActor (SidebarDropItem) -> Void
 
     func validateDrop(info: DropInfo) -> Bool {
-        info.hasItemsConforming(to: TabDrag.dropTypes)
+        let valid = info.hasItemsConforming(to: TabDrag.dropTypes)
+        state.logDropEvent("\(name) validate \(valid)")
+        return valid
     }
 
     func dropEntered(info: DropInfo) {
+        state.logDropEvent("\(name) entered")
         isTargeted?.wrappedValue = true
     }
 
     func dropExited(info: DropInfo) {
+        state.logDropEvent("\(name) exited")
         isTargeted?.wrappedValue = false
     }
 
     func dropUpdated(info: DropInfo) -> DropProposal? {
         let internalDrag = state.draggingTabID != nil || state.draggingFavoriteID != nil
+        state.logDropEvent("\(name) updated \(internalDrag ? "move" : "copy")")
         return DropProposal(operation: internalDrag ? .move : .copy)
     }
 
     func performDrop(info: DropInfo) -> Bool {
         isTargeted?.wrappedValue = false
-        return TabDrag.resolve(info.itemProviders(for: TabDrag.dropTypes), state: state, perform: perform)
+        let accepted = TabDrag.resolve(info.itemProviders(for: TabDrag.dropTypes), state: state, perform: perform)
+        state.logDropEvent("\(name) perform \(accepted)")
+        return accepted
     }
 }
 

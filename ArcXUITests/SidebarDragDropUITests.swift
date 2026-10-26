@@ -27,6 +27,7 @@ final class SidebarDragDropUITests: XCTestCase {
         drag(alpha, to: element("pinned-drop-zone"))
         let pinnedAlpha = element("pinned-tab-Alpha").waitForExistence(timeout: 5)
         attachScreenshot("1 Alpha dragged into Pinned")
+        print("DROP-LOG after step 1: \(dropLog())")
         XCTAssertTrue(pinnedAlpha, "Alpha should be pinned")
         XCTAssertFalse(element("today-tab-Alpha").exists, "Alpha should have left Today")
 
@@ -34,7 +35,7 @@ final class SidebarDragDropUITests: XCTestCase {
         drag(element("today-tab-Beta"), to: element("favorites-grid"))
         let favoriteBeta = element("favorite-Beta").waitForExistence(timeout: 5)
         attachScreenshot("2 Beta dragged into Favorites")
-        XCTAssertTrue(favoriteBeta, "Beta should be a favorite")
+        XCTAssertTrue(favoriteBeta, "Beta should be a favorite. Drop log: \(dropLog())")
         XCTAssertTrue(element("today-tab-Beta").exists, "Beta should stay open as a tab")
 
         // 3. Today → another space
@@ -110,6 +111,12 @@ final class SidebarDragDropUITests: XCTestCase {
     }
 
     // MARK: Helpers
+
+    /// Drag-and-drop events the app recorded (only in -ArcXUITest mode).
+    private func dropLog() -> String {
+        let log = element("drop-log")
+        return log.exists ? (log.label.isEmpty ? (log.value as? String ?? "") : log.label) : "<no drop-log element>"
+    }
 
     private func element(_ identifier: String) -> XCUIElement {
         app.descendants(matching: .any).matching(identifier: identifier).firstMatch

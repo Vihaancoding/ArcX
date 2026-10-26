@@ -562,7 +562,18 @@ final class BrowserState: ObservableObject {
         dragStartedAt = Date()
     }
 
+    /// Recent drag-and-drop events, kept only under `-ArcXUITest` so the UI test can report
+    /// which drop targets saw a drag (exposed through a hidden "drop-log" element).
+    @Published private(set) var uiTestDropLog: [String] = []
+
+    func logDropEvent(_ event: String) {
+        guard UITestSupport.isActive, uiTestDropLog.last != event else { return }
+        uiTestDropLog.append(event)
+        if uiTestDropLog.count > 40 { uiTestDropLog.removeFirst(uiTestDropLog.count - 40) }
+    }
+
     func endDrag() {
+        if draggingTabID != nil || draggingFavoriteID != nil { logDropEvent("end drag") }
         guard draggingTabID != nil || draggingFavoriteID != nil || dragStartedAt != nil else { return }
         draggingTabID = nil
         draggingFavoriteID = nil

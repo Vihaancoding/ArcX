@@ -121,7 +121,7 @@ private struct SpaceButton: View {
         .buttonStyle(.plain)
         .help(index < 9 ? "\(space.name)  ⌃\(index + 1)" : space.name)
         .onHover { hovering = $0 }
-        .sidebarDrop(isTargeted: $dropTargeted) { item in
+        .sidebarDrop("space-\(space.name)", isTargeted: $dropTargeted) { item in
             // Lands at the top of that space's Today list.
             TabDrag.place(item, state: state, space: space, pinned: false, before: space.tabs.first)
         }

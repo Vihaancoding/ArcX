@@ -26,6 +26,16 @@ struct SidebarView: View {
             SpaceSwipeArea(swipe: state.swipe)
             SpaceBar()
         }
+        .overlay(alignment: .bottomTrailing) {
+            if UITestSupport.isActive {
+                Text(state.uiTestDropLog.joined(separator: " | "))
+                    .font(.system(size: 1))
+                    .frame(width: 1, height: 1)
+                    .opacity(0.02)
+                    .allowsHitTesting(false)
+                    .accessibilityIdentifier("drop-log")
+            }
+        }
         .opacity(isQuiet ? 0.6 : 1)
         .saturation(isQuiet ? 0.4 : 1)
         .animation(hovering ? DS.Motion.quick : .easeInOut(duration: 0.8).delay(1.4), value: isQuiet)
@@ -341,7 +351,7 @@ private struct FavoritesGrid: View {
             }
         }
         .contentShape(Rectangle())
-        .sidebarDrop(isTargeted: $targeted) { item in
+        .sidebarDrop("favorites-grid", isTargeted: $targeted) { item in
             TabDrag.addToFavorites(item, state: state, before: nil)
         }
         .animation(DS.Motion.hover, value: targeted)
@@ -375,7 +385,7 @@ private struct FavoritesDropZone: View {
                               style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
         )
         .contentShape(Rectangle())
-        .sidebarDrop(isTargeted: $targeted) { item in
+        .sidebarDrop("favorites-drop-zone", isTargeted: $targeted) { item in
             TabDrag.addToFavorites(item, state: state, before: nil)
         }
         .animation(DS.Motion.hover, value: targeted)
@@ -421,7 +431,7 @@ private struct FavoriteTile: View {
             } preview: {
                 DragPreview(title: favorite.title, faviconURL: nil, pageURL: favorite.url)
             }
-            .sidebarDrop(isTargeted: $dropTargeted) { item in
+            .sidebarDrop("favorite-tile", isTargeted: $dropTargeted) { item in
                 TabDrag.addToFavorites(item, state: state, before: favorite)
             }
             .help(favorite.title)
@@ -473,7 +483,7 @@ private struct SpaceTabList: View {
             .animation(DS.Motion.standard, value: space.tabs.map(\.id))
         }
         // Anywhere else in the list (including the empty space below the tabs) appends to Today.
-        .sidebarDrop(isTargeted: $listTargeted) { item in
+        .sidebarDrop("tab-list", isTargeted: $listTargeted) { item in
             TabDrag.place(item, state: state, space: space, pinned: false, before: nil)
         }
     }
@@ -518,7 +528,7 @@ private struct SpaceTabList: View {
                 .fill(pinnedTargeted && !space.pinnedTabs.isEmpty ? Color.accentColor.opacity(0.06) : Color.clear)
         )
         .contentShape(Rectangle())
-        .sidebarDrop(isTargeted: $pinnedTargeted) { item in
+        .sidebarDrop("pinned", isTargeted: $pinnedTargeted) { item in
             TabDrag.place(item, state: state, space: space, pinned: true, before: nil)
         }
         .animation(DS.Motion.hover, value: pinnedTargeted)
@@ -540,7 +550,7 @@ private struct SpaceTabList: View {
                 .frame(height: 44)
         }
         .contentShape(Rectangle())
-        .sidebarDrop(isTargeted: $todayTargeted) { item in
+        .sidebarDrop("today", isTargeted: $todayTargeted) { item in
             TabDrag.place(item, state: state, space: space, pinned: false, before: nil)
         }
         .accessibilityElement(children: .contain)
@@ -725,7 +735,7 @@ private struct FolderRow: View {
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
         .onTapGesture(perform: toggle)
-        .sidebarDrop(isTargeted: $dropTargeted, perform: onDrop)
+        .sidebarDrop("folder", isTargeted: $dropTargeted, perform: onDrop)
         .animation(DS.Motion.hover, value: hovering)
         .animation(DS.Motion.hover, value: dropTargeted)
     }
@@ -832,7 +842,7 @@ struct TabRow: View {
         } preview: {
             DragPreview(title: tab.displayTitle, faviconURL: tab.faviconURL, pageURL: tab.url)
         }
-        .sidebarDrop(isTargeted: $dropTargeted, perform: onDrop)
+        .sidebarDrop("tab-row", isTargeted: $dropTargeted, perform: onDrop)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isButton)
         .accessibilityIdentifier((tab.isPinned ? "pinned-tab-" : "today-tab-") + tab.displayTitle)
