@@ -1,8 +1,9 @@
 # Testing ArcX for Windows
 
-This guide is for someone who has never worked on ArcX or used Visual Studio before. It explains
-how to get the app running from source, then gives a checklist covering every feature in the
-current build.
+This guide is for someone who has never worked on ArcX before. It explains how to get the app
+running, either by **downloading a ready-to-run test build** (easiest, section 0) or by building
+from source in Visual Studio (sections 1–2). It then gives a checklist covering every feature in
+the current build.
 
 **What ArcX is:** a web browser in the style of Arc. It has a vertical sidebar of tabs, *Spaces*
 (separate groups of tabs, each with its own logins and cookies), pinned tabs, favorites, a
@@ -15,7 +16,48 @@ is the first real one, so expect bugs, and please report them with the template 
 
 ---
 
-## 1. Requirements
+## 0. Easiest: download a ready-to-run test build
+
+You don't need Visual Studio, .NET or the source code for this. Each test build is a ZIP that
+contains the complete app (self-contained: .NET 8 and the Windows App SDK are inside).
+
+**You need:**
+
+* Windows 11, or Windows 10 version 1809 or newer.
+* The **Microsoft Edge WebView2 Runtime**. It's already part of Windows 11 and up-to-date
+  Windows 10. If ArcX says *"WebView2 couldn't start"*, install the free *Evergreen Bootstrapper*
+  from https://developer.microsoft.com/microsoft-edge/webview2/ and start ArcX again.
+* About 400 MB of free disk space.
+
+**Steps:**
+
+1. Find out which ZIP you need: open **Settings › System › About** and look at *System type*.
+   * "x64-based processor" (Intel/AMD): **`ArcX-Windows-x64.zip`**
+   * "ARM-based processor" (Snapdragon): **`ArcX-Windows-ARM64.zip`**
+2. Download it from the repository's **Releases** page:
+   https://github.com/Vihaancoding/ArcX/releases. Open the newest release named
+   *"ArcX for Windows test build (…)"* and click the ZIP under **Assets**.
+   *Alternative:* the same ZIPs are attached to every run of the **ArcX Windows test build**
+   workflow under https://github.com/Vihaancoding/ArcX/actions (scroll to *Artifacts*; you must be
+   signed in to GitHub, and the download is a ZIP that contains the ZIP).
+3. **Unblock it** (optional but avoids extra warnings): right-click the downloaded ZIP ›
+   **Properties**. If there is an **Unblock** checkbox at the bottom, tick it › **OK**.
+4. **Extract it:** right-click the ZIP › **Extract All…** › pick a folder (for example your
+   Desktop) › **Extract**. Don't run ArcX from inside the ZIP.
+5. Open the extracted folder **`ArcX-Windows-x64`** (or `ArcX-Windows-ARM64`) and double-click
+   **`ArcX.exe`** (purple ArcX icon).
+6. The first time, Windows may say **"Windows protected your PC"** because the test build isn't
+   code-signed. Click **More info** › **Run anyway**.
+7. ArcX opens. Continue with the checklist in **section 4**. You can skip sections 1–2.
+
+The folder also contains **`QUICKSTART.txt`**, a short version of these steps that includes the
+exact commit the build came from, which you need for bug reports. To remove ArcX, close it and
+delete the folder. Your ArcX data lives separately in `%LOCALAPPDATA%\ArcX` (see *Where ArcX stores
+data* in section 2).
+
+---
+
+## 1. Requirements (building from source)
 
 | What | Details |
 | --- | --- |
@@ -188,7 +230,7 @@ Suggested test sites: `https://example.com`, `https://wikipedia.org`, `https://g
 
 | ID | Steps | Expected result | Pass/Fail | Notes |
 | --- | --- | --- | --- | --- |
-| L1 | Clean profile. Press F5. | The window opens in about 5 s or less. Sidebar on the left, a Space named **Personal**, the start page on the right showing *Good morning/afternoon/evening/night* and a search box. No error dialog. | ☐ Pass ☐ Fail | |
+| L1 | Clean profile. Start ArcX (double-click `ArcX.exe` in the test build, or F5 in Visual Studio). | The window opens in about 5 s or less. Sidebar on the left, a Space named **Personal**, the start page on the right showing *Good morning/afternoon/evening/night* and a search box. No error dialog. | ☐ Pass ☐ Fail | |
 | L2 | Look at the window background on Windows 11. | Translucent **Mica** effect (desktop colors faintly visible behind the sidebar). On Windows 10: acrylic blur, or a solid gray. | ☐ Pass ☐ Fail | |
 | L3 | Check `%LOCALAPPDATA%\ArcX` after the first launch. | The folder exists. `WebView2\` appears once a page has been opened. | ☐ Pass ☐ Fail | |
 | L4 | Open 2–3 sites (Section 4.3), close ArcX, start it again. | The same Space, tabs and selected tab come back. The selected tab reloads, and other tabs load when clicked. | ☐ Pass ☐ Fail | |
@@ -472,7 +514,7 @@ You don't need Arc installed. The repo includes a sample file:
 
 | ID | Steps | Expected result | Pass/Fail | Notes |
 | --- | --- | --- | --- | --- |
-| PM1 | Use a Release build for this section: set the configuration to **Release**, then Ctrl+F5. Time from launch to a usable window. | About 3 s or less on a modern PC. Write down the measured time. | ☐ Pass ☐ Fail | |
+| PM1 | Use a Release build for this section. The downloaded test build already is one; from source, set the configuration to **Release** and press Ctrl+F5. Time from launch to a usable window. | About 3 s or less on a modern PC. Write down the measured time. | ☐ Pass ☐ Fail | |
 | PM2 | Switch quickly between 10 tabs and between Spaces. | No visible stutter. The Space highlight and sidebar slide stay smooth. | ☐ Pass ☐ Fail | |
 | PM3 | Open 20 tabs across 2 Spaces. Check Task Manager (ArcX group) right away and after everything has been discarded (Settings 1/3 min, or *Unload background tabs*). | Memory falls noticeably after unloading. Write down both numbers. | ☐ Pass ☐ Fail | |
 | PM4 | Leave ArcX idle and visible for 10 minutes with 1 static page (example.com). Watch CPU in Task Manager. | CPU near 0% when idle. | ☐ Pass ☐ Fail | |
@@ -563,9 +605,9 @@ https://github.com/Vihaancoding/ArcX/issues (title starting with `[Windows]`), o
 **Screenshot / video:** <attach; Win+Shift+S for a screenshot, Win+Alt+R records with Xbox Game Bar>
 
 **Windows version:** <from winver, e.g. Windows 11 24H2, build 26100.xxxx>
-**Architecture:** x64 / ARM64 (and which build you ran: x64 or ARM64)
-**Commit SHA:** <in the clone folder run `git rev-parse --short HEAD`, or in Visual Studio: Git › View Branch History, top commit>
-**Visual Studio version:** <Help › About Microsoft Visual Studio>
+**Architecture:** x64 / ARM64 (and which build you ran: test-build ZIP x64/ARM64, or built from source)
+**Commit SHA:** <test build: the "Commit" line in QUICKSTART.txt; from source: run `git rev-parse --short HEAD` in the clone, or in Visual Studio use Git › View Branch History and take the top commit>
+**Visual Studio version:** <only if built from source: Help › About Microsoft Visual Studio>
 **WebView2 runtime version:** <ArcX › Library › Settings › About>
 
 **Error messages / logs**

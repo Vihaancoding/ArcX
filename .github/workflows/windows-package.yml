@@ -1,0 +1,140 @@
+name: ArcX Windows test build
+
+# Builds ready-to-run, self-contained ZIPs of ArcX for Windows (no Visual Studio or .NET
+# needed by the tester), launch-tests each extracted ZIP on a real Windows runner of the
+# same architecture, uploads them as artifacts and publishes them as a GitHub pre-release.
+
+on:
+  push:
+    branches: [windows]
+    paths:
+      - "ArcX-Windows/**"
+      - ".github/workflows/windows-package.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            rid: win-x64
+            runner: windows-latest
+          - arch: ARM64
+            rid: win-arm64
+            runner: windows-11-arm
+    runs-on: ${{ matrix.runner }}
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: ArcX-Windows
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Publish (Release, self-contained, ${{ matrix.arch }})
+        run: >
+          dotnet publish src/ArcX.App/ArcX.App.csproj -c Release
+          -p:Platform=${{ matrix.arch }} -r ${{ matrix.rid }}
+          --self-contained true -p:WindowsAppSDKSelfContained=true
+          -p:PublishTrimmed=false -p:PublishSingleFile=false -p:PublishReadyToRun=true
+          -o ../publish/ArcX-Windows-${{ matrix.arch }}
+
+      - name: Check native dependencies
+        run: |
+          $dir = "../publish/ArcX-Windows-${{ matrix.arch }}"
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $dumpbin = if (Test-Path $vswhere) { & $vswhere -latest -prerelease -find "VC\Tools\MSVC\**\bin\Host*\*\dumpbin.exe" | Select-Object -First 1 }
+          if (-not $dumpbin) { Write-Host "dumpbin not available on this runner; skipping"; exit 0 }
+          $local = (Get-ChildItem $dir -File).Name | ForEach-Object { $_.ToLowerInvariant() }
+          $vc = 'vcruntime140.dll','vcruntime140_1.dll','msvcp140.dll','msvcp140_1.dll','msvcp140_2.dll','concrt140.dll','vccorlib140.dll'
+          $missing = @{}
+          foreach ($f in Get-ChildItem $dir -Recurse -Include *.dll,*.exe) {
+            $deps = & $dumpbin /nologo /dependents $f.FullName | ForEach-Object { $_.Trim().ToLowerInvariant() } | Where-Object { $vc -contains $_ }
+            foreach ($d in $deps) { if ($local -notcontains $d) { $missing[$d] += @($f.Name) } }
+          }
+          if ($missing.Count -eq 0) { Write-Host "No Visual C++ runtime DLLs needed beyond what is bundled." }
+          else { $missing.GetEnumerator() | ForEach-Object { Write-Host "::warning::$($_.Key) needed by $($_.Value -join ', ') but not bundled" } }
+
+      - name: Add QUICKSTART.txt and TESTING.md
+        run: |
+          $dir = "../publish/ArcX-Windows-${{ matrix.arch }}"
+          (Get-Content packaging/QUICKSTART.txt -Raw).
+            Replace('{{ARCH}}', '${{ matrix.arch }}').
+            Replace('{{COMMIT}}', '${{ github.sha }}').
+            Replace('{{DATE}}', (Get-Date).ToUniversalTime().ToString('yyyy-MM-dd HH:mm') + ' UTC') |
+            Set-Content "$dir/QUICKSTART.txt" -Encoding UTF8
+          Copy-Item TESTING.md "$dir/TESTING.md"
+          Get-ChildItem $dir -Recurse -Include *.pdb | Remove-Item
+          $files = Get-ChildItem $dir -Recurse -File
+          Write-Host "$($files.Count) files, $([math]::Round(($files | Measure-Object Length -Sum).Sum / 1MB)) MB"
+          if (-not (Test-Path "$dir/ArcX.exe")) { throw "ArcX.exe missing from the publish output" }
+          if (-not (Get-ChildItem $dir -Filter resources.pri)) { throw "resources.pri missing (XAML resources)" }
+
+      - name: Create ZIP
+        run: Compress-Archive -Path ../publish/ArcX-Windows-${{ matrix.arch }} -DestinationPath ../ArcX-Windows-${{ matrix.arch }}.zip -CompressionLevel Optimal
+
+      - name: Launch test of the extracted ZIP
+        run: ./packaging/smoke-test.ps1 -Zip ../ArcX-Windows-${{ matrix.arch }}.zip -Arch ${{ matrix.arch }} -ScreenshotPath ../smoke-${{ matrix.arch }}.png
+
+      - name: Upload ZIP
+        uses: actions/upload-artifact@v5
+        with:
+          name: ArcX-Windows-${{ matrix.arch }}
+          path: ArcX-Windows-${{ matrix.arch }}.zip
+          if-no-files-found: error
+          compression-level: 0
+
+      - name: Upload launch-test screenshot
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: launch-test-screenshot-${{ matrix.arch }}
+          path: smoke-${{ matrix.arch }}.png
+          if-no-files-found: ignore
+
+  release:
+    needs: package
+    if: github.ref == 'refs/heads/windows'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          pattern: ArcX-Windows-*
+          merge-multiple: true
+
+      - name: Publish pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          short=$(echo "${{ github.sha }}" | cut -c1-7)
+          tag="windows-test-$short"
+          cat > notes.md <<NOTES
+          Test build of **ArcX for Windows** from the \`windows\` branch, commit ${{ github.sha }}.
+
+          Ready to run: self-contained (includes .NET 8 and the Windows App SDK), no installer, no Visual Studio needed.
+
+          * **ArcX-Windows-x64.zip**: Intel/AMD PCs
+          * **ArcX-Windows-ARM64.zip**: Snapdragon / Windows on ARM
+
+          Extract the ZIP, open the extracted folder and double-click **ArcX.exe**. Requires Windows 10 1809+ or Windows 11 and the Microsoft Edge WebView2 Runtime (built into Windows 11). See QUICKSTART.txt inside the ZIP and [TESTING.md](https://github.com/Vihaancoding/ArcX/blob/windows/ArcX-Windows/TESTING.md).
+
+          Not code-signed: Windows SmartScreen may ask once. Click *More info*, then *Run anyway*.
+          NOTES
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release upload "$tag" ArcX-Windows-x64.zip ArcX-Windows-ARM64.zip --clobber
+          else
+            gh release create "$tag" ArcX-Windows-x64.zip ArcX-Windows-ARM64.zip \
+              --target "${{ github.sha }}" --prerelease \
+              --title "ArcX for Windows test build ($short)" --notes-file notes.md
+          fi

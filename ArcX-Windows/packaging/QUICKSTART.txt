@@ -1,0 +1,73 @@
+ArcX for Windows - test build ({{ARCH}})
+========================================
+
+Built from: https://github.com/Vihaancoding/ArcX/tree/windows
+Commit:     {{COMMIT}}
+Built on:   {{DATE}}
+
+This is a ready-to-run build. You do NOT need Visual Studio, .NET, or the
+source code. Everything the app needs is in this folder, except the
+Microsoft Edge WebView2 Runtime (see below).
+
+
+1. REQUIREMENTS
+---------------
+- Windows 11, or Windows 10 version 1809 or newer.
+- The right ZIP for your PC:
+    ArcX-Windows-x64.zip    Intel or AMD processor (most PCs)
+    ArcX-Windows-ARM64.zip  Snapdragon / Windows on ARM
+  To check: Settings > System > About > "System type".
+- Microsoft Edge WebView2 Runtime. It is already part of Windows 11 and of
+  up-to-date Windows 10. If ArcX says "WebView2 couldn't start", install the
+  free "Evergreen Bootstrapper" from
+    https://developer.microsoft.com/microsoft-edge/webview2/
+  and start ArcX again.
+- About 400 MB of free disk space.
+
+
+2. EXTRACT
+----------
+1. Right-click the downloaded ZIP > Properties. If there is an "Unblock"
+   checkbox at the bottom, tick it and click OK. (This stops Windows from
+   asking about every file.)
+2. Right-click the ZIP > "Extract All..." > choose a folder you can find
+   again, e.g. your Desktop or C:\ArcX > Extract.
+   Do NOT run ArcX from inside the ZIP without extracting it.
+
+
+3. LAUNCH
+---------
+1. Open the extracted folder "ArcX-Windows-{{ARCH}}".
+2. Double-click  ArcX.exe  (the one with the purple ArcX icon).
+3. The first time, Windows may show "Windows protected your PC" because this
+   test build is not code-signed. Click "More info", then "Run anyway".
+4. The ArcX window opens. Press Ctrl+T, type a website (e.g. wikipedia.org)
+   and press Enter.
+
+Keep all files in the folder together. ArcX.exe needs the files next to it.
+To uninstall: close ArcX and delete the folder. To also delete your ArcX
+data (tabs, history, cookies), delete the folder %LOCALAPPDATA%\ArcX
+(paste that into the File Explorer address bar).
+
+
+4. WHAT TO TEST
+---------------
+The full test checklist is TESTING.md:
+  https://github.com/Vihaancoding/ArcX/blob/windows/ArcX-Windows/TESTING.md
+(You can skip its "Setup" section, which is for building from source.)
+A copy of TESTING.md is included in this folder.
+
+
+5. REPORTING BUGS
+-----------------
+Open an issue at https://github.com/Vihaancoding/ArcX/issues with a title
+starting with "[Windows]", and copy the bug report template from section 6
+of TESTING.md. Please include:
+- what you did, what you expected, what happened, how often;
+- a screenshot or video (Win+Shift+S takes a screenshot);
+- your Windows version (press Win+R, type winver, Enter);
+- this build: {{ARCH}}, commit {{COMMIT}};
+- the file %LOCALAPPDATA%\ArcX\errors.log if it exists.
+Do not attach session.json, history.json or the WebView2 folder from
+%LOCALAPPDATA%\ArcX without checking them first: they contain your
+browsing data.

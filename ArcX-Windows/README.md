@@ -15,14 +15,19 @@ of SF Symbols.
 * **Free to build and run.** Only free NuGet packages. The app is **unpackaged**: no MSIX, no signing
   certificate, no Developer Mode.
 
-> **Testing:** step-by-step setup for someone new to the project, a full test checklist, known
-> limitations and a bug report template are in **[TESTING.md](TESTING.md)**.
+> **Testing:** ready-to-run test builds (`ArcX-Windows-x64.zip`, `ArcX-Windows-ARM64.zip`) are
+> attached to the *ArcX for Windows test build* pre-releases at
+> https://github.com/Vihaancoding/ArcX/releases. Extract the ZIP and run `ArcX.exe`; nothing else
+> needs to be installed besides the WebView2 runtime that ships with Windows 11. Setup for
+> testers, the full checklist, known limitations and a bug report template are in
+> **[TESTING.md](TESTING.md)**.
 
 ## Status
 
 | Area | Status |
 | --- | --- |
 | Build | ✅ Compiles in GitHub Actions on `windows-latest` (x64 and ARM64), 0 warnings. Workflow: `.github/workflows/windows-build.yml` at the repository root. |
+| Test builds | Self-contained Release ZIPs for x64 and ARM64, built by `.github/workflows/windows-package.yml`. Each ZIP is extracted and launched on a Windows runner of the same architecture before it is published (`packaging/smoke-test.ps1`). |
 | Core logic | ✅ 34 xUnit tests pass in CI (URL parsing, sleep/archive rules, blocking, command bar, persistence, Arc import). |
 | App behavior | ⚠️ **Implemented but not yet tested interactively on Windows.** The first manual pass follows [TESTING.md](TESTING.md). |
 
@@ -115,6 +120,7 @@ ArcX-Windows/
                           MemoryWindow, SettingsDialog, SpaceEditorDialog, ArcImportDialog
   tests/ArcX.Core.Tests/  xUnit
   docs/sample-arc/        sample StorableSidebar.json for testing the importer
+  packaging/              QUICKSTART.txt template and the launch smoke test for test-build ZIPs
   TESTING.md              setup, test checklist, known limitations, bug template
 ```
 
