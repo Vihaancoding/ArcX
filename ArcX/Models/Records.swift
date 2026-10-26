@@ -12,6 +12,10 @@ struct TabRecord: Codable, Identifiable, Sendable {
     /// Opaque WebKit session state (back/forward list, scroll, form state).
     var interactionState: Data?
     var lastActive: Date?
+    /// User-chosen icon (an emoji or an SF Symbol name) shown instead of the favicon.
+    var customIcon: String?
+    /// "#RRGGBB" tint for an SF Symbol custom icon.
+    var customIconColor: String?
 }
 
 struct SpaceRecord: Codable, Identifiable, Sendable {
@@ -39,6 +43,8 @@ struct Bookmark: Codable, Identifiable, Hashable, Sendable {
     var title: String
     var url: URL
     var folder: String?
+    var customIcon: String?
+    var customIconColor: String?
 }
 
 struct HistoryEntry: Codable, Identifiable, Hashable, Sendable {
@@ -56,4 +62,6 @@ struct ArchivedTab: Codable, Identifiable, Hashable, Sendable {
     var faviconURL: URL?
     var spaceName: String
     var archivedAt: Date
+    var customIcon: String?
+    var customIconColor: String?
 }

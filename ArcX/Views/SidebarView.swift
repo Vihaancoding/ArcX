@@ -263,6 +263,7 @@ struct MoreMenu: View {
                     Label(tab.isPinned ? "Unpin Tab" : "Pin Tab", systemImage: tab.isPinned ? "pin.slash" : "pin")
                 }
                 Button { state.addToFavorites(tab) } label: { Label("Add to Favorites", systemImage: "star") }
+                Button { state.showIconPicker(for: tab) } label: { Label("Change Icon…", systemImage: "face.smiling") }
                 Button { state.toggleSplit() } label: {
                     Label(state.splitTabID == nil ? "Open Split View" : "Close Split View", systemImage: "rectangle.split.2x1")
                 }
@@ -403,7 +404,8 @@ private struct FavoriteTile: View {
     private var isActive: Bool { state.selectedTab?.url == favorite.url }
 
     var body: some View {
-        FaviconView(faviconURL: nil, pageURL: favorite.url, size: 18)
+        TabIconView(customIcon: favorite.customIcon, customIconColor: favorite.customIconColor,
+                    faviconURL: nil, pageURL: favorite.url, size: 18)
             .frame(maxWidth: .infinity)
             .frame(height: 40)
             .background(
@@ -429,7 +431,8 @@ private struct FavoriteTile: View {
             .onDrag {
                 TabDrag.itemProvider(for: favorite, state: state)
             } preview: {
-                DragPreview(title: favorite.title, faviconURL: nil, pageURL: favorite.url)
+                DragPreview(title: favorite.title, faviconURL: nil, pageURL: favorite.url,
+                            customIcon: favorite.customIcon, customIconColor: favorite.customIconColor)
             }
             .sidebarDrop("favorite-tile", isTargeted: $dropTargeted) { item in
                 TabDrag.addToFavorites(item, state: state, before: favorite)
@@ -443,7 +446,7 @@ private struct FavoriteTile: View {
             .accessibilityAction { state.openFavorite(favorite) }
             .accessibilityIdentifier("favorite-\(favorite.title)")
             .contextMenu {
-                Button { state.newTab(url: favorite.url) } label: { Label("Open in New Tab", systemImage: "plus.square.on.square") }
+                Button { state.openFavoriteInNewTab(favorite) } label: { Label("Open in New Tab", systemImage: "plus.square.on.square") }
                 Button { copyToPasteboard(favorite.url.absoluteString) } label: { Label("Copy Link", systemImage: "link") }
                 ShareLink(item: favorite.url) { Label("Share…", systemImage: "square.and.arrow.up") }
                 Divider()
@@ -466,6 +469,24 @@ private struct SpaceTabList: View {
     @State private var listTargeted = false
 
     var body: some View {
+        ScrollViewReader { proxy in
+            tabList
+                .onChange(of: state.iconPickerTabID) { _, id in
+                    revealRow(id, proxy: proxy)
+                }
+        }
+    }
+
+    /// Makes sure the row a "Change Icon…" popover anchors to is expanded and on screen.
+    private func revealRow(_ id: UUID?, proxy: ScrollViewProxy) {
+        guard let id, let tab = space.allTabs.first(where: { $0.id == id }) else { return }
+        if let folder = tab.folder, collapsedFolders.contains(folder) {
+            collapsedFolders.remove(folder)
+        }
+        proxy.scrollTo(id)
+    }
+
+    private var tabList: some View {
         ScrollView(.vertical, showsIndicators: false) {
             VStack(alignment: .leading, spacing: 0) {
                 SpaceTitle(space: space)
@@ -561,6 +582,7 @@ private struct SpaceTabList: View {
         TabRow(tab: tab, isSelected: space.selectedTabID == tab.id, isSplitPartner: state.splitTabID == tab.id) { item in
             TabDrag.place(item, state: state, space: space, pinned: pinned, before: tab)
         }
+        .id(tab.id)
         .matchedGeometryEffect(id: tab.id, in: rows)
         .transition(.asymmetric(
             insertion: .opacity.combined(with: .move(edge: .top)),
@@ -777,12 +799,20 @@ struct TabRow: View {
     let isSelected: Bool
     let isSplitPartner: Bool
     let onDrop: (SidebarDropItem) -> Void
+    @Environment(\.anchorsIconPicker) private var anchorsIconPicker
     @State private var hovering = false
     @State private var dropTargeted = false
 
+    private var showsIconPicker: Binding<Bool> {
+        Binding(
+            get: { anchorsIconPicker && state.iconPickerTabID == tab.id },
+            set: { if !$0 && state.iconPickerTabID == tab.id { state.hideIconPicker() } }
+        )
+    }
+
     var body: some View {
         HStack(spacing: 10) {
-            FaviconView(faviconURL: tab.faviconURL, pageURL: tab.url, size: 16)
+            TabIconView(tab: tab, size: 16)
                 .opacity(tab.isAsleep && !isSelected ? 0.6 : 1)
                 .saturation(tab.isAsleep && !isSelected ? 0.5 : 1)
             Text(tab.displayTitle)
@@ -840,13 +870,18 @@ struct TabRow: View {
         .onDrag {
             TabDrag.itemProvider(for: tab, state: state)
         } preview: {
-            DragPreview(title: tab.displayTitle, faviconURL: tab.faviconURL, pageURL: tab.url)
+            DragPreview(title: tab.displayTitle, faviconURL: tab.faviconURL, pageURL: tab.url,
+                        customIcon: tab.customIcon, customIconColor: tab.customIconColor)
         }
         .sidebarDrop("tab-row", isTargeted: $dropTargeted, perform: onDrop)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isButton)
         .accessibilityIdentifier((tab.isPinned ? "pinned-tab-" : "today-tab-") + tab.displayTitle)
         .contextMenu { TabContextMenu(tab: tab) }
+        .popover(isPresented: showsIconPicker, arrowEdge: .trailing) {
+            TabIconPicker(tab: tab)
+                .environmentObject(state)
+        }
         .animation(DS.Motion.hover, value: hovering)
         .animation(DS.Motion.quick, value: isSelected)
         .animation(DS.Motion.hover, value: dropTargeted)
@@ -865,6 +900,7 @@ struct TabContextMenu: View {
             Label(tab.isPinned ? "Unpin Tab" : "Pin Tab", systemImage: tab.isPinned ? "pin.slash" : "pin")
         }
         Button { state.addToFavorites(tab) } label: { Label("Add to Favorites", systemImage: "star") }
+        Button { state.showIconPicker(for: tab) } label: { Label("Change Icon…", systemImage: "face.smiling") }
         if tab !== state.selectedTab, state.space(containing: tab) === state.currentSpace {
             Button { state.openSplit(with: tab) } label: { Label("Open in Split View", systemImage: "rectangle.split.2x1") }
         }

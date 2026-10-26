@@ -19,6 +19,8 @@ open ArcX.xcodeproj
 ```
 
 In Xcode, pick the **ArcX** scheme and **My Mac**, then press **⌘R**.
+Press **⌘U** to run the unit tests (`ArcXTests/`), which check that custom tab icons survive
+saving and loading the session.
 
 Signing is preset to *Sign to Run Locally* (`CODE_SIGN_IDENTITY = "-"`). If Xcode asks, open
 **Target ArcX › Signing & Capabilities** and either leave *Sign to Run Locally* selected or choose
@@ -51,6 +53,12 @@ your free *Personal Team* (Xcode › Settings › Accounts › add your Apple ID
   ⌘⇧P, or the space bar. The sidebar follows your fingers. The active-space indicator slides between icons.
 * **Drag and drop.** Reorder tabs. Drop a tab into Pinned to pin it, or into Today to unpin it.
   Drop it on a space icon to move it to that space. Insertion points and targets are highlighted.
+* **Custom tab icons.** Like Arc, any tab can show an emoji or an SF Symbol instead of its favicon.
+  Right-click a tab (or use ⋯ › Change Icon…, or *Change Tab Icon…* in the command bar) to open a small
+  picker: search about 60 curated symbols, tint them with the space colors, open the Character Viewer
+  for an emoji, or reset to the website icon. The icon shows in the sidebar, favorites, command bar,
+  split-view headers and the start page. It is saved with the session and kept when a tab is moved,
+  pinned, duplicated, archived or reopened with ⇧⌘T.
 * **Today tabs** are archived after 12 hours of inactivity by default. Change this in Settings, or
   right-click the Today header. Archived tabs can be restored from History › Archived.
 * **Command bar (⌘T / ⌘L / ⌘K).** Results are grouped as Suggestions, Tabs, Spaces, Bookmarks,

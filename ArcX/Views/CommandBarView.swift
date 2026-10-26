@@ -223,7 +223,8 @@ struct CommandBarView: View {
         let subtitle = [spaceName, tab.isPinned ? "Pinned" : nil].compactMap { $0 }.joined(separator: " · ")
         return CommandItem(id: "tab:\(tab.id)", section: .tabs, title: tab.displayTitle,
                            subtitle: subtitle.isEmpty ? "Switch to tab" : subtitle,
-                           pageURL: tab.url, faviconURL: tab.faviconURL, trailing: "Switch to Tab",
+                           pageURL: tab.url, faviconURL: tab.faviconURL,
+                           customIcon: tab.customIcon, customIconColor: tab.customIconColor, trailing: "Switch to Tab",
                            kind: .switchTab(tab))
     }
 
@@ -265,6 +266,9 @@ struct CommandBarView: View {
                 withAnimation(DS.Motion.standard) { state.togglePin(tab) }
             }
             add("Add to Favorites", "star", nil, keywords: "bookmark") { state.addToFavorites(tab) }
+            add("Change Tab Icon…", "face.smiling", nil, keywords: "emoji symbol favicon customize") {
+                state.showIconPicker(for: tab)
+            }
             add("Copy Link", "link", "⇧⌘C", keywords: "url share") { state.copyCurrentLink() }
             add("Find on Page", "doc.text.magnifyingglass", "⌘F", keywords: "search text") { state.showFindBar() }
         }
@@ -316,6 +320,8 @@ struct CommandItem: Identifiable {
     var icon: String?
     var pageURL: URL?
     var faviconURL: URL?
+    var customIcon: String?
+    var customIconColor: String?
     var spaceIcon: String?
     var spaceColor: Color?
     var shortcut: String?
@@ -377,7 +383,8 @@ private struct CommandRow: View {
         if let spaceIcon = item.spaceIcon {
             SpaceIconView(icon: spaceIcon, color: item.spaceColor ?? .accentColor, size: 12)
         } else if item.pageURL != nil {
-            FaviconView(faviconURL: item.faviconURL, pageURL: item.pageURL, size: 16)
+            TabIconView(customIcon: item.customIcon, customIconColor: item.customIconColor,
+                        faviconURL: item.faviconURL, pageURL: item.pageURL, size: 16)
         } else {
             Image(systemName: item.icon ?? "circle")
                 .font(.system(size: 13))

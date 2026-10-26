@@ -113,6 +113,8 @@ enum TabDrag {
             tab = dragged
         case .favorite(let favorite):
             guard let opened = state.newTab(url: favorite.url, in: space, select: false) else { return }
+            opened.customIcon = favorite.customIcon
+            opened.customIconColor = favorite.customIconColor
             tab = opened
         case .url(let url):
             guard let opened = state.newTab(url: url, in: space, select: false) else { return }
@@ -205,10 +207,13 @@ struct DragPreview: View {
     let title: String
     let faviconURL: URL?
     let pageURL: URL?
+    var customIcon: String?
+    var customIconColor: String?
 
     var body: some View {
         HStack(spacing: 8) {
-            FaviconView(faviconURL: faviconURL, pageURL: pageURL, size: 16)
+            TabIconView(customIcon: customIcon, customIconColor: customIconColor,
+                        faviconURL: faviconURL, pageURL: pageURL, size: 16)
             Text(title).font(DS.Font.row).lineLimit(1)
         }
         .padding(.horizontal, 12)
