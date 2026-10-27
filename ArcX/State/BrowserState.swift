@@ -489,11 +489,14 @@ final class BrowserState: ObservableObject {
         guard let webView = tab.webView, webView.window != nil, !tab.isLoading else { return }
         let configuration = WKSnapshotConfiguration()
         configuration.snapshotWidth = NSNumber(value: 700)
+        tab.snapshotRequest += 1
+        let request = tab.snapshotRequest
         webView.takeSnapshot(with: configuration) { [weak tab] image, _ in
             guard let image, let cgImage = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return }
             Task { @MainActor in
-                guard let data = await Self.jpegData(from: cgImage) else { return }
-                tab?.setSnapshot(NSImage(data: data), bytes: data.count)
+                guard let data = await Self.jpegData(from: cgImage),
+                      let tab, tab.snapshotRequest == request else { return }
+                tab.setSnapshot(NSImage(data: data), bytes: data.count)
             }
         }
     }

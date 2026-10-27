@@ -24,11 +24,10 @@ final class SpaceSwipeController: ObservableObject {
     /// The space being swiped toward (+1 next, -1 previous) and how far, 0...1. The sidebar
     /// shows its tab list beside the current one and blends the background toward its color.
     var target: (space: Space, direction: Int, progress: Double)? {
-        guard offset != 0, let state, let current = state.currentSpace,
-              let index = state.spaces.firstIndex(where: { $0 === current }) else { return nil }
+        guard offset != 0 else { return nil }
         let direction = offset < 0 ? 1 : -1
-        guard state.spaces.indices.contains(index + direction) else { return nil }
-        return (state.spaces[index + direction], direction, min(1, Double(abs(offset) / pageWidth)))
+        guard let space = neighbor(direction) else { return nil }
+        return (space, direction, min(1, Double(abs(offset) / pageWidth)))
     }
 
     private var monitor: Any?
@@ -47,8 +46,11 @@ final class SpaceSwipeController: ObservableObject {
 
     /// Past this fraction of the page, letting go switches spaces.
     private let commitFraction: CGFloat = 0.3
-    /// A flick at least this fast switches spaces whatever the distance.
+    /// A flick at least this fast switches spaces whatever the distance (and one this fast
+    /// back toward the start cancels, whatever the distance).
     private let commitVelocity: CGFloat = 350
+    /// Fingers resting this long before lifting count as stopped, not as a flick.
+    private let flickWindow: TimeInterval = 0.08
     /// Finishes the slide without overshoot, so the pages never show a gap.
     private let settle = Animation.spring(response: 0.28, dampingFraction: 1)
 
@@ -116,12 +118,12 @@ final class SpaceSwipeController: ObservableObject {
 
         case .changed:
             guard tracking else { return false }
-            accumulatedX += dx
+            // Clamped to one page, so reversing after dragging too far moves the pages at once.
+            accumulatedX = max(-pageWidth, min(pageWidth, accumulatedX + dx))
             accumulatedY += abs(dy)
-            let dt = time - lastEventTime
-            if dt > 0 {
-                velocity = velocity * 0.5 + (dx / CGFloat(dt)) * 0.5
-            }
+            // A floor on dt keeps one closely spaced event from reading as a huge flick.
+            let dt = max(time - lastEventTime, 0.004)
+            velocity = velocity * 0.5 + (dx / CGFloat(dt)) * 0.5
             lastEventTime = time
             if !decided, abs(accumulatedX) + accumulatedY > 6 {
                 decided = true
@@ -143,10 +145,14 @@ final class SpaceSwipeController: ObservableObject {
             swallowMomentum = true
             // Fingers moving left reveal the space to the right, like pages.
             let direction = accumulatedX < 0 ? 1 : -1
+            // Fingers that rested before lifting have no flick left in them.
+            let speed = time - lastEventTime > flickWindow ? 0 : velocity
             let farEnough = abs(accumulatedX) > pageWidth * commitFraction
-            let flicked = abs(velocity) > commitVelocity && velocity * accumulatedX > 0
-            if case .ended = phase, farEnough || flicked, hasSpace(direction) {
-                commit(direction)
+            let fast = abs(speed) > commitVelocity
+            let flicked = fast && speed * accumulatedX > 0
+            let flickedBack = fast && speed * accumulatedX < 0
+            if case .ended = phase, (farEnough || flicked) && !flickedBack, let target = neighbor(direction) {
+                commit(to: target, direction: direction)
             } else {
                 withAnimation(DS.Motion.standard) { offset = 0 }
             }
@@ -159,29 +165,32 @@ final class SpaceSwipeController: ObservableObject {
 
     /// Slides the neighbor fully into place, then switches spaces with no further animation:
     /// the neighbor's page is already where the new space's page goes, so nothing jumps.
-    private func commit(_ direction: Int) {
+    private func commit(to target: Space, direction: Int) {
         settling = true
         let token = UUID()
         commitToken = token
         withAnimation(settle, completionCriteria: .removed) {
             offset = direction > 0 ? -pageWidth : pageWidth
         } completion: { [weak self] in
-            self?.finishCommit(direction, token: token)
+            self?.finishCommit(to: target, token: token)
         }
         // SwiftUI skips the completion when nothing is on screen (a hidden window); never
         // leave swipes blocked, or the space unswitched, because of that.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
-            MainActor.assumeIsolated { self?.finishCommit(direction, token: token) }
+            MainActor.assumeIsolated { self?.finishCommit(to: target, token: token) }
         }
         NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
     }
 
-    private func finishCommit(_ direction: Int, token: UUID) {
+    /// Lands on the space the swipe aimed at, even if a shortcut changed spaces meanwhile.
+    private func finishCommit(to target: Space, token: UUID) {
         guard settling, commitToken == token else { return }
         var transaction = Transaction()
         transaction.disablesAnimations = true
         withTransaction(transaction) {
-            state?.selectAdjacentSpace(offset: direction)
+            if let state, state.spaces.contains(where: { $0 === target }) {
+                state.selectSpace(target)
+            }
             offset = 0
         }
         settling = false
@@ -194,15 +203,17 @@ final class SpaceSwipeController: ObservableObject {
         return sidebarFrame.contains(point)
     }
 
-    /// Whether there is a space `direction` (+1 next, -1 previous) away from the current one.
-    private func hasSpace(_ direction: Int) -> Bool {
-        guard let state, let index = state.spaces.firstIndex(where: { $0.id == state.currentSpace?.id }) else { return false }
-        return state.spaces.indices.contains(index + direction)
+    /// The space `direction` (+1 next, -1 previous) away from the current one, if any.
+    private func neighbor(_ direction: Int) -> Space? {
+        guard let state, let current = state.currentSpace,
+              let index = state.spaces.firstIndex(where: { $0 === current }),
+              state.spaces.indices.contains(index + direction) else { return nil }
+        return state.spaces[index + direction]
     }
 
     /// 1:1 with the fingers toward a neighbor space; rubber-banded past the first or last one.
     private func tracked(_ x: CGFloat) -> CGFloat {
-        if hasSpace(x < 0 ? 1 : -1) {
+        if neighbor(x < 0 ? 1 : -1) != nil {
             return max(-pageWidth, min(pageWidth, x))
         }
         let resistance: CGFloat = 60

@@ -220,10 +220,14 @@ struct SpaceBackground: View {
     var body: some View {
         ZStack {
             VisualEffectBackground(material: material, blendingMode: blendingMode)
+            // Cross-fade: at the end of a swipe only the target's tint is left, which is exactly
+            // what the background shows once the space has switched.
+            let target = swipe.target
             if let space = state.currentSpace {
                 SpaceTint(space: space)
+                    .opacity(1 - (target?.progress ?? 0))
             }
-            if let target = swipe.target {
+            if let target {
                 SpaceTint(space: target.space)
                     .opacity(target.progress)
                     .allowsHitTesting(false)
