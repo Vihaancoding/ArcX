@@ -6,9 +6,6 @@ on:
       - "**"
   workflow_dispatch:
 
-permissions:
-  contents: write
-
 jobs:
   build:
     runs-on: macos-15
@@ -44,11 +41,6 @@ jobs:
             grep -E "error:|XCTAssert|failed" test.log | sort -u | head -30 | while IFS= read -r line; do echo "::error::${line:0:900}"; done
             exit 1
           fi
-      - name: Crash reports
-        if: always()
-        run: |
-          python3 scripts/crash_summary.py | while IFS= read -r line; do echo "::error::${line:0:900}"; done
-          true
       - name: Export screenshots
         if: always()
         run: |
@@ -71,24 +63,6 @@ jobs:
             echo "SCREENSHOT-B64 $f $(base64 -i "small/$f.jpg" | tr -d '\n')"
           done
           rm -rf small
-      - name: Publish screenshots to an evidence branch
-        # Artifacts are awkward to fetch from tooling; a branch is plain git. Pushes made with
-        # GITHUB_TOKEN do not start another workflow run. Failures are annotated, never fatal.
-        if: always()
-        run: |
-          fail() { echo "::error::evidence: $1"; exit 0; }
-          OUT=$(python3 scripts/publish_evidence.py screenshots evidence 2>&1) || fail "script: ${OUT: -600}"
-          echo "::notice::evidence: $OUT"
-          cd evidence
-          git init -q
-          git checkout -q -b "evidence/${GITHUB_REF_NAME}"
-          git config user.name "ci"
-          git config user.email "ci@users.noreply.github.com"
-          echo "${GITHUB_SHA}" > COMMIT
-          git add -A
-          git commit -q -m "UI evidence for ${GITHUB_SHA}" || fail "commit"
-          PUSH=$(git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${GITHUB_REPOSITORY}.git" \
-            "evidence/${GITHUB_REF_NAME}:refs/heads/evidence/${GITHUB_REF_NAME}" 2>&1) || fail "push: ${PUSH: -600}"
       - name: Upload screenshots
         if: always()
         uses: actions/upload-artifact@v4
