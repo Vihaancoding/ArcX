@@ -65,6 +65,15 @@ final class VisualAuditUITests: XCTestCase {
         shot("60 default seed")
     }
 
+    func testFavoritesScenarioLaunches() {
+        launch(size: "1100x760", scenario: "favorites")
+        shot("97 favorites scenario")
+        let tree = XCTAttachment(string: app.debugDescription)
+        tree.name = "97 favorites scenario tree"
+        tree.lifetime = .keepAlways
+        add(tree)
+    }
+
     // MARK: States
 
     func testSidebarCollapsed() {
