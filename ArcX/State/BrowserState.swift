@@ -279,8 +279,10 @@ final class BrowserState: ObservableObject {
 
         let pinned = [tab("Inbox", pinned: true), tab("Calendar", pinned: true, folder: "Work"),
                       tab("Roadmap", pinned: true, folder: "Work"), tab("Music", pinned: true)]
-        let today = (1...55).map { index in
-            tab(index % 3 == 0 ? "Tab \(index) · \(longTitle)" : "Tab \(index)")
+        var today: [BrowserTab] = []
+        for index in 1...55 {
+            let title: String = index % 3 == 0 ? "Tab \(index) · \(longTitle)" : "Tab \(index)"
+            today.append(tab(title))
         }
         let personal = Space(name: "Personal", colorHex: Space.palette[0], icon: "house.fill", profileID: profile.id,
                              pinnedTabs: pinned, tabs: today, favorites: favorites, selectedTabID: today[4].id)
@@ -289,18 +291,26 @@ final class BrowserState: ObservableObject {
                            favorites: [Bookmark(title: "Classroom", url: URL(string: "https://site-c1.invalid/")!),
                                        Bookmark(title: "Toddle", url: URL(string: "https://site-c2.invalid/")!),
                                        Bookmark(title: "Docs", url: URL(string: "https://site-c3.invalid/")!)])
-        let others = [
+        let extra: [(name: String, icon: String, color: Int)] = [
             ("A very long space name that cannot possibly fit", "briefcase.fill", 2),
             ("Travel", "airplane", 3), ("Reading", "books.vertical.fill", 4), ("Fitness", "figure.run", 6),
             ("Music", "🎧", 1),
-        ].map { Space(name: $0.0, colorHex: Space.palette[$0.2], icon: $0.1, profileID: profile.id) }
+        ]
+        var others: [Space] = []
+        for item in extra {
+            others.append(Space(name: item.name, colorHex: Space.palette[item.color], icon: item.icon, profileID: profile.id))
+        }
         spaces = [personal, school] + others
         selectedSpaceID = personal.id
-        archivedTabs = (1...8).map { index in
-            ArchivedTab(title: index % 2 == 0 ? "Archived page \(index) · \(longTitle)" : "Archived page \(index)",
-                        url: UITestSupport.page("Archived \(index)"), spaceName: index % 3 == 0 ? "School" : "Personal",
-                        archivedAt: Date().addingTimeInterval(-Double(index) * 5400))
+        var archive: [ArchivedTab] = []
+        for index in 1...8 {
+            let title: String = index % 2 == 0 ? "Archived page \(index) · \(longTitle)" : "Archived page \(index)"
+            let spaceName: String = index % 3 == 0 ? "School" : "Personal"
+            let age: TimeInterval = -Double(index) * 5400
+            archive.append(ArchivedTab(title: title, url: UITestSupport.page("Archived \(index)"), spaceName: spaceName,
+                                       archivedAt: Date().addingTimeInterval(age)))
         }
+        archivedTabs = archive
         sidebarVisible = true
     }
 
