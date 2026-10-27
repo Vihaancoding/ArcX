@@ -202,7 +202,12 @@ final class WebViewController: NSObject, WKNavigationDelegate, WKUIDelegate {
 
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
         sync(webView)
-        if let tab, tab.webView === webView { state?.applySiteZoom(to: tab, webView: webView) }
+        guard let tab, tab.webView === webView else { return }
+        if tab.adoptsRedirectedPinnedURL {
+            tab.adoptsRedirectedPinnedURL = false
+            if tab.isPinned, let url = webView.url { tab.pinnedURL = url }
+        }
+        state?.applySiteZoom(to: tab, webView: webView)
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {

@@ -1,15 +1,23 @@
 import Foundation
 
+extension URL {
+    /// The host in lower case without "www.", or nil when there is none. Shared by per-site
+    /// zoom and the pinned-URL comparison so both agree on what "the same site" is.
+    var siteHost: String? {
+        guard var host = host()?.lowercased(), !host.isEmpty else { return nil }
+        if host.hasPrefix("www.") { host.removeFirst(4) }
+        return host
+    }
+}
+
 /// Page zoom remembered per site (host without "www."), like Chrome and Arc.
 /// 100% is the default and isn't stored.
 enum SiteZoom {
     static let defaultsKey = "siteZoomLevels"
 
     static func key(for url: URL?) -> String? {
-        guard let url, let scheme = url.scheme, scheme == "http" || scheme == "https",
-              var host = url.host()?.lowercased(), !host.isEmpty else { return nil }
-        if host.hasPrefix("www.") { host.removeFirst(4) }
-        return host
+        guard let url, let scheme = url.scheme, scheme == "http" || scheme == "https" else { return nil }
+        return url.siteHost
     }
 
     /// nil for pages without a site (about:blank, files, data URLs): their tab keeps its own zoom.

@@ -132,7 +132,7 @@ private struct ExtensionsSettingsList: View {
                 confirmRemove = nil
             }
         } message: {
-            Text("Its settings and saved data are deleted.")
+            Text("Its files are deleted from ArcX.")
         }
     }
 }

@@ -24,6 +24,12 @@ final class PinnedTabAndExtensionTests: XCTestCase {
         XCTAssertTrue(tab.hasLeftPinnedURL)
     }
 
+    func testHTTPSUpgradeIsTheSamePage() {
+        let tab = BrowserTab(url: URL(string: "http://example.com/"), title: "Example", isPinned: true)
+        tab.url = URL(string: "https://example.com/")
+        XCTAssertFalse(tab.hasLeftPinnedURL)
+    }
+
     func testTodayTabsHaveNoPinnedURL() {
         let tab = BrowserTab(url: URL(string: "https://example.com/a"), title: "A")
         tab.url = URL(string: "https://example.com/b")

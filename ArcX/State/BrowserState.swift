@@ -328,6 +328,7 @@ final class BrowserState: ObservableObject {
             webView.interactionState = saved
         } else if let url = tab.url {
             tab.pendingScrollRestore = tab.scrollY > 0 ? tab.scrollY : nil
+            tab.adoptsRedirectedPinnedURL = tab.isPinned && !tab.hasLeftPinnedURL
             webView.load(URLRequest(url: url))
         } else {
             tab.showSnapshotOverlay = false
@@ -562,6 +563,8 @@ final class BrowserState: ObservableObject {
             tab.savedInteractionState = nil
             tab.pendingScrollRestore = nil
             tab.scrollY = 0
+            tab.zoom = SiteZoom.level(for: home) ?? tab.zoom
+            extensions.tabChanged(tab)
         }
         if wasSelected {
             selectNextTab(in: space, near: 0)
@@ -635,6 +638,8 @@ final class BrowserState: ObservableObject {
     }
 
     func beginRename(_ tab: BrowserTab) {
+        // Favorites have no row to edit in and are saved as bookmarks, without a tab name.
+        guard !isFavoriteTab(tab) else { return }
         iconPickerTabID = nil
         renamingTabID = tab.id
     }
@@ -714,6 +719,7 @@ final class BrowserState: ObservableObject {
         if space(containing: tab) === currentSpace, selectedTab !== tab, splitTabID != tab.id {
             select(tab)
         }
+        tab.adoptsRedirectedPinnedURL = true
         load(home, in: tab)
         scheduleSave()
     }
@@ -912,6 +918,7 @@ final class BrowserState: ObservableObject {
         for (key, tab) in favoriteTabs where key.favoriteID == favorite.id {
             unloadFavoriteTab(tab)
             favoriteTabs[key] = nil
+            extensions.tabClosed(tab)
         }
         scheduleSave()
     }
@@ -934,6 +941,7 @@ final class BrowserState: ObservableObject {
         tab.customIcon = favorite.customIcon
         tab.customIconColor = favorite.customIconColor
         favoriteTabs[key] = tab
+        extensions.tabOpened(tab)
         select(tab)
     }
 
@@ -1252,6 +1260,7 @@ final class BrowserState: ObservableObject {
         for (key, tab) in favoriteTabs where key.profileID == profile.id {
             tab.detachWebView()
             favoriteTabs[key] = nil
+            extensions.tabClosed(tab)
         }
         profiles.remove(at: index)
         let storeID = profile.id

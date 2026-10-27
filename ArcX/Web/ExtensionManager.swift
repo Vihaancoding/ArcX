@@ -146,6 +146,10 @@ final class ExtensionManager: ObservableObject {
         } catch {
             if let fileName, !installed.contains(where: { $0.id == id }) {
                 try? FileManager.default.removeItem(at: Self.directory.appendingPathComponent(fileName))
+            } else if let item = installed.first(where: { $0.id == id }) {
+                // Installed but WebKit refused to load it: show why on its Settings row.
+                info[id] = ExtensionInfo(name: item.name, version: nil, summary: nil, icon: nil,
+                                         errors: [error.localizedDescription], isLoaded: false)
             }
             installError = error.localizedDescription
         }
@@ -179,6 +183,8 @@ final class ExtensionManager: ObservableObject {
         guard #available(macOS 15.4, *), let host else { return }
         do {
             let webExtension = try await WKWebExtension(resourceBaseURL: Self.directory.appendingPathComponent(item.fileName))
+            // Turned off or removed while WebKit was reading it.
+            guard installed.contains(where: { $0.id == item.id && $0.enabled }) else { return }
             info[item.id] = try host.load(webExtension, id: item.id)
         } catch {
             info[item.id] = ExtensionInfo(name: item.name, version: nil, summary: nil, icon: nil,

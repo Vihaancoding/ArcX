@@ -160,6 +160,7 @@ private struct PrivacySettingsView: View {
             }
         }
         .formStyle(.grouped)
+        .onAppear { siteZoomCount = SiteZoom.levels.count }
         .onChange(of: blockerEnabled) {
             state.applyContentBlocker()
         }

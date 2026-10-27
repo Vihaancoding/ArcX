@@ -44,6 +44,9 @@ final class BrowserTab: ObservableObject, Identifiable {
     var lastActive = Date()
     var sleptAt: Date?
     var activeDownloads = 0
+    /// Set while a pinned tab loads its pinned URL: where the server redirects it (/ → /app/home)
+    /// becomes the pinned URL, so the redirect doesn't count as navigating away.
+    var adoptsRedirectedPinnedURL = false
     /// ArcX moved this tab's video into Picture in Picture when you switched away; switching
     /// back brings it home.
     var autoPictureInPicture = false
@@ -103,12 +106,14 @@ final class BrowserTab: ObservableObject, Identifiable {
     /// Compares pages, ignoring the fragment, a trailing slash, letter case in the host and "www.".
     nonisolated static func samePage(_ a: URL, _ b: URL) -> Bool {
         func key(_ url: URL) -> String {
-            var host = (url.host() ?? "").lowercased()
-            if host.hasPrefix("www.") { host.removeFirst(4) }
+            let host = url.siteHost ?? ""
+            // http → https upgrades are the same page.
+            var scheme = (url.scheme ?? "").lowercased()
+            if scheme == "https" { scheme = "http" }
             var path = url.path()
             while path.hasSuffix("/") { path.removeLast() }
             let query = url.query().map { "?" + $0 } ?? ""
-            return "\((url.scheme ?? "").lowercased())://\(host)\(path)\(query)"
+            return "\(scheme)://\(host)\(path)\(query)"
         }
         return key(a) == key(b)
     }
