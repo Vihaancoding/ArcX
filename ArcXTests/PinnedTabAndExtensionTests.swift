@@ -68,13 +68,22 @@ final class PinnedTabAndExtensionTests: XCTestCase {
     func testCRX3PayloadIsTheZipAfterTheHeader() throws {
         let zip: [UInt8] = [0x50, 0x4B, 0x03, 0x04, 0x0A, 0x00]
         let header: [UInt8] = [0xAA, 0xBB, 0xCC]
-        let crx = Array("Cr24".utf8) + [3, 0, 0, 0] + [UInt8(header.count), 0, 0, 0] + header + zip
+        var crx: [UInt8] = Array("Cr24".utf8)
+        crx += [3, 0, 0, 0]
+        crx += [UInt8(header.count), 0, 0, 0]
+        crx += header
+        crx += zip
         XCTAssertEqual(try ExtensionManager.zipPayload(ofCRX: Data(crx)), Data(zip))
     }
 
     func testCRX2PayloadSkipsKeyAndSignature() throws {
         let zip: [UInt8] = [0x50, 0x4B, 0x03, 0x04, 0x14, 0x00]
-        let crx = Array("Cr24".utf8) + [2, 0, 0, 0] + [2, 0, 0, 0] + [1, 0, 0, 0] + [9, 9] + [7] + zip
+        var crx: [UInt8] = Array("Cr24".utf8)
+        crx += [2, 0, 0, 0]  // version
+        crx += [2, 0, 0, 0]  // key length
+        crx += [1, 0, 0, 0]  // signature length
+        crx += [9, 9, 7]     // key, signature
+        crx += zip
         XCTAssertEqual(try ExtensionManager.zipPayload(ofCRX: Data(crx)), Data(zip))
     }
 
