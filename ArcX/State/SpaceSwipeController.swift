@@ -21,6 +21,16 @@ final class SpaceSwipeController: ObservableObject {
     /// Width of one space page: the neighbor space sits this far to the side while swiping.
     var pageWidth: CGFloat { max(sidebarFrame.width, 1) }
 
+    /// The space being swiped toward (+1 next, -1 previous) and how far, 0...1. The sidebar
+    /// shows its tab list beside the current one and blends the background toward its color.
+    var target: (space: Space, direction: Int, progress: Double)? {
+        guard offset != 0, let state, let current = state.currentSpace,
+              let index = state.spaces.firstIndex(where: { $0 === current }) else { return nil }
+        let direction = offset < 0 ? 1 : -1
+        guard state.spaces.indices.contains(index + direction) else { return nil }
+        return (state.spaces[index + direction], direction, min(1, Double(abs(offset) / pageWidth)))
+    }
+
     private var monitor: Any?
     private var tracking = false
     private var decided = false

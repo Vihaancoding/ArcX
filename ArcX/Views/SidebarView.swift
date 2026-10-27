@@ -78,11 +78,8 @@ private struct SpaceSwipeArea: View {
     private var pages: [SpacePage] {
         guard let current = state.currentSpace else { return [] }
         var pages = [SpacePage(space: current, position: 0)]
-        if swipe.offset != 0, let index = state.spaces.firstIndex(where: { $0 === current }) {
-            let direction = swipe.offset < 0 ? 1 : -1
-            if state.spaces.indices.contains(index + direction) {
-                pages.append(SpacePage(space: state.spaces[index + direction], position: direction))
-            }
+        if let target = swipe.target {
+            pages.append(SpacePage(space: target.space, position: target.direction))
         }
         return pages
     }
