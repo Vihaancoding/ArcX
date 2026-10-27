@@ -134,12 +134,12 @@ enum DS {
 
     /// Space theme: the space color washes the whole sidebar as a soft vertical gradient.
     enum Tint {
-        static let topLight: Double = 0.20
-        static let bottomLight: Double = 0.08
-        static let topDark: Double = 0.34
-        static let bottomDark: Double = 0.14
-        /// Pulls bright palette colors toward muted, deep tones.
-        static let saturation: Double = 0.78
+        static let topLight: Double = 0.28
+        static let bottomLight: Double = 0.14
+        static let topDark: Double = 0.40
+        static let bottomDark: Double = 0.20
+        /// Softens bright palette colors slightly while keeping them recognisably the space's color.
+        static let saturation: Double = 0.95
         /// Darkening wash at the bottom in dark mode (navy depth instead of flat color).
         static let shadeDark: Double = 0.22
     }

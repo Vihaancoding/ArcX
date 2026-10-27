@@ -489,14 +489,22 @@ final class BrowserState: ObservableObject {
         guard let webView = tab.webView, webView.window != nil, !tab.isLoading else { return }
         let configuration = WKSnapshotConfiguration()
         configuration.snapshotWidth = NSNumber(value: 700)
+        tab.snapshotRequest += 1
+        let request = tab.snapshotRequest
         webView.takeSnapshot(with: configuration) { [weak tab] image, _ in
             guard let image, let cgImage = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return }
-            let rep = NSBitmapImageRep(cgImage: cgImage)
-            guard let data = rep.representation(using: .jpeg, properties: [.compressionFactor: 0.6]) else { return }
             Task { @MainActor in
-                tab?.setSnapshot(NSImage(data: data), bytes: data.count)
+                guard let data = await Self.jpegData(from: cgImage),
+                      let tab, tab.snapshotRequest == request else { return }
+                tab.setSnapshot(NSImage(data: data), bytes: data.count)
             }
         }
+    }
+
+    /// JPEG encoding takes a few milliseconds, so it runs off the main thread: switching tabs or
+    /// spaces snapshots the tab being left, and that must not drop frames of the transition.
+    nonisolated private static func jpegData(from image: CGImage) async -> Data? {
+        NSBitmapImageRep(cgImage: image).representation(using: .jpeg, properties: [.compressionFactor: 0.6])
     }
 
     func applyPasswordSettings() {

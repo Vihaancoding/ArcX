@@ -49,15 +49,20 @@ struct SidebarView: View {
 }
 
 /// Hosts the space's tab list, follows the trackpad during a swipe and slides between spaces.
+/// While swiping, the neighbor space's list sits beside the current one, so the fingers drag
+/// both pages; when the swipe commits, the neighbor's page simply becomes the current one.
 private struct SpaceSwipeArea: View {
     @EnvironmentObject private var state: BrowserState
     @ObservedObject var swipe: SpaceSwipeController
 
     var body: some View {
+        let width = swipe.pageWidth
         ZStack {
-            if let space = state.currentSpace {
-                SpaceTabList(space: space)
-                    .id(space.id)
+            ForEach(pages) { page in
+                SpaceTabList(space: page.space)
+                    .offset(x: CGFloat(page.position) * width)
+                    .allowsHitTesting(page.position == 0)
+                    .accessibilityHidden(page.position != 0)
                     .transition(.asymmetric(
                         insertion: .move(edge: state.spaceTransitionEdge).combined(with: .opacity),
                         removal: .opacity
@@ -65,10 +70,28 @@ private struct SpaceSwipeArea: View {
             }
         }
         .offset(x: swipe.offset)
-        .opacity(1 - min(0.35, Double(abs(swipe.offset)) / 300))
         .clipped()
         .animation(DS.Motion.space, value: state.currentSpace?.id)
     }
+
+    /// The current space at position 0, plus the neighbor being swiped toward at ±1.
+    private var pages: [SpacePage] {
+        guard let current = state.currentSpace else { return [] }
+        var pages = [SpacePage(space: current, position: 0)]
+        if let target = swipe.target {
+            pages.append(SpacePage(space: target.space, position: target.direction))
+        }
+        return pages
+    }
+}
+
+/// One space's tab list in the swipe area, keyed by space so a page keeps its view (and scroll
+/// position) when it goes from neighbor to current.
+private struct SpacePage: Identifiable {
+    let space: Space
+    /// 0 = current, -1 = previous (left), +1 = next (right).
+    let position: Int
+    var id: UUID { space.id }
 }
 
 // MARK: - Toolbar

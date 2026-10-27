@@ -150,7 +150,12 @@ final class BrowserTab: ObservableObject, Identifiable {
         sleptAt = Date()
     }
 
+    /// Bumped by each snapshot capture and each clear, so an encode that finishes late
+    /// never replaces a newer snapshot (or brings back a cleared one).
+    var snapshotRequest = 0
+
     func setSnapshot(_ image: NSImage?, bytes: Int) {
+        if image == nil { snapshotRequest += 1 }
         snapshot = image
         snapshotBytes = image == nil ? 0 : bytes
     }

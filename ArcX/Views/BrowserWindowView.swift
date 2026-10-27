@@ -65,7 +65,9 @@ struct BrowserWindowView: View {
                                 SidebarResizeHandle(width: $preferredSidebarWidth, isResizing: $resizingSidebar,
                                                     current: sidebarWidth)
                             }
-                            .background(VisualEffectBackground(material: .menu, blendingMode: .withinWindow))
+                            // Same space-tinted background as the docked sidebar, on a floating material.
+                            .background(SpaceBackground(material: .menu, blendingMode: .withinWindow,
+                                                        swipe: state.swipe))
                             .clipShape(RoundedRectangle(cornerRadius: DS.Radius.panel, style: .continuous))
                             .overlay(
                                 RoundedRectangle(cornerRadius: DS.Radius.panel, style: .continuous)
@@ -202,10 +204,33 @@ private struct WindowBackground: View {
     @EnvironmentObject private var state: BrowserState
 
     var body: some View {
+        SpaceBackground(material: .sidebar, blendingMode: .behindWindow, swipe: state.swipe)
+    }
+}
+
+/// A material washed with the current space's color. During a sidebar swipe it blends toward
+/// the color of the space being swiped to, in step with the fingers, so the color never jumps
+/// when the swipe lands.
+struct SpaceBackground: View {
+    @EnvironmentObject private var state: BrowserState
+    let material: NSVisualEffectView.Material
+    let blendingMode: NSVisualEffectView.BlendingMode
+    @ObservedObject var swipe: SpaceSwipeController
+
+    var body: some View {
         ZStack {
-            VisualEffectBackground(material: .sidebar, blendingMode: .behindWindow)
+            VisualEffectBackground(material: material, blendingMode: blendingMode)
+            // Cross-fade: at the end of a swipe only the target's tint is left, which is exactly
+            // what the background shows once the space has switched.
+            let target = swipe.target
             if let space = state.currentSpace {
                 SpaceTint(space: space)
+                    .opacity(1 - (target?.progress ?? 0))
+            }
+            if let target {
+                SpaceTint(space: target.space)
+                    .opacity(target.progress)
+                    .allowsHitTesting(false)
             }
         }
     }
