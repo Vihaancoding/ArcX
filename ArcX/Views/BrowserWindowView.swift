@@ -133,6 +133,7 @@ struct BrowserWindowView: View {
             if UITestSupport.isActive {
                 try? await Task.sleep(for: .milliseconds(300))
                 UITestSupport.fitMainWindowToScreen()
+                if UITestSupport.scenario == "stress" { state.uiTestWakeSomeTabs() }
             }
         }
     }

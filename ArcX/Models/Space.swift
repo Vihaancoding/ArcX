@@ -23,12 +23,13 @@ final class Space: ObservableObject, Identifiable {
     @Published var pinnedTabs: [BrowserTab]
     @Published var tabs: [BrowserTab]
     @Published var selectedTabID: UUID?
-    /// The favorite's tab this space is showing, if any. Favorite tabs belong to no space: spaces
-    /// on the same profile share one tab per favorite (see `BrowserState.favoriteTab`).
-    @Published var favoriteTab: BrowserTab?
+    /// This space's favorites: persistent destinations shown above its tabs. Each space has its
+    /// own; clicking one navigates the current tab, so they own no tabs.
+    @Published var favorites: [Bookmark]
 
     init(id: UUID = UUID(), name: String, colorHex: String, icon: String, profileID: UUID,
-         pinnedTabs: [BrowserTab] = [], tabs: [BrowserTab] = [], selectedTabID: UUID? = nil) {
+         pinnedTabs: [BrowserTab] = [], tabs: [BrowserTab] = [], favorites: [Bookmark] = [],
+         selectedTabID: UUID? = nil) {
         self.id = id
         self.name = name
         self.colorHex = colorHex
@@ -36,6 +37,7 @@ final class Space: ObservableObject, Identifiable {
         self.profileID = profileID
         self.pinnedTabs = pinnedTabs
         self.tabs = tabs
+        self.favorites = favorites
         self.selectedTabID = selectedTabID
     }
 
@@ -49,6 +51,7 @@ final class Space: ObservableObject, Identifiable {
             profileID: record.profileID ?? record.dataStoreID ?? UUID(),
             pinnedTabs: record.pinned.map { BrowserTab(record: $0, pinned: true) },
             tabs: record.tabs.map { BrowserTab(record: $0, pinned: false) },
+            favorites: record.favorites ?? [],
             selectedTabID: record.selectedTabID
         )
     }
@@ -62,7 +65,8 @@ final class Space: ObservableObject, Identifiable {
             profileID: profileID,
             pinned: pinnedTabs.map { $0.record },
             tabs: tabs.map { $0.record },
-            selectedTabID: selectedTabID
+            selectedTabID: selectedTabID,
+            favorites: favorites
         )
     }
 
@@ -70,7 +74,6 @@ final class Space: ObservableObject, Identifiable {
 
     var selectedTab: BrowserTab? {
         guard let selectedTabID else { return nil }
-        if let favoriteTab, favoriteTab.id == selectedTabID { return favoriteTab }
         return allTabs.first { $0.id == selectedTabID }
     }
 

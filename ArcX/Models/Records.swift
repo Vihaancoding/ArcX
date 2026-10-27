@@ -37,6 +37,8 @@ struct SpaceRecord: Codable, Identifiable, Sendable {
     var pinned: [TabRecord]
     var tabs: [TabRecord]
     var selectedTabID: UUID?
+    /// nil in sessions saved before favorites belonged to spaces; see `SessionRecord.normalized()`.
+    var favorites: [Bookmark]? = nil
 }
 
 struct SessionRecord: Codable, Sendable {
@@ -47,6 +49,8 @@ struct SessionRecord: Codable, Sendable {
     var profiles: [ProfileRecord]?
     var spaces: [SpaceRecord]
     var selectedSpaceID: UUID?
+    /// Favorites from before they belonged to spaces. Moved into the spaces on load and written
+    /// back empty.
     var favorites: [Bookmark]
     var sidebarVisible: Bool
 
@@ -85,6 +89,13 @@ struct SessionRecord: Codable, Sendable {
         }
         if !result.spaces.contains(where: { $0.id == result.selectedSpaceID }) {
             result.selectedSpaceID = result.spaces.first?.id
+        }
+        // Favorites used to be global: every space keeps a copy, so nothing disappears.
+        if !favorites.isEmpty {
+            for index in result.spaces.indices where result.spaces[index].favorites == nil {
+                result.spaces[index].favorites = favorites
+            }
+            result.favorites = []
         }
         result.profiles = profiles
         result.version = Self.currentVersion

@@ -1,0 +1,172 @@
+import XCTest
+
+/// Screenshots of the stress scenario at different window sizes and states, published by CI so
+/// the layout can be reviewed. Most steps are best-effort (they attach what they find); the
+/// asserts cover what must never be unreachable: the Library (and with it the archive) and the
+/// space controls, at the minimum window size, docked or collapsed.
+final class VisualAuditUITests: XCTestCase {
+    private var app: XCUIApplication!
+
+    private func launch(size: String, scenario: String = "stress", dark: Bool = false) {
+        continueAfterFailure = true
+        app = XCUIApplication()
+        app.launchArguments = ["-ArcXUITest", "-ArcXScenario", scenario, "-ArcXWindow", size]
+        if dark { app.launchArguments += ["-AppleInterfaceStyle", "Dark"] }
+        app.launch()
+        app.activate()
+        // The app resizes its window shortly after launch; let layout, favicons and tabs settle.
+        _ = element("space-Personal").waitForExistence(timeout: 20)
+        pause(4)
+    }
+
+    override func tearDownWithError() throws {
+        app?.terminate()
+    }
+
+    // MARK: Window sizes
+
+    func testNormalWindow() {
+        launch(size: "1280x800")
+        shot("10 stress 1280x800 sidebar docked")
+        assertControlsReachable()
+        scrollTodayList()
+        shot("11 stress 1280x800 list scrolled")
+        openLibrary(section: "Archive")
+        shotScreen("12 stress Library popover, archive")
+    }
+
+    func testMinimumWindow() {
+        launch(size: "760x480")
+        shot("20 stress 760x480 minimum")
+        assertControlsReachable()
+        openLibrary(section: "Archive")
+        shotScreen("21 stress 760x480 Library archive")
+    }
+
+    func testMediumWindow() {
+        launch(size: "900x700")
+        shot("30 stress 900x700")
+        assertControlsReachable()
+    }
+
+    func testLargeWindow() {
+        launch(size: "2200x1300")
+        shot("40 stress large window")
+    }
+
+    func testDarkAppearance() {
+        launch(size: "1280x800", dark: true)
+        shot("50 stress dark 1280x800")
+    }
+
+    func testDefaultScenario() {
+        launch(size: "1100x760", scenario: "default")
+        shot("60 default seed")
+    }
+
+    // MARK: States
+
+    func testSidebarCollapsed() {
+        launch(size: "1280x800")
+        app.typeKey("s", modifierFlags: .command)
+        pause(1.5)
+        shot("70 stress sidebar collapsed")
+        let library = element("library-button")
+        XCTAssertTrue(library.exists, "Library must stay reachable with the sidebar hidden")
+        XCTAssertTrue(library.isHittable, "…and not be clipped")
+        openLibrary(section: "Archive")
+        shotScreen("71 collapsed Library archive")
+    }
+
+    func testSidebarCollapsedMinimumWindow() {
+        launch(size: "760x480")
+        app.typeKey("s", modifierFlags: .command)
+        pause(1.5)
+        shot("72 stress collapsed 760x480")
+        XCTAssertTrue(element("library-button").isHittable, "Library reachable in a collapsed minimum-size window")
+    }
+
+    func testCommandBar() {
+        launch(size: "1280x800")
+        app.typeKey("k", modifierFlags: .command)
+        pause(1)
+        shot("80 command bar, empty")
+        app.typeText("tab")
+        pause(1)
+        shot("81 command bar, query")
+    }
+
+    func testSplitView() {
+        launch(size: "1280x800")
+        app.typeKey("=", modifierFlags: [.control, .shift])
+        pause(2)
+        shot("90 split view")
+    }
+
+    func testFullScreen() {
+        launch(size: "1280x800")
+        app.typeKey("f", modifierFlags: [.command, .control])
+        pause(4)
+        shotScreen("95 fullscreen")
+        assertControlsReachable()
+        app.typeKey("f", modifierFlags: [.command, .control])
+        pause(2)
+    }
+
+    func testOtherSpaces() {
+        launch(size: "1280x800")
+        element("space-School").click()
+        pause(1.5)
+        shot("96 School space")
+    }
+
+    // MARK: Helpers
+
+    private func assertControlsReachable() {
+        for id in ["library-button", "space-Personal"] {
+            let item = element(id)
+            XCTAssertTrue(item.exists, "\(id) should exist")
+            XCTAssertTrue(item.isHittable, "\(id) should be on screen and not clipped")
+        }
+    }
+
+    private func openLibrary(section: String) {
+        let button = element("library-button")
+        guard button.exists else { return }
+        button.click()
+        pause(1)
+        let tab = app.radioButtons[section]
+        if tab.exists { tab.click() } else if app.buttons[section].exists { app.buttons[section].click() }
+        pause(1)
+    }
+
+    private func scrollTodayList() {
+        let row = element("today-tab-Tab 5")
+        if row.exists { row.scroll(byDeltaX: 0, deltaY: -600) }
+        pause(1)
+    }
+
+    private func pause(_ seconds: TimeInterval) {
+        RunLoop.current.run(until: Date().addingTimeInterval(seconds))
+    }
+
+    private func element(_ identifier: String) -> XCUIElement {
+        app.descendants(matching: .any).matching(identifier: identifier).firstMatch
+    }
+
+    private func shot(_ name: String) {
+        attach(app.windows.firstMatch.screenshot(), name)
+    }
+
+    /// Whole screen, for popovers and full screen, which are not part of the main window.
+    private func shotScreen(_ name: String) {
+        attach(XCUIScreen.main.screenshot(), name)
+    }
+
+    private func attach(_ screenshot: XCUIScreenshot, _ name: String) {
+        let attachment = XCTAttachment(screenshot: screenshot)
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+}

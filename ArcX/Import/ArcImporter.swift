@@ -166,6 +166,7 @@ final class ArcImporter: ObservableObject {
         var pinnedCount = 0
         var openCount = 0
         var folders = Set<String>()
+        var importedInto: [Space] = []
 
         for parsedSpace in parsed.spaces {
             let space: Space
@@ -183,6 +184,7 @@ final class ArcImporter: ObservableObject {
                 createdSpaces += 1
             }
 
+            importedInto.append(space)
             var known = Set(space.allTabs.compactMap { $0.url?.absoluteString })
             for tab in parsedSpace.pinned where known.insert(tab.url.absoluteString).inserted {
                 space.pinnedTabs.append(BrowserTab(url: tab.url, title: tab.title, isPinned: true, folder: tab.folder))
@@ -198,9 +200,14 @@ final class ArcImporter: ObservableObject {
         state.ensureDistinctSpaceIcons()
 
         var favoritesAdded = 0
-        for favorite in parsed.favorites where !state.favorites.contains(where: { $0.url == favorite.url }) {
-            state.favorites.append(Bookmark(title: favorite.title, url: favorite.url))
-            favoritesAdded += 1
+        // Arc's favorites are shared by a profile's spaces; here each space owns its own list, so
+        // they are added to every space the import touched (or the current one).
+        let favoriteTargets = importedInto.isEmpty ? state.currentSpace.map { [$0] } ?? [] : importedInto
+        for favorite in parsed.favorites {
+            for space in favoriteTargets where !space.favorites.contains(where: { FavoriteMatch.matches($0.url, favorite.url) }) {
+                space.favorites.append(Bookmark(title: favorite.title, url: favorite.url))
+                favoritesAdded += 1
+            }
         }
 
         // Remove the untouched default space if Arc spaces replaced it.

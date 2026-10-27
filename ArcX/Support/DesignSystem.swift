@@ -110,6 +110,8 @@ enum DS {
         static let sidebarTileHover = dynamic(light: NSColor(white: 1, alpha: 0.50), dark: NSColor(white: 1, alpha: 0.11))
         static let sidebarActive = dynamic(light: NSColor(white: 1, alpha: 0.72), dark: NSColor(white: 1, alpha: 0.14))
         static let sidebarHover = dynamic(light: NSColor(white: 1, alpha: 0.28), dark: NSColor(white: 1, alpha: 0.06))
+        /// Hairline around the sidebar item that matches the current page (the active favorite).
+        static let selectionRing = dynamic(light: NSColor(white: 0, alpha: 0.28), dark: NSColor(white: 1, alpha: 0.34))
         static let sidebarDivider = dynamic(light: NSColor(white: 0, alpha: 0.09), dark: NSColor(white: 1, alpha: 0.09))
         /// Placeholder text in the URL pill: readable, not "disabled" gray.
         static let placeholder = dynamic(light: NSColor(white: 0.30, alpha: 1), dark: NSColor(white: 0.74, alpha: 1))

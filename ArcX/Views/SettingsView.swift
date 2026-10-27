@@ -67,7 +67,7 @@ private struct GeneralSettingsView: View {
                     .foregroundStyle(.secondary)
             }
             Section("Peek") {
-                Toggle("Open links from pinned and favorite tabs to other sites in Peek", isOn: $peekFromPinned)
+                Toggle("Open links from pinned tabs to other sites in Peek", isOn: $peekFromPinned)
                 Text("⇧-click any link, or right-click › Open Link in Peek, to preview it over the current page. Sign-in popups also open in a Peek. Press Esc to close it or ⌘O to keep it as a tab.")
                     .font(.caption)
                     .foregroundStyle(.secondary)

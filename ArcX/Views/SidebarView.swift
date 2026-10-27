@@ -18,7 +18,9 @@ struct SidebarView: View {
                     .padding(.horizontal, DS.Sidebar.gap)
                     .padding(.bottom, DS.Sidebar.gap)
             }
-            FavoritesSection()
+            if let space = state.currentSpace {
+                FavoritesSection(space: space)
+            }
             SpaceSwipeArea(swipe: state.swipe)
             SpaceBar()
         }
@@ -345,12 +347,15 @@ struct SiteControlsMenu: View {
 /// appears so there is always somewhere to drop.
 private struct FavoritesSection: View {
     @EnvironmentObject private var state: BrowserState
+    /// Favorites belong to the space, so this view watches the space itself: switching spaces
+    /// swaps the list, and adding or removing a favorite redraws it.
+    @ObservedObject var space: Space
 
     var body: some View {
         let draggingTab = state.draggingTabID != nil
         VStack(spacing: 0) {
-            if !state.favorites.isEmpty {
-                FavoritesGrid(showsDropOutline: draggingTab)
+            if !space.favorites.isEmpty {
+                FavoritesGrid(space: space, showsDropOutline: draggingTab)
                     .padding(.horizontal, DS.Sidebar.gap)
                     .padding(.bottom, DS.Sidebar.gap)
             } else if draggingTab {
@@ -361,12 +366,13 @@ private struct FavoritesSection: View {
             }
         }
         .animation(DS.Motion.standard, value: draggingTab)
-        .animation(DS.Motion.standard, value: state.favorites.map(\.id))
+        .animation(DS.Motion.standard, value: space.favorites.map(\.id))
     }
 }
 
 private struct FavoritesGrid: View {
     @EnvironmentObject private var state: BrowserState
+    @ObservedObject var space: Space
     let showsDropOutline: Bool
     @State private var targeted = false
 
@@ -375,14 +381,18 @@ private struct FavoritesGrid: View {
 
     /// Tiles have a fixed height, so the grid's height is known without measuring it.
     private var gridHeight: CGFloat {
-        let rows = (state.favorites.count + DS.Sidebar.tileColumns - 1) / DS.Sidebar.tileColumns
+        let rows = (space.favorites.count + DS.Sidebar.tileColumns - 1) / DS.Sidebar.tileColumns
         return CGFloat(rows) * DS.Sidebar.tileHeight + CGFloat(max(rows - 1, 0)) * DS.Spacing.xs
     }
 
     private var grid: some View {
         LazyVGrid(columns: columns, spacing: DS.Spacing.xs) {
-            ForEach(state.favorites) { favorite in
-                FavoriteTile(favorite: favorite)
+            ForEach(space.favorites) { favorite in
+                if let tab = space.selectedTab {
+                    ActiveFavoriteTile(favorite: favorite, space: space, tab: tab)
+                } else {
+                    FavoriteTile(favorite: favorite, space: space, isActive: false)
+                }
             }
         }
     }
@@ -463,25 +473,30 @@ private struct FavoritesDropZone: View {
     }
 }
 
+/// Watches the selected tab's URL, so a favorite is outlined exactly while the tab is showing
+/// it: navigating away removes the outline and navigating back restores it. Nothing is stored.
+private struct ActiveFavoriteTile: View {
+    let favorite: Bookmark
+    let space: Space
+    @ObservedObject var tab: BrowserTab
+
+    var body: some View {
+        FavoriteTile(favorite: favorite, space: space, isActive: FavoriteMatch.matches(favorite.url, tab.url))
+    }
+}
+
 private struct FavoriteTile: View {
     @EnvironmentObject private var state: BrowserState
     let favorite: Bookmark
+    let space: Space
+    let isActive: Bool
     @State private var hovering = false
     @State private var dropTargeted = false
 
-    /// The favorite's own tab in the current profile, shared by every space on that profile.
-    private var favoriteTab: BrowserTab? {
-        state.currentProfile.flatMap { state.favoriteTab(for: favorite, in: $0) }
-    }
-
-    private var isActive: Bool {
-        guard let selected = state.selectedTab else { return false }
-        return selected === favoriteTab || selected.url == favorite.url
-    }
-
-    /// The open tab for this site, if any; its title drives the notification dot.
+    /// An open tab for this site in the space, if any; its title drives the notification dot.
     private var openTab: BrowserTab? {
-        favoriteTab ?? state.currentSpace?.allTabs.first { $0.url?.host() == favorite.url.host() }
+        space.allTabs.first { FavoriteMatch.matches(favorite.url, $0.url) }
+            ?? space.allTabs.first { $0.url?.host() == favorite.url.host() }
     }
 
     var body: some View {
@@ -500,6 +515,13 @@ private struct FavoriteTile: View {
                 RoundedRectangle(cornerRadius: DS.Sidebar.tileRadius, style: .continuous)
                     .fill(isActive ? DS.Palette.sidebarActive : (hovering ? DS.Palette.sidebarTileHover : DS.Palette.sidebarTile))
             )
+            .overlay {
+                // The active favorite: a hairline ring, not a glow, on top of the brighter fill.
+                RoundedRectangle(cornerRadius: DS.Sidebar.tileRadius, style: .continuous)
+                    .strokeBorder(DS.Palette.selectionRing, lineWidth: 1)
+                    .opacity(isActive ? 1 : 0)
+                    .allowsHitTesting(false)
+            }
             .overlay(alignment: .leading) {
                 // Insertion point: the dropped item lands before this tile.
                 if dropTargeted {
@@ -514,7 +536,7 @@ private struct FavoriteTile: View {
             .contentShape(Rectangle())
             .onHover { hovering = $0 }
             .onTapGesture {
-                withAnimation(DS.Motion.quick) { state.openFavorite(favorite) }
+                state.openFavorite(favorite)
             }
             .onDrag {
                 TabDrag.itemProvider(for: favorite, state: state)
@@ -528,8 +550,10 @@ private struct FavoriteTile: View {
             .help(favorite.title)
             .animation(DS.Motion.hover, value: hovering)
             .animation(DS.Motion.hover, value: dropTargeted)
+            .animation(DS.Motion.quick, value: isActive)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(favorite.title)
+            .accessibilityValue(isActive ? "Current page" : "")
             .accessibilityAddTraits(.isButton)
             .accessibilityAction { state.openFavorite(favorite) }
             .accessibilityIdentifier("favorite-\(favorite.title)")
