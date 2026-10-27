@@ -60,10 +60,12 @@ your free *Personal Team* (Xcode › Settings › Accounts › add your Apple ID
   another profile (its tabs reload signed in as that profile) or delete it. Settings › Profiles lists
   every profile with the spaces using it, and creates, renames and deletes profiles. A profile can't
   be deleted while a space uses it.
-* **Favorites** belong to no space. Like Arc, opening a favorite opens one tab for it per profile,
-  and every space on that profile shows that same tab (page, scroll position, back/forward), so
-  switching spaces never duplicates it. Spaces on another profile get their own tab for the
-  favorite, so logins stay apart. ⌘W unloads a favorite's tab; removing the favorite closes it.
+* **Favorites** belong to a space, like its pinned tabs: every space has its own grid, and
+  switching spaces swaps it. Adding (Add to Favorites, or dropping a tab or link on the grid),
+  removing and reordering only change the current space, even when spaces share a profile. A
+  favorite keeps one tab (page, scroll position, back/forward) that has no row in the tab list and
+  uses its space's profile. ⌘W unloads it; removing the favorite closes it. Sessions from before
+  per-space favorites move the old shared list into the space that was selected, not into every space.
 * **Drag and drop.** Reorder tabs. Drop a tab above the divider (or on it) to pin it, below to unpin it.
   Drop it on a space icon to move it to that space. Insertion points and targets are highlighted.
 * **Custom tab icons.** Like Arc, any tab can show an emoji or an SF Symbol instead of its favicon.
@@ -163,7 +165,7 @@ ArcX/
 The tab model is `BrowserTab` and not `Tab`, because SwiftUI on macOS 15 already has a `Tab` type.
 
 Data is stored in `~/Library/Containers/local.arcx.browser/Data/Library/Application Support/ArcX/`
-(`session.json` with profiles and spaces, `history.json`, `bookmarks.json`, `archive.json`, `extensions.json`,
+(`session.json` with profiles and spaces, each space with its tabs and favorites, `history.json`, `bookmarks.json`, `archive.json`, `extensions.json`,
 and the extensions' files in `Extensions/`). Each
 Profile has its own persistent `WKWebsiteDataStore(forIdentifier:)`, keyed by the profile's id, and
 every tab's web view uses its space's profile store. Sessions from before profiles turn each space
@@ -209,6 +211,7 @@ switch away from a few tabs. Then press *Run Sleep Check Now*, or wait. In Activ
 2. **Import** reads:
    * `StorableSidebar.json`: spaces (name, color, emoji/icon), pinned tabs, folders (shown as
      collapsible groups under Pinned), favorites (the grid at the top of the sidebar) and open tabs.
+     Arc keeps one favorites list per profile, so they go to the first imported space only.
      Parsing is defensive: unknown fields and item kinds are counted as *skipped* and never fail the import.
      Spaces with the same name are merged and duplicate URLs are skipped.
    * `User Data/<profile>/Bookmarks`: bookmarks, shown in the History & Bookmarks window and the command bar.

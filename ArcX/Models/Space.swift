@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// A Space: a name, color, icon and its own tabs. Its website data comes from its profile.
+/// A Space: a name, color, icon and its own tabs, pinned tabs and favorites. Its website data
+/// comes from its profile.
 @MainActor
 final class Space: ObservableObject, Identifiable {
     nonisolated static let palette = ["#7C5CFF", "#FF5C8A", "#FF8A3D", "#F5C542", "#3DD68C", "#2EB8E6", "#5C7CFF", "#8E8E93"]
@@ -23,12 +24,15 @@ final class Space: ObservableObject, Identifiable {
     @Published var pinnedTabs: [BrowserTab]
     @Published var tabs: [BrowserTab]
     @Published var selectedTabID: UUID?
-    /// The favorite's tab this space is showing, if any. Favorite tabs belong to no space: spaces
-    /// on the same profile share one tab per favorite (see `BrowserState.favoriteTab`).
-    @Published var favoriteTab: BrowserTab?
+    /// The grid at the top of the sidebar. Every space has its own favorites, like its pinned tabs.
+    @Published var favorites: [Bookmark]
+    /// Live tabs opened from this space's favorites, keyed by favorite id. They are not in
+    /// `allTabs` (they have no row) and are not saved: a favorite reopens from its URL.
+    @Published var favoriteTabs: [UUID: BrowserTab] = [:]
 
     init(id: UUID = UUID(), name: String, colorHex: String, icon: String, profileID: UUID,
-         pinnedTabs: [BrowserTab] = [], tabs: [BrowserTab] = [], selectedTabID: UUID? = nil) {
+         pinnedTabs: [BrowserTab] = [], tabs: [BrowserTab] = [], selectedTabID: UUID? = nil,
+         favorites: [Bookmark] = []) {
         self.id = id
         self.name = name
         self.colorHex = colorHex
@@ -37,6 +41,7 @@ final class Space: ObservableObject, Identifiable {
         self.pinnedTabs = pinnedTabs
         self.tabs = tabs
         self.selectedTabID = selectedTabID
+        self.favorites = favorites
     }
 
     /// Expects a normalized record (see `SessionRecord.normalized()`), whose `profileID` is set.
@@ -49,7 +54,8 @@ final class Space: ObservableObject, Identifiable {
             profileID: record.profileID ?? record.dataStoreID ?? UUID(),
             pinnedTabs: record.pinned.map { BrowserTab(record: $0, pinned: true) },
             tabs: record.tabs.map { BrowserTab(record: $0, pinned: false) },
-            selectedTabID: record.selectedTabID
+            selectedTabID: record.selectedTabID,
+            favorites: record.favorites ?? []
         )
     }
 
@@ -62,7 +68,8 @@ final class Space: ObservableObject, Identifiable {
             profileID: profileID,
             pinned: pinnedTabs.map { $0.record },
             tabs: tabs.map { $0.record },
-            selectedTabID: selectedTabID
+            selectedTabID: selectedTabID,
+            favorites: favorites
         )
     }
 
@@ -70,8 +77,12 @@ final class Space: ObservableObject, Identifiable {
 
     var selectedTab: BrowserTab? {
         guard let selectedTabID else { return nil }
-        if let favoriteTab, favoriteTab.id == selectedTabID { return favoriteTab }
         return allTabs.first { $0.id == selectedTabID }
+            ?? favoriteTabs.values.first { $0.id == selectedTabID }
+    }
+
+    func containsFavoriteTab(_ tab: BrowserTab) -> Bool {
+        favoriteTabs.values.contains { $0 === tab }
     }
 
     var color: Color { Color(hex: colorHex) ?? .accentColor }

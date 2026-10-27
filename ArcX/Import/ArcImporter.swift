@@ -166,6 +166,7 @@ final class ArcImporter: ObservableObject {
         var pinnedCount = 0
         var openCount = 0
         var folders = Set<String>()
+        var firstImportedSpace: Space?
 
         for parsedSpace in parsed.spaces {
             let space: Space
@@ -183,6 +184,8 @@ final class ArcImporter: ObservableObject {
                 createdSpaces += 1
             }
 
+            if firstImportedSpace == nil { firstImportedSpace = space }
+
             var known = Set(space.allTabs.compactMap { $0.url?.absoluteString })
             for tab in parsedSpace.pinned where known.insert(tab.url.absoluteString).inserted {
                 space.pinnedTabs.append(BrowserTab(url: tab.url, title: tab.title, isPinned: true, folder: tab.folder))
@@ -197,15 +200,21 @@ final class ArcImporter: ObservableObject {
 
         state.ensureDistinctSpaceIcons()
 
+        // Arc keeps one favorites list per profile, not per space. ArcX favorites belong to a
+        // space, so they go to the first imported space only, never to every space.
         var favoritesAdded = 0
-        for favorite in parsed.favorites where !state.favorites.contains(where: { $0.url == favorite.url }) {
-            state.favorites.append(Bookmark(title: favorite.title, url: favorite.url))
-            favoritesAdded += 1
+        let favoritesSpace = firstImportedSpace ?? state.currentSpace
+        if let favoritesSpace {
+            for favorite in parsed.favorites where !favoritesSpace.favorites.contains(where: { $0.url == favorite.url }) {
+                favoritesSpace.favorites.append(Bookmark(title: favorite.title, url: favorite.url))
+                favoritesAdded += 1
+            }
         }
 
         // Remove the untouched default space if Arc spaces replaced it.
-        if createdSpaces > 0, let placeholder = state.spaces.first,
-           placeholder.name == "Personal", placeholder.allTabs.isEmpty, state.spaces.count > 1,
+        if createdSpaces > 0, let placeholder = state.spaces.first, placeholder !== favoritesSpace,
+           placeholder.name == "Personal", placeholder.allTabs.isEmpty, placeholder.favorites.isEmpty,
+           state.spaces.count > 1,
            !parsed.spaces.contains(where: { $0.name.caseInsensitiveCompare("Personal") == .orderedSame }) {
             state.deleteSpace(placeholder)
         }
@@ -213,7 +222,11 @@ final class ArcImporter: ObservableObject {
         report.imported.append("Spaces: \(createdSpaces) created, \(mergedSpaces) merged into existing spaces")
         report.imported.append("Pinned tabs: \(pinnedCount) (in \(folders.count) folders)")
         report.imported.append("Open (unpinned) tabs: \(openCount)")
-        report.imported.append("Favorites: \(favoritesAdded)")
+        if let favoritesSpace, favoritesAdded > 0 {
+            report.imported.append("Favorites: \(favoritesAdded), added to the “\(favoritesSpace.name)” space")
+        } else {
+            report.imported.append("Favorites: \(favoritesAdded)")
+        }
         for (kind, count) in parsed.skipped.sorted(by: { $0.key < $1.key }) {
             report.skipped.append("\(kind): \(count)")
         }
