@@ -560,7 +560,6 @@ private struct ActiveFavoriteTile: View {
 
 private struct FavoriteTile: View {
     @EnvironmentObject private var state: BrowserState
-    @ObservedObject var space: Space
     let favorite: Bookmark
     let space: Space
     let isActive: Bool
