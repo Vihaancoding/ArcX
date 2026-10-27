@@ -55,6 +55,7 @@ struct CommandBarView: View {
                             text = ""
                         } label: {
                             Image(systemName: "xmark.circle.fill")
+                                .font(.system(size: DS.Icon.toolbar + 1))
                                 .foregroundStyle(DS.Palette.textTertiary)
                         }
                         .buttonStyle(.plain)
@@ -95,11 +96,22 @@ struct CommandBarView: View {
                             }
                         }
                     }
+                } else if scope == .spaces {
+                    Rectangle()
+                        .fill(DS.Palette.hairline)
+                        .frame(height: 0.5)
+                    Text("No matching spaces")
+                        .font(DS.Font.body)
+                        .foregroundStyle(DS.Palette.textSecondary)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 56)
                 }
             }
             .frame(width: 640)
+            // A near-opaque surface over a blur: the old half-transparent wash over a material
+            // let the page show through and made the results look hazy.
+            .background(DS.Palette.floating, in: RoundedRectangle(cornerRadius: DS.Radius.floating, style: .continuous))
             .background(.regularMaterial, in: RoundedRectangle(cornerRadius: DS.Radius.floating, style: .continuous))
-            .background(DS.Palette.floating.opacity(0.5), in: RoundedRectangle(cornerRadius: DS.Radius.floating, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: DS.Radius.floating, style: .continuous)
                     .strokeBorder(DS.Palette.hairline, lineWidth: 0.5)
@@ -285,7 +297,14 @@ struct CommandBarView: View {
                 withAnimation(DS.Motion.standard) { state.clearUnpinnedTabs(in: space) }
             }
         }
-        add("Show History", "clock", "⌘Y", keywords: "bookmarks archive") { openWindow(id: "history") }
+        add("Show Archive", "archivebox", nil, keywords: "archived closed old tabs restore library") {
+            state.historySection = .archived
+            openWindow(id: "history")
+        }
+        add("Show History", "clock", "⌘Y", keywords: "bookmarks") {
+            state.historySection = .history
+            openWindow(id: "history")
+        }
         add("Import from Arc…", "square.and.arrow.down", nil, keywords: "migrate passwords bookmarks") {
             openWindow(id: "arc-import")
         }

@@ -76,8 +76,15 @@ struct BrowserCommands: Commands {
             Button("Forward") { state.goForward() }
                 .keyboardShortcut("]")
             Divider()
-            Button("Show All History") { openWindow(id: "history") }
-                .keyboardShortcut("y")
+            Button("Show All History") {
+                state.historySection = .history
+                openWindow(id: "history")
+            }
+            .keyboardShortcut("y")
+            Button("Show Archived Tabs") {
+                state.historySection = .archived
+                openWindow(id: "history")
+            }
         }
 
         CommandMenu("Tabs") {

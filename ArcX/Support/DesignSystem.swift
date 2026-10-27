@@ -17,11 +17,23 @@ enum DS {
     }
 
     /// Corner radii communicate hierarchy: controls < items < panels < floating surfaces.
+    /// Nested shapes step down by about the inset between them (panel 12 → row 8 → control 6).
     enum Radius {
-        static let control: CGFloat = 7
-        static let item: CGFloat = 9
+        static let control: CGFloat = 6
+        static let item: CGFloat = 8
         static let panel: CGFloat = 12
-        static let floating: CGFloat = 18
+        static let floating: CGFloat = 16
+    }
+
+    /// Glyph point sizes, chosen by role rather than container so symbols that share a row
+    /// have the same optical weight. Favicons are sized separately (`Sidebar.favicon`).
+    enum Icon {
+        /// Navigation, sidebar toggle, Library, space bar, "+" — every 28pt toolbar button.
+        static let toolbar: CGFloat = 13
+        /// Leading symbols in rows (New Tab, folders) and the buttons inside the address pill.
+        static let inline: CGFloat = 12
+        /// Disclosure chevrons and status marks next to text.
+        static let micro: CGFloat = 9
     }
 
     /// Sidebar layout tokens. Every row (pinned, open, folder, New Tab) shares one height
@@ -37,15 +49,21 @@ enum DS {
         /// The one gap between sidebar blocks and the horizontal inset of their contents.
         static let gap: CGFloat = 10
         static let rowPadding: CGFloat = 10
-        static let rowRadius: CGFloat = 10
+        static let rowRadius: CGFloat = Radius.item
         static let pillHeight: CGFloat = 34
-        static let pillRadius: CGFloat = 11
+        static let pillRadius: CGFloat = 10
         static let tileHeight: CGFloat = 54
-        static let tileRadius: CGFloat = 14
+        static let tileRadius: CGFloat = 12
         static let tileColumns = 2
+        /// Favorites past this height scroll instead of squeezing the tab list out of the
+        /// sidebar: three rows plus half of the next, so it reads as scrollable.
+        static let favoritesMaxHeight: CGFloat = tileHeight * 3.5 + 8 * 3
         static let favicon: CGFloat = 16
         static let tileFavicon: CGFloat = 22
+        /// Square hit area and hover plate for every toolbar button.
         static let iconButton: CGFloat = 28
+        /// Buttons inside the address pill: pill height minus a 4pt inset on each side.
+        static let pillButton: CGFloat = 26
     }
 
     enum Font {
@@ -60,7 +78,8 @@ enum DS {
         static let shortcut = SwiftUI.Font.system(size: 11, weight: .medium).monospaced()
 
         // Sidebar: one system sans, three weights, never uppercase or tracked.
-        static let tabTitle = SwiftUI.Font.system(size: 13, weight: .medium)
+        static let tabTitle = SwiftUI.Font.system(size: 13, weight: .regular)
+        static let tabTitleSelected = SwiftUI.Font.system(size: 13, weight: .medium)
         static let spaceHeader = SwiftUI.Font.system(size: 13, weight: .semibold)
         static let address = SwiftUI.Font.system(size: 13, weight: .medium)
         static let sidebarSecondary = SwiftUI.Font.system(size: 12, weight: .regular)
@@ -73,8 +92,12 @@ enum DS {
         static let content = dynamic(light: NSColor(white: 1.0, alpha: 1), dark: NSColor(white: 0.135, alpha: 1))
         static let floating = dynamic(light: NSColor(white: 0.995, alpha: 0.92), dark: NSColor(white: 0.17, alpha: 0.92))
         static let textPrimary = dynamic(light: NSColor(white: 0.12, alpha: 1), dark: NSColor(white: 0.93, alpha: 1))
-        static let textSecondary = dynamic(light: NSColor(white: 0.44, alpha: 1), dark: NSColor(white: 0.62, alpha: 1))
-        static let textTertiary = dynamic(light: NSColor(white: 0.62, alpha: 1), dark: NSColor(white: 0.45, alpha: 1))
+        /// Unselected sidebar rows: clearly readable, one step quieter than the selected row.
+        static let rowText = dynamic(light: NSColor(white: 0.22, alpha: 1), dark: NSColor(white: 0.84, alpha: 1))
+        // Secondary ≈ 6:1 and tertiary ≈ 4:1 against the content surface; the old values were
+        // 5:1 and 2.9:1, which is why hints and shortcuts looked washed out.
+        static let textSecondary = dynamic(light: NSColor(white: 0.38, alpha: 1), dark: NSColor(white: 0.66, alpha: 1))
+        static let textTertiary = dynamic(light: NSColor(white: 0.50, alpha: 1), dark: NSColor(white: 0.55, alpha: 1))
         static let itemSelected = dynamic(light: NSColor(white: 0, alpha: 0.075), dark: NSColor(white: 1, alpha: 0.10))
         static let itemHover = dynamic(light: NSColor(white: 0, alpha: 0.04), dark: NSColor(white: 1, alpha: 0.055))
         static let fill = dynamic(light: NSColor(white: 0, alpha: 0.05), dark: NSColor(white: 1, alpha: 0.07))
@@ -101,7 +124,6 @@ enum DS {
         }
     }
 
-    /// Short, system-like motion. Nothing loops; nothing runs while idle.
     /// Space theme: the space color washes the whole sidebar as a soft vertical gradient.
     enum Tint {
         static let topLight: Double = 0.20
@@ -114,6 +136,7 @@ enum DS {
         static let shadeDark: Double = 0.22
     }
 
+    /// Short, system-like motion. Nothing loops; nothing runs while idle.
     enum Motion {
         static let hover = Animation.easeOut(duration: 0.12)
         static let quick = Animation.easeOut(duration: 0.16)
@@ -144,5 +167,70 @@ struct SectionHeader: View {
             .font(DS.Font.sectionHeader)
             .tracking(0.6)
             .foregroundStyle(DS.Palette.textTertiary)
+    }
+}
+
+/// Centered placeholder for a list or panel with nothing in it: a glyph, what is missing, and
+/// (when it helps) what to do about it.
+struct EmptyStateView: View {
+    let symbol: String
+    let title: String
+    var message: String? = nil
+
+    var body: some View {
+        VStack(spacing: DS.Spacing.xs) {
+            Image(systemName: symbol)
+                .font(.system(size: 22))
+                .foregroundStyle(DS.Palette.textTertiary)
+                .padding(.bottom, DS.Spacing.xxs)
+            Text(title)
+                .font(DS.Font.rowEmphasized)
+                .foregroundStyle(DS.Palette.textPrimary)
+            if let message {
+                Text(message)
+                    .font(DS.Font.secondary)
+                    .foregroundStyle(DS.Palette.textSecondary)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .frame(maxWidth: 280)
+        .padding(DS.Spacing.lg)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// Quiet text button for the sidebar's secondary actions (Tidy, Clear): no fill until hovered.
+struct SidebarTextButton: View {
+    let title: String
+    var symbol: String? = nil
+    let help: String
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 4) {
+                if let symbol {
+                    Image(systemName: symbol)
+                        .font(.system(size: DS.Icon.micro + 1, weight: .medium))
+                }
+                Text(title)
+            }
+            .font(DS.Font.sidebarAction)
+            .foregroundStyle(hovering ? DS.Palette.textPrimary : DS.Palette.textSecondary)
+            .padding(.horizontal, DS.Spacing.xs)
+            .frame(height: 22)
+            .background(
+                RoundedRectangle(cornerRadius: DS.Radius.control, style: .continuous)
+                    .fill(hovering ? DS.Palette.sidebarHover : Color.clear)
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(help)
+        .onHover { hovering = $0 }
+        .animation(DS.Motion.hover, value: hovering)
     }
 }

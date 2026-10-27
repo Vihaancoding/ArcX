@@ -1,9 +1,24 @@
 import SwiftUI
 
+/// The parts of the History window. Held in `BrowserState` so "Show Archive" can open the
+/// window straight onto the archive, even when the window is already open.
+enum HistorySection: Int, CaseIterable, Identifiable {
+    case history, bookmarks, archived
+
+    var id: Int { rawValue }
+
+    var title: String {
+        switch self {
+        case .history: return "History"
+        case .bookmarks: return "Bookmarks"
+        case .archived: return "Archived"
+        }
+    }
+}
+
 struct HistoryView: View {
     @EnvironmentObject private var state: BrowserState
     @State private var query = ""
-    @State private var mode = 0
     @State private var confirmClear = false
 
     private static let maxRows = 600
@@ -11,10 +26,10 @@ struct HistoryView: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                Picker("", selection: $mode) {
-                    Text("History").tag(0)
-                    Text("Bookmarks").tag(1)
-                    Text("Archived").tag(2)
+                Picker("", selection: $state.historySection) {
+                    ForEach(HistorySection.allCases) { section in
+                        Text(section.title).tag(section)
+                    }
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
@@ -28,10 +43,10 @@ struct HistoryView: View {
 
             Divider()
 
-            switch mode {
-            case 0: historyList
-            case 1: bookmarkList
-            default: archivedList
+            switch state.historySection {
+            case .history: historyList
+            case .bookmarks: bookmarkList
+            case .archived: archivedList
             }
 
             Divider()
@@ -39,27 +54,32 @@ struct HistoryView: View {
                 Text(footerText)
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                    .lineLimit(1)
                 Spacer()
-                if mode == 0 {
+                switch state.historySection {
+                case .history:
                     Button("Clear History…") { confirmClear = true }
                         .disabled(state.history.isEmpty)
-                } else if mode == 2 {
+                case .archived:
                     Button("Clear Archive") { state.clearArchive() }
                         .disabled(state.archivedTabs.isEmpty)
+                case .bookmarks:
+                    EmptyView()
                 }
             }
             .padding(10)
         }
+        .frame(minWidth: 560, minHeight: 360)
         .confirmationDialog("Clear the browsing history of the “\(state.currentProfile?.name ?? "")” profile?", isPresented: $confirmClear) {
             Button("Clear History", role: .destructive) { state.clearHistory() }
         }
     }
 
     private var footerText: String {
-        switch mode {
-        case 0: return "\(state.history.count) entries in the “\(state.currentProfile?.name ?? "")” profile"
-        case 1: return "\(state.bookmarks.count) bookmarks"
-        default: return "\(state.archivedTabs.count) archived tabs — Today tabs are archived after a period of inactivity"
+        switch state.historySection {
+        case .history: return "\(state.history.count) entries in the “\(state.currentProfile?.name ?? "")” profile"
+        case .bookmarks: return "\(state.bookmarks.count) bookmarks"
+        case .archived: return "\(state.archivedTabs.count) archived tabs · unused Today tabs move here instead of closing"
         }
     }
 
@@ -97,8 +117,12 @@ struct HistoryView: View {
         }
         .overlay {
             if filteredArchive.isEmpty {
-                Text("Nothing archived yet.")
-                    .foregroundStyle(.secondary)
+                if query.isEmpty {
+                    EmptyStateView(symbol: "archivebox", title: "Nothing archived yet",
+                                   message: "Today tabs you haven’t used for a while move here instead of disappearing. Pinned tabs are never archived.")
+                } else {
+                    EmptyStateView(symbol: "magnifyingglass", title: "No matches")
+                }
             }
         }
     }
@@ -151,8 +175,12 @@ struct HistoryView: View {
         }
         .overlay {
             if filteredHistory.isEmpty {
-                Text(query.isEmpty ? "No history yet." : "No matches.")
-                    .foregroundStyle(.secondary)
+                if query.isEmpty {
+                    EmptyStateView(symbol: "clock", title: "No history yet",
+                                   message: "Pages you visit in this profile appear here.")
+                } else {
+                    EmptyStateView(symbol: "magnifyingglass", title: "No matches")
+                }
             }
         }
     }
@@ -183,8 +211,12 @@ struct HistoryView: View {
         }
         .overlay {
             if filteredBookmarks.isEmpty {
-                Text("No bookmarks. Import them from Arc via File › Import from Arc…")
-                    .foregroundStyle(.secondary)
+                if query.isEmpty {
+                    EmptyStateView(symbol: "bookmark", title: "No bookmarks",
+                                   message: "Import them from Arc with File › Import from Arc…")
+                } else {
+                    EmptyStateView(symbol: "magnifyingglass", title: "No matches")
+                }
             }
         }
     }

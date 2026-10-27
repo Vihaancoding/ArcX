@@ -81,12 +81,14 @@ struct TabPane: View {
     var body: some View {
         VStack(spacing: 0) {
             if showsHeader {
-                HStack(spacing: 8) {
-                    TabIconView(tab: tab, size: 14)
+                HStack(spacing: DS.Spacing.xs) {
+                    TabIconView(tab: tab, size: DS.Sidebar.favicon)
                     Text(tab.displayTitle)
-                        .font(.system(size: 12, weight: isFocused ? .semibold : .regular))
+                        .font(isFocused ? DS.Font.tabTitleSelected : DS.Font.tabTitle)
+                        .foregroundStyle(isFocused ? DS.Palette.textPrimary : DS.Palette.textSecondary)
                         .lineLimit(1)
-                    Spacer()
+                        .truncationMode(.tail)
+                    Spacer(minLength: DS.Spacing.xs)
                     Button {
                         if isFocused {
                             state.closeSplit()
@@ -95,15 +97,17 @@ struct TabPane: View {
                         }
                     } label: {
                         Image(systemName: "xmark")
-                            .font(.system(size: 9, weight: .bold))
+                            .font(.system(size: DS.Icon.micro, weight: .semibold))
+                            .frame(width: 20, height: 20)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(DS.Palette.textSecondary)
                     .help("Close split view")
                 }
-                .padding(.horizontal, 10)
-                .frame(height: 28)
-                .background(isFocused ? DS.Palette.itemSelected : DS.Palette.fill.opacity(0.5))
+                .padding(.horizontal, DS.Spacing.xs)
+                .frame(height: 32)
+                .background(isFocused ? DS.Palette.itemSelected : DS.Palette.fill)
                 .contentShape(Rectangle())
                 .onTapGesture { state.select(tab) }
                 Divider()
@@ -156,9 +160,10 @@ struct FindBar: View {
     @FocusState private var focused: Bool
 
     var body: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: DS.Spacing.xs) {
             Image(systemName: "magnifyingglass")
-                .foregroundStyle(.secondary)
+                .font(.system(size: DS.Icon.inline, weight: .medium))
+                .foregroundStyle(DS.Palette.textSecondary)
             TextField("Find on page", text: $state.findText)
                 .textFieldStyle(.plain)
                 .focused($focused)
@@ -166,20 +171,30 @@ struct FindBar: View {
                 .onExitCommand { state.hideFindBar() }
             if state.findNotFound && !state.findText.isEmpty {
                 Text("Not found")
-                    .font(.caption)
+                    .font(DS.Font.secondary)
                     .foregroundStyle(.red)
             }
-            Button { state.find(backwards: true) } label: { Image(systemName: "chevron.up") }
-                .buttonStyle(.borderless)
-                .help("Previous (⇧⌘G)")
-            Button { state.find(backwards: false) } label: { Image(systemName: "chevron.down") }
-                .buttonStyle(.borderless)
-                .help("Next (⌘G)")
+            Button { state.find(backwards: true) } label: {
+                Image(systemName: "chevron.up")
+                    .font(.system(size: DS.Icon.inline, weight: .medium))
+                    .frame(width: 22, height: 22)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.borderless)
+            .help("Previous (⇧⌘G)")
+            Button { state.find(backwards: false) } label: {
+                Image(systemName: "chevron.down")
+                    .font(.system(size: DS.Icon.inline, weight: .medium))
+                    .frame(width: 22, height: 22)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.borderless)
+            .help("Next (⌘G)")
             Button("Done") { state.hideFindBar() }
                 .buttonStyle(.borderless)
         }
-        .padding(.horizontal, 12)
-        .frame(height: 34)
+        .padding(.horizontal, DS.Spacing.sm)
+        .frame(height: 36)
         .background(.bar)
         .onAppear { focused = true }
         .onChange(of: state.findFocusToken) { focused = true }

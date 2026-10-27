@@ -34,6 +34,13 @@ final class BrowserState: ObservableObject {
     /// Browsing history of every profile. Views read `history`, the current profile's part.
     @Published private var allHistory: [HistoryEntry] = []
     @Published var sidebarVisible = true
+    /// Which Library button (sidebar or compact toolbar) is presenting the Library popover, if
+    /// any. Kept in state, not in the view, so there is only ever one popover and the
+    /// hover-revealed sidebar can stay open while it shows.
+    @Published var libraryAnchor: LibraryAnchor?
+    var libraryVisible: Bool { libraryAnchor != nil }
+    /// Which part of the History window is showing; commands set it before opening the window.
+    @Published var historySection: HistorySection = .history
 
     @Published var commandBarVisible = false
     @Published private(set) var commandBarOpensNewTab = true

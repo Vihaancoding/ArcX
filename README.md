@@ -49,8 +49,9 @@ your free *Personal Team* (Xcode › Settings › Accounts › add your Apple ID
 * **Sidebar.** The whole interface: nav row, URL pill (the only address bar), a 2-column favorites
   grid, a named space header, and one tab list where pinned tabs sit above a thin divider and open
   tabs below it (with Tidy and Clear). Each space washes the sidebar in a soft gradient of its color.
-  While you read, it softens (Settings › General › Quiet sidebar). Sizes and colors are tokens in
-  `Support/DesignSystem.swift`.
+  Hierarchy does the receding (quiet inactive rows, one clear selection); the column is never faded.
+  Hidden, the compact toolbar keeps navigation, the address pill and the Library one click away.
+  Sizes, icon sizes, radii and colors are tokens in `Support/DesignSystem.swift`.
 * **Spaces.** Swipe with two fingers over the sidebar to switch spaces, or use ⌃1…9, ⌥⌘← / ⌥⌘→,
   ⌘⇧P, or the space bar. The sidebar follows your fingers. The active-space indicator slides between icons.
 * **Profiles.** A profile holds its own cookies, logins, website storage, cache and history. Every
@@ -73,7 +74,8 @@ your free *Personal Team* (Xcode › Settings › Accounts › add your Apple ID
   split-view headers and the start page. It is saved with the session and kept when a tab is moved,
   pinned, duplicated, archived or reopened with ⇧⌘T.
 * **Today tabs** are archived after 12 hours of inactivity by default. Change this in Settings, or
-  use the space header's "⋯" menu. Archived tabs can be restored from History › Archived.
+  use the space header's "⋯" menu. Archived tabs can be restored from the Library (the books button, in the sidebar or the compact
+  toolbar), History › Archived, or ⌘K › Show Archive.
 * **Command bar (⌘T / ⌘L / ⌘K).** Results are grouped as Suggestions, Tabs, Spaces, Bookmarks,
   History and Commands, and it is fully keyboard-driven.
 * **Start page.** A greeting, one search field, space chips, pinned destinations and recent sites.
