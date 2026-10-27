@@ -55,6 +55,8 @@ struct FaviconView: View {
     var size: CGFloat = 16
     /// Used for the letter tile when the page has no host (e.g. a new tab).
     var fallbackText: String? = nil
+    /// Take the letter from `fallbackText` (a favorite's own name) rather than the host.
+    var prefersFallbackText = false
 
     @State private var image: NSImage?
     @State private var failed = false
@@ -99,7 +101,8 @@ struct FaviconView: View {
     private var letter: String {
         var host = pageURL?.host() ?? ""
         if host.hasPrefix("www.") { host = String(host.dropFirst(4)) }
-        let source = host.isEmpty ? (fallbackText ?? "") : host
+        let named = (fallbackText ?? "").trimmingCharacters(in: .whitespaces)
+        let source = (prefersFallbackText && !named.isEmpty) || host.isEmpty ? named : host
         return source.first.map { String($0).uppercased() } ?? ""
     }
 }
@@ -111,11 +114,18 @@ private struct LetterTile: View {
     var body: some View {
         RoundedRectangle(cornerRadius: size / 4, style: .continuous)
             .fill(DS.Palette.sidebarActive)
-            .overlay(
-                Text(letter)
-                    .font(.system(size: size * 0.62, weight: .semibold))
-                    .foregroundStyle(DS.Palette.textSecondary)
-            )
+            .overlay {
+                // A page with neither a host nor a title still gets a mark, never a blank tile.
+                if letter.isEmpty {
+                    Image(systemName: "globe")
+                        .font(.system(size: size * 0.6, weight: .medium))
+                        .foregroundStyle(DS.Palette.textSecondary)
+                } else {
+                    Text(letter)
+                        .font(.system(size: size * 0.62, weight: .semibold))
+                        .foregroundStyle(DS.Palette.textSecondary)
+                }
+            }
     }
 }
 
@@ -129,6 +139,7 @@ struct TabIconView: View {
     var size: CGFloat = 16
     /// Letter source for the favicon fallback tile when the page has no host.
     var fallbackText: String? = nil
+    var prefersFallbackText = false
 
     var body: some View {
         ZStack {
@@ -137,7 +148,8 @@ struct TabIconView: View {
                     .id(customIcon + (customIconColor ?? ""))
                     .transition(.scale(scale: 0.6).combined(with: .opacity))
             } else {
-                FaviconView(faviconURL: faviconURL, pageURL: pageURL, size: size, fallbackText: fallbackText)
+                FaviconView(faviconURL: faviconURL, pageURL: pageURL, size: size, fallbackText: fallbackText,
+                            prefersFallbackText: prefersFallbackText)
                     .transition(.scale(scale: 0.6).combined(with: .opacity))
             }
         }

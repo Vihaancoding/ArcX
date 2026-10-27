@@ -52,14 +52,20 @@ enum DS {
         static let rowRadius: CGFloat = Radius.item
         static let pillHeight: CGFloat = 34
         static let pillRadius: CGFloat = 10
-        static let tileHeight: CGFloat = 54
-        static let tileRadius: CGFloat = 12
+        static let tileHeight: CGFloat = 44
+        static let tileRadius: CGFloat = 10
         static let tileColumns = 2
         /// Favorites past this height scroll instead of squeezing the tab list out of the
-        /// sidebar: three rows plus half of the next, so it reads as scrollable.
-        static let favoritesMaxHeight: CGFloat = tileHeight * 3.5 + 8 * 3
+        /// sidebar. The limit follows the window (see `favoritesLimit`), so a short window keeps
+        /// room for Pinned and Today.
+        static let favoritesMinHeight: CGFloat = 96
+        static let favoritesMaxHeight: CGFloat = 134
+
+        static func favoritesLimit(forSidebarHeight height: CGFloat) -> CGFloat {
+            min(favoritesMaxHeight, max(favoritesMinHeight, height * 0.24))
+        }
         static let favicon: CGFloat = 16
-        static let tileFavicon: CGFloat = 22
+        static let tileFavicon: CGFloat = 20
         /// Square hit area and hover plate for every toolbar button.
         static let iconButton: CGFloat = 28
         /// Buttons inside the address pill: pill height minus a 4pt inset on each side.

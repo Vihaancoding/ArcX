@@ -9,6 +9,7 @@ import AppKit
 /// fading the whole column.
 struct SidebarView: View {
     @EnvironmentObject private var state: BrowserState
+    @State private var height: CGFloat = 700
 
     var body: some View {
         VStack(spacing: 0) {
@@ -19,7 +20,7 @@ struct SidebarView: View {
                     .padding(.bottom, DS.Sidebar.gap)
             }
             if let space = state.currentSpace {
-                FavoritesSection(space: space)
+                FavoritesSection(space: space, maxHeight: DS.Sidebar.favoritesLimit(forSidebarHeight: height))
             }
             SpaceSwipeArea(swipe: state.swipe)
             SpaceBar()
@@ -38,6 +39,7 @@ struct SidebarView: View {
             proxy.frame(in: .global)
         } action: { frame in
             state.swipe.sidebarFrame = frame
+            height = frame.height
         }
         .onDisappear { state.swipe.sidebarFrame = .zero }
     }
@@ -350,12 +352,13 @@ private struct FavoritesSection: View {
     /// Favorites belong to the space, so this view watches the space itself: switching spaces
     /// swaps the list, and adding or removing a favorite redraws it.
     @ObservedObject var space: Space
+    let maxHeight: CGFloat
 
     var body: some View {
         let draggingTab = state.draggingTabID != nil
         VStack(spacing: 0) {
             if !space.favorites.isEmpty {
-                FavoritesGrid(space: space, showsDropOutline: draggingTab)
+                FavoritesGrid(space: space, maxHeight: maxHeight, showsDropOutline: draggingTab)
                     .padding(.horizontal, DS.Sidebar.gap)
                     .padding(.bottom, DS.Sidebar.gap)
             } else if draggingTab {
@@ -373,6 +376,7 @@ private struct FavoritesSection: View {
 private struct FavoritesGrid: View {
     @EnvironmentObject private var state: BrowserState
     @ObservedObject var space: Space
+    let maxHeight: CGFloat
     let showsDropOutline: Bool
     @State private var targeted = false
 
@@ -402,9 +406,9 @@ private struct FavoritesGrid: View {
     /// window; past the cap it scrolls on its own instead.
     @ViewBuilder
     private var gridContent: some View {
-        if gridHeight > DS.Sidebar.favoritesMaxHeight {
+        if gridHeight > maxHeight {
             ScrollView(.vertical, showsIndicators: false) { grid }
-                .frame(height: DS.Sidebar.favoritesMaxHeight)
+                .frame(height: maxHeight)
         } else {
             grid
         }
@@ -502,7 +506,7 @@ private struct FavoriteTile: View {
     var body: some View {
         TabIconView(customIcon: favorite.customIcon, customIconColor: favorite.customIconColor,
                     faviconURL: nil, pageURL: favorite.url, size: DS.Sidebar.tileFavicon,
-                    fallbackText: favorite.title)
+                    fallbackText: favorite.title, prefersFallbackText: true)
             .overlay(alignment: .topTrailing) {
                 if let openTab {
                     NotificationDot(tab: openTab)
@@ -606,6 +610,10 @@ private struct SpaceTabList: View {
             tabList
                 .onChange(of: state.iconPickerTabID) { _, id in
                     revealRow(id, proxy: proxy)
+                }
+                .onAppear {
+                    // A long list opens on the current tab instead of the top.
+                    if let id = space.selectedTabID { proxy.scrollTo(id, anchor: .center) }
                 }
         }
     }
@@ -749,15 +757,16 @@ private struct SpaceHeader: View {
             } label: {
                 // The name is the list's title, so it takes the primary color. It truncates
                 // rather than pushing the options button out of a narrow sidebar.
+                // (A Menu label lays out its image first, so the chevron leads the name.)
                 HStack(spacing: 5) {
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: DS.Icon.micro, weight: .semibold))
+                        .foregroundStyle(DS.Palette.textTertiary)
                     Text(space.name)
                         .font(DS.Font.spaceHeader)
                         .foregroundStyle(DS.Palette.textPrimary)
                         .lineLimit(1)
                         .truncationMode(.tail)
-                    Image(systemName: "chevron.down")
-                        .font(.system(size: DS.Icon.micro, weight: .semibold))
-                        .foregroundStyle(DS.Palette.textTertiary)
                 }
                 .contentShape(Rectangle())
             }
@@ -823,6 +832,11 @@ private struct TidyClearRow: View {
 
     var body: some View {
         HStack(spacing: DS.Spacing.xxs) {
+            SidebarTextButton(title: "Archive", symbol: "archivebox",
+                              help: "Tabs you close or leave unused are kept here, with Restore") {
+                state.libraryRequest = .archive
+                state.libraryAnchor = .sidebar
+            }
             Spacer()
             SidebarTextButton(title: "Tidy", symbol: "wand.and.stars", help: "Group open tabs by site") {
                 withAnimation(DS.Motion.standard) { state.tidyTabs(in: space) }
@@ -950,21 +964,18 @@ struct TabRow: View {
         )
     }
 
-    private var sleeping: Bool { tab.isAsleep && !isSelected }
-
-    /// Selected is full strength, the rest are quieter but readable, sleeping tabs quieter still.
+    /// Selected is full strength; the rest are quieter but readable. Whether a tab's page is
+    /// loaded or sleeping is not shown: after a restart every tab sleeps, and marking all of
+    /// them made the whole list noisy.
     private var titleColor: Color {
-        isSelected ? DS.Palette.textPrimary : (sleeping ? DS.Palette.textSecondary : DS.Palette.rowText)
+        isSelected ? DS.Palette.textPrimary : DS.Palette.rowText
     }
 
     var body: some View {
         HStack(spacing: 10) {
             TabIconView(tab: tab, size: DS.Sidebar.favicon)
-            Text(tab.displayTitle)
-                .font(isSelected ? DS.Font.tabTitleSelected : DS.Font.tabTitle)
+            StableWeightTitle(text: tab.displayTitle, selected: isSelected)
                 .foregroundStyle(titleColor)
-                .lineLimit(1)
-                .truncationMode(.tail)
             Spacer(minLength: DS.Spacing.xxs)
             if isSplitPartner {
                 Image(systemName: "rectangle.split.2x1")
@@ -992,13 +1003,6 @@ struct TabRow: View {
                 ProgressView()
                     .controlSize(.mini)
                     .frame(width: 18, height: 18)
-            } else if sleeping {
-                // Sleeping tabs keep their full-strength icon; only this mark and the quieter
-                // title say the page is unloaded and reloads when opened.
-                Image(systemName: "moon.zzz.fill")
-                    .font(.system(size: DS.Icon.micro + 1))
-                    .foregroundStyle(DS.Palette.textTertiary)
-                    .help("Sleeping — reloads when you open it")
             }
         }
         .padding(.horizontal, DS.Sidebar.rowPadding)
@@ -1110,4 +1114,25 @@ struct TabContextMenu: View {
 func copyToPasteboard(_ string: String) {
     NSPasteboard.general.clearContents()
     NSPasteboard.general.setString(string, forType: .string)
+}
+
+/// A row title that changes weight with selection without moving: it reserves the width of the
+/// medium weight, so going regular ↔ medium never shifts the text or changes where it truncates.
+private struct StableWeightTitle: View {
+    let text: String
+    let selected: Bool
+
+    var body: some View {
+        Text(text)
+            .font(DS.Font.tabTitleSelected)
+            .lineLimit(1)
+            .truncationMode(.tail)
+            .hidden()
+            .overlay(alignment: .leading) {
+                Text(text)
+                    .font(selected ? DS.Font.tabTitleSelected : DS.Font.tabTitle)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+            }
+    }
 }

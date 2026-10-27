@@ -11,7 +11,7 @@ final class VisualAuditUITests: XCTestCase {
         continueAfterFailure = true
         app = XCUIApplication()
         app.launchArguments = ["-ArcXUITest", "-ArcXScenario", scenario, "-ArcXWindow", size]
-        if dark { app.launchArguments += ["-AppleInterfaceStyle", "Dark"] }
+        if dark { app.launchArguments += ["-ArcXDark"] }
         app.launch()
         app.activate()
         // The app resizes its window shortly after launch; let layout, favicons and tabs settle.
@@ -29,8 +29,6 @@ final class VisualAuditUITests: XCTestCase {
         launch(size: "1280x800")
         shot("10 stress 1280x800 sidebar docked")
         assertControlsReachable()
-        scrollTodayList()
-        shot("11 stress 1280x800 list scrolled")
         openLibrary(section: "Archive")
         shotScreen("12 stress Library popover, archive")
     }
@@ -105,11 +103,12 @@ final class VisualAuditUITests: XCTestCase {
 
     func testFullScreen() {
         launch(size: "1280x800")
-        app.typeKey("f", modifierFlags: [.command, .control])
-        pause(4)
+        let green = app.windows.firstMatch.buttons[XCUIIdentifierFullScreenWindow]
+        if green.exists { green.click() } else { app.typeKey("f", modifierFlags: [.command, .control]) }
+        pause(5)
         shotScreen("95 fullscreen")
         assertControlsReachable()
-        app.typeKey("f", modifierFlags: [.command, .control])
+        if green.exists { green.click() } else { app.typeKey("f", modifierFlags: [.command, .control]) }
         pause(2)
     }
 
@@ -137,12 +136,6 @@ final class VisualAuditUITests: XCTestCase {
         pause(1)
         let tab = app.radioButtons[section]
         if tab.exists { tab.click() } else if app.buttons[section].exists { app.buttons[section].click() }
-        pause(1)
-    }
-
-    private func scrollTodayList() {
-        let row = element("today-tab-Tab 5")
-        if row.exists { row.scroll(byDeltaX: 0, deltaY: -600) }
         pause(1)
     }
 

@@ -409,7 +409,7 @@ private struct CommandRow: View {
             SpaceIconView(icon: spaceIcon, color: item.spaceColor ?? .accentColor, size: 12)
         } else if item.pageURL != nil {
             TabIconView(customIcon: item.customIcon, customIconColor: item.customIconColor,
-                        faviconURL: item.faviconURL, pageURL: item.pageURL, size: 16)
+                        faviconURL: item.faviconURL, pageURL: item.pageURL, size: 16, fallbackText: item.title)
         } else {
             Image(systemName: item.icon ?? "circle")
                 .font(.system(size: 13))

@@ -41,12 +41,22 @@ def main(src, dst):
     written = 0
     for item in attachments:
         exported = os.path.join(src, item["exportedFileName"])
-        if not os.path.isfile(exported) or not exported.lower().endswith((".png", ".jpg", ".jpeg")):
+        if not os.path.isfile(exported):
+            continue
+        is_text = exported.lower().endswith(".txt")
+        if not is_text and not exported.lower().endswith((".png", ".jpg", ".jpeg")):
             continue
         name = item.get("suggestedHumanReadableName") or item["exportedFileName"]
         name = re.sub(r"_\d+_[0-9A-Fa-f-]{36}\.\w+$", "", name)
         name = re.sub(r"\.\w+$", "", name)
         name = re.sub(r"[^A-Za-z0-9._ -]+", "", name).strip().replace(" ", "_")
+        if is_text:
+            with open(exported, errors="replace") as handle:
+                text = handle.read()
+            with open(os.path.join(dst, name + ".txt"), "w") as handle:
+                handle.write(text[:200000])
+            written += 1
+            continue
         out = os.path.join(dst, name + ".jpg")
         width = min(pixel_width(exported), MAX_WIDTH)
         subprocess.run(["sips", "-s", "format", "jpeg", "-s", "formatOptions", "78",

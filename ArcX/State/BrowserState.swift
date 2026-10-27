@@ -32,6 +32,8 @@ final class BrowserState: ObservableObject {
     /// hover-revealed sidebar can stay open while it shows.
     @Published var libraryAnchor: LibraryAnchor?
     var libraryVisible: Bool { libraryAnchor != nil }
+    /// Section the Library should open on (the sidebar's Archive button sets it); consumed on open.
+    @Published var libraryRequest: LibrarySection?
     /// Which part of the History window is showing; commands set it before opening the window.
     @Published var historySection: HistorySection = .history
 

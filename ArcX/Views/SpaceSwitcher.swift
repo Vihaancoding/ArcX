@@ -13,6 +13,12 @@ enum SpaceSheet: Identifiable {
     }
 }
 
+enum LibrarySection: String, CaseIterable, Identifiable {
+    case downloads = "Downloads"
+    case archive = "Archive"
+    var id: String { rawValue }
+}
+
 /// Which Library button is presenting the popover.
 enum LibraryAnchor {
     case sidebar, toolbar
@@ -26,7 +32,7 @@ struct LibraryButton: View {
     let anchor: LibraryAnchor
 
     var body: some View {
-        ToolbarIconButton(systemName: "books.vertical", help: "Library — downloads and archived tabs") {
+        ToolbarIconButton(systemName: "archivebox", help: "Archive and Downloads") {
             state.libraryAnchor = state.libraryAnchor == anchor ? nil : anchor
         }
         .overlay(alignment: .topTrailing) {
@@ -376,13 +382,7 @@ struct LibraryView: View {
     @EnvironmentObject private var state: BrowserState
     @EnvironmentObject private var downloads: DownloadManager
     @Environment(\.openWindow) private var openWindow
-    @State private var section: LibraryTab = .downloads
-
-    enum LibraryTab: String, CaseIterable, Identifiable {
-        case downloads = "Downloads"
-        case archive = "Archive"
-        var id: String { rawValue }
-    }
+    @State private var section: LibrarySection = .downloads
 
     private var recentArchive: [ArchivedTab] {
         Array(state.archivedTabs.reversed().prefix(40))
@@ -391,7 +391,7 @@ struct LibraryView: View {
     var body: some View {
         VStack(spacing: DS.Spacing.sm) {
             Picker("", selection: $section) {
-                ForEach(LibraryTab.allCases) { Text($0.rawValue).tag($0) }
+                ForEach(LibrarySection.allCases) { Text($0.rawValue).tag($0) }
             }
             .pickerStyle(.segmented)
             .labelsHidden()
@@ -427,7 +427,12 @@ struct LibraryView: View {
         .padding(DS.Spacing.md)
         .frame(width: 340)
         .onAppear {
-            if downloads.items.isEmpty && !state.archivedTabs.isEmpty { section = .archive }
+            if let requested = state.libraryRequest {
+                section = requested
+                state.libraryRequest = nil
+            } else if downloads.items.isEmpty && !state.archivedTabs.isEmpty {
+                section = .archive
+            }
         }
     }
 
@@ -476,7 +481,8 @@ private struct ArchiveRow: View {
         Button(action: restore) {
             HStack(spacing: DS.Spacing.sm) {
                 TabIconView(customIcon: item.customIcon, customIconColor: item.customIconColor,
-                            faviconURL: item.faviconURL, pageURL: item.url, size: DS.Sidebar.favicon)
+                            faviconURL: item.faviconURL, pageURL: item.url, size: DS.Sidebar.favicon,
+                            fallbackText: item.title)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(item.title)
                         .font(DS.Font.body)

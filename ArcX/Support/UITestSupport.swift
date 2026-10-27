@@ -33,6 +33,9 @@ enum UITestSupport {
     /// off-screen. Fit the main window inside the visible screen area instead.
     @MainActor
     static func fitMainWindowToScreen() {
+        if ProcessInfo.processInfo.arguments.contains("-ArcXDark") {
+            NSApp.appearance = NSAppearance(named: .darkAqua)
+        }
         guard isActive,
               let window = NSApp.windows.first(where: { $0.canBecomeMain && $0.isVisible }),
               let screen = window.screen ?? NSScreen.main else { return }

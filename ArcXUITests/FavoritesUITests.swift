@@ -15,6 +15,12 @@ final class FavoritesUITests: XCTestCase {
     }
 
     override func tearDownWithError() throws {
+        // Always keep the final state and the accessibility tree, to explain a failure.
+        attachScreenshot("fav final state")
+        let tree = XCTAttachment(string: app.debugDescription)
+        tree.name = "fav accessibility tree"
+        tree.lifetime = .keepAlways
+        add(tree)
         app?.terminate()
     }
 
