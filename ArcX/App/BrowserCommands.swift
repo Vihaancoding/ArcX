@@ -28,6 +28,16 @@ struct BrowserCommands: Commands {
                 .keyboardShortcut("w")
             Button("Close Window") { NSApp.keyWindow?.performClose(nil) }
                 .keyboardShortcut("w", modifiers: [.command, .shift])
+            Divider()
+            Button("Save Page As…") { state.savePageAs() }
+                .keyboardShortcut("s", modifiers: [.command, .shift])
+            Button("Export as PDF…") { state.exportPDF() }
+        }
+
+        CommandGroup(replacing: .printItem) {
+            Button("Page Setup…") { state.showPageSetup() }
+            Button("Print…") { state.printPage() }
+                .keyboardShortcut("p")
         }
 
         CommandGroup(replacing: .textEditing) {
@@ -45,14 +55,16 @@ struct BrowserCommands: Commands {
             Divider()
             Button("Reload Page") { state.reload() }
                 .keyboardShortcut("r")
+            Button("Reload Page From Origin") { state.reloadFromOrigin() }
+                .keyboardShortcut("r", modifiers: [.command, .shift])
             Button("Stop Loading") { state.stopLoading() }
                 .keyboardShortcut(".")
             Divider()
-            Button("Zoom In") { state.zoom(step: 0.1) }
+            Button("Zoom In") { state.zoomIn() }
                 .keyboardShortcut("=")
-            Button("Zoom Out") { state.zoom(step: -0.1) }
+            Button("Zoom Out") { state.zoomOut() }
                 .keyboardShortcut("-")
-            Button("Actual Size") { state.zoom(step: nil) }
+            Button("Actual Size") { state.resetZoom() }
                 .keyboardShortcut("0")
             Divider()
             Button(state.splitTabID == nil ? "Open Split View" : "Close Split View") { state.toggleSplit() }
@@ -103,8 +115,18 @@ struct BrowserCommands: Commands {
                 }
             }
             .keyboardShortcut("d")
+            Button("Back to Pinned URL") {
+                if let tab = state.selectedTab { state.resetPinnedTab(tab) }
+            }
+            .keyboardShortcut("r", modifiers: [.command, .option])
+            Button("Set Pinned URL to This Page") {
+                if let tab = state.selectedTab { state.setPinnedURLToCurrentPage(tab) }
+            }
             Button("Copy Link") { state.copyCurrentLink() }
                 .keyboardShortcut("c", modifiers: [.command, .shift])
+            Button("Rename Tab…") {
+                if let tab = state.selectedTab { state.beginRename(tab) }
+            }
             Button("Add to Favorites") {
                 if let tab = state.selectedTab { state.addToFavorites(tab) }
             }
@@ -135,6 +157,7 @@ struct BrowserCommands: Commands {
             Button("Tab Memory (Debug)") { openWindow(id: "memory") }
                 .keyboardShortcut("m", modifiers: [.command, .option])
             Button("Import from Arc…") { openWindow(id: "arc-import") }
+            Button("Add Extension…") { state.extensions.chooseAndInstall() }
         }
     }
 }

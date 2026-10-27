@@ -3,8 +3,8 @@ import AppKit
 
 /// Single unified window: translucent sidebar + rounded content surface.
 /// The sidebar docks at every supported window width (the window's minimum is 760pt) and
-/// narrows with the window. It only leaves the layout when the user hides it, and then the
-/// compact toolbar keeps the address, navigation and Library one click away.
+/// narrows with the window. It leaves the layout when the user hides it, and then slides out
+/// over the page from the left edge, carrying its toolbar, Archive and Spaces with it.
 struct BrowserWindowView: View {
     @EnvironmentObject private var state: BrowserState
     @State private var peekingSidebar = false
@@ -35,20 +35,20 @@ struct BrowserWindowView: View {
                             }
                             .transition(.move(edge: .leading).combined(with: .opacity))
                     }
-                    VStack(spacing: 0) {
-                        if !showsSidebar {
-                            CompactToolbar()
-                                .transition(.move(edge: .top).combined(with: .opacity))
-                        }
-                        MainContentView()
-                    }
-                    .padding(.top, showsSidebar ? DS.Spacing.xs : 0)
-                    .padding(.bottom, DS.Spacing.xs)
-                    .padding(.trailing, DS.Spacing.xs)
-                    .padding(.leading, showsSidebar ? 0 : DS.Spacing.xs)
+                    // No toolbar when the sidebar auto-hides: its controls live in the sidebar,
+                    // which slides out when you hover the left edge.
+                    MainContentView()
+                        .padding(.vertical, DS.Spacing.xs)
+                        .padding(.trailing, DS.Spacing.xs)
+                        .padding(.leading, showsSidebar ? 0 : DS.Spacing.xs)
                 }
 
                 if !showsSidebar {
+                    // The margin above the page is the only window chrome left: drag the window by it.
+                    WindowDragArea()
+                        .frame(height: DS.Spacing.xs)
+                        .frame(maxWidth: .infinity)
+
                     // Hover the left edge to reveal the sidebar as an overlay.
                     Color.clear
                         .frame(width: 6)
@@ -94,6 +94,9 @@ struct BrowserWindowView: View {
                 }
             }
             .animation(DS.Motion.standard, value: showsSidebar)
+            // With the sidebar tucked away the traffic lights would sit on the page, so they
+            // only show with the sidebar (docked or peeking), like Arc.
+            .background(TrafficLights(visible: showsSidebar || peekingSidebar))
             // Without a docked sidebar there's no tab row to anchor a popover to.
             .sheet(isPresented: Binding(
                 get: { state.iconPickerTabID != nil && !showsSidebar },
@@ -101,6 +104,15 @@ struct BrowserWindowView: View {
             )) {
                 if let tab = state.iconPickerTab {
                     TabIconPicker(tab: tab)
+                        .environmentObject(state)
+                }
+            }
+            .sheet(isPresented: Binding(
+                get: { state.renamingTabID != nil && !showsSidebar },
+                set: { if !$0 { state.cancelRename() } }
+            )) {
+                if let tab = state.renamingTab {
+                    RenameTabSheet(tab: tab)
                         .environmentObject(state)
                 }
             }
@@ -222,27 +234,33 @@ struct SpaceTint: View {
     }
 }
 
-/// Toolbar shown when the sidebar is hidden. It keeps the essentials in reach: sidebar toggle
-/// and navigation on the left, the address pill (with its site controls, History and Settings)
-/// in the middle, and the Library, with the archive, on the right.
-private struct CompactToolbar: View {
-    @EnvironmentObject private var state: BrowserState
+/// Shows or hides the window's close / minimize / zoom buttons.
+private struct TrafficLights: NSViewRepresentable {
+    let visible: Bool
 
-    var body: some View {
-        HStack(spacing: DS.Spacing.xxs) {
-            TrafficLightSpacer()
-            ToolbarIconButton(systemName: "sidebar.left", help: "Show Sidebar  ⌘S") {
-                state.toggleSidebar()
-            }
-            NavigationButtons(tab: state.selectedTab)
-            Spacer(minLength: DS.Spacing.sm)
-            AddressField(tab: state.selectedTab)
-                .frame(minWidth: 160, maxWidth: 420)
-            Spacer(minLength: DS.Spacing.sm)
-            LibraryButton(anchor: .toolbar)
+    func makeNSView(context: Context) -> TrafficLightsView {
+        TrafficLightsView()
+    }
+
+    func updateNSView(_ view: TrafficLightsView, context: Context) {
+        view.visible = visible
+    }
+}
+
+final class TrafficLightsView: NSView {
+    var visible = true {
+        didSet { if visible != oldValue { apply() } }
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        apply()
+    }
+
+    private func apply() {
+        guard let window else { return }
+        for kind in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
+            window.standardWindowButton(kind)?.isHidden = !visible
         }
-        .padding(.horizontal, DS.Spacing.xs)
-        .frame(height: 44)
-        .background(WindowDragArea())
     }
 }

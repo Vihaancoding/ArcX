@@ -281,11 +281,40 @@ struct CommandBarView: View {
             add("Change Tab Icon…", "face.smiling", nil, keywords: "emoji symbol favicon customize") {
                 state.showIconPicker(for: tab)
             }
+            add("Rename Tab…", "pencil", nil, keywords: "title name label") { state.beginRename(tab) }
+            add("Use Page Title", "arrow.counterclockwise", nil, keywords: "rename reset name",
+                enabled: tab.customTitle != nil) {
+                state.rename(tab, to: nil)
+            }
             add("Copy Link", "link", "⇧⌘C", keywords: "url share") { state.copyCurrentLink() }
             add("Find on Page", "doc.text.magnifyingglass", "⌘F", keywords: "search text") { state.showFindBar() }
             add("Picture in Picture", "pip.enter", "⌥⌘P", keywords: "pip video float player") {
                 state.togglePictureInPicture()
             }
+            if tab.isPinned {
+                add("Back to Pinned URL", "arrow.uturn.backward", "⌥⌘R", keywords: "reset pinned home",
+                    enabled: tab.hasLeftPinnedURL) {
+                    state.resetPinnedTab(tab)
+                }
+                add("Set Pinned URL to This Page", "pin.circle", nil, keywords: "pinned home update",
+                    enabled: tab.hasLeftPinnedURL) {
+                    state.setPinnedURLToCurrentPage(tab)
+                }
+            }
+            add("Zoom In", "plus.magnifyingglass", "⌘=", keywords: "bigger larger text size") { state.zoomIn() }
+            add("Zoom Out", "minus.magnifyingglass", "⌘-", keywords: "smaller text size") { state.zoomOut() }
+            add("Actual Size", "1.magnifyingglass", "⌘0", keywords: "zoom reset 100") { state.resetZoom() }
+            add("Print…", "printer", "⌘P", keywords: "paper") { state.printPage() }
+            add("Export as PDF…", "doc.richtext", nil, keywords: "save print pdf") { state.exportPDF() }
+            add("Save Page As…", "square.and.arrow.down", "⇧⌘S", keywords: "download web archive offline") {
+                state.savePageAs()
+            }
+            add("Reload Page From Origin", "arrow.clockwise", "⇧⌘R", keywords: "hard refresh cache") {
+                state.reloadFromOrigin()
+            }
+        }
+        add("Add Extension…", "puzzlepiece.extension", nil, keywords: "install chrome safari plugin addon") {
+            state.extensions.chooseAndInstall()
         }
         add("Switch Space…", "square.stack", "⇧⌘P", keywords: "workspace") {
             Task { @MainActor in state.showCommandBar(newTab: false, scope: .spaces) }

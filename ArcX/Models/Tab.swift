@@ -10,12 +10,18 @@ final class BrowserTab: ObservableObject, Identifiable {
     @Published var url: URL?
     @Published var title: String
     @Published var faviconURL: URL?
-    @Published var isPinned: Bool
+    @Published var isPinned: Bool {
+        didSet { if !isPinned { pinnedURL = nil } }
+    }
+    /// Arc's "pinned URL": the page a pinned tab goes back to when it is reset or unloaded.
+    @Published var pinnedURL: URL?
     @Published var folder: String?
     /// Emoji or SF Symbol name shown instead of the favicon (nil = website icon).
     @Published var customIcon: String?
     /// "#RRGGBB" tint used when `customIcon` is an SF Symbol.
     @Published var customIconColor: String?
+    /// Name the user gave the tab. The page title keeps updating underneath it.
+    @Published var customTitle: String?
 
     @Published var isLoading = false
     @Published var progress: Double = 0
@@ -38,6 +44,9 @@ final class BrowserTab: ObservableObject, Identifiable {
     var lastActive = Date()
     var sleptAt: Date?
     var activeDownloads = 0
+    /// Set while a pinned tab loads its pinned URL: where the server redirects it (/ → /app/home)
+    /// becomes the pinned URL, so the redirect doesn't count as navigating away.
+    var adoptsRedirectedPinnedURL = false
     /// ArcX moved this tab's video into Picture in Picture when you switched away; switching
     /// back brings it home.
     var autoPictureInPicture = false
@@ -51,6 +60,7 @@ final class BrowserTab: ObservableObject, Identifiable {
         self.faviconURL = faviconURL
         self.isPinned = isPinned
         self.folder = folder
+        self.pinnedURL = isPinned ? url : nil
         self.sleptAt = Date()
     }
 
@@ -62,6 +72,9 @@ final class BrowserTab: ObservableObject, Identifiable {
         lastActive = record.lastActive ?? Date()
         customIcon = record.customIcon
         customIconColor = record.customIconColor
+        customTitle = record.customTitle
+        // Sessions saved before pinned URLs existed fall back to the page the tab was on.
+        if pinned { pinnedURL = record.pinnedURL ?? record.url }
     }
 
     var record: TabRecord {
@@ -76,13 +89,42 @@ final class BrowserTab: ObservableObject, Identifiable {
             interactionState: (webView?.interactionState as? Data) ?? savedInteractionState,
             lastActive: lastActive,
             customIcon: customIcon,
-            customIconColor: customIconColor
+            customIconColor: customIconColor,
+            pinnedURL: isPinned ? pinnedURL : nil,
+            customTitle: customTitle
         )
     }
 
     var isAsleep: Bool { webView == nil }
 
+    /// A pinned tab that has navigated away from its pinned URL (Arc shows a "/" and a reset button).
+    var hasLeftPinnedURL: Bool {
+        guard isPinned, let pinnedURL, let url else { return false }
+        return !Self.samePage(url, pinnedURL)
+    }
+
+    /// Compares pages, ignoring the fragment, a trailing slash, letter case in the host and "www.".
+    nonisolated static func samePage(_ a: URL, _ b: URL) -> Bool {
+        func key(_ url: URL) -> String {
+            let host = url.siteHost ?? ""
+            // http → https upgrades are the same page.
+            var scheme = (url.scheme ?? "").lowercased()
+            if scheme == "https" { scheme = "http" }
+            var path = url.path()
+            while path.hasSuffix("/") { path.removeLast() }
+            let query = url.query().map { "?" + $0 } ?? ""
+            return "\(scheme)://\(host)\(path)\(query)"
+        }
+        return key(a) == key(b)
+    }
+
     var displayTitle: String {
+        if let customTitle, !customTitle.isEmpty { return customTitle }
+        return pageTitle
+    }
+
+    /// The page's own title, ignoring any name the user gave the tab.
+    var pageTitle: String {
         if !title.isEmpty { return title }
         return url?.host() ?? "New Tab"
     }

@@ -81,6 +81,8 @@ final class VisualAuditUITests: XCTestCase {
         app.typeKey("s", modifierFlags: .command)
         pause(1.5)
         shot("70 stress sidebar collapsed")
+        revealSidebarOverlay()
+        shot("70b stress sidebar revealed from the left edge")
         let library = element("library-button")
         XCTAssertTrue(library.exists, "Library must stay reachable with the sidebar hidden")
         XCTAssertTrue(library.isHittable, "…and not be clipped")
@@ -93,6 +95,8 @@ final class VisualAuditUITests: XCTestCase {
         app.typeKey("s", modifierFlags: .command)
         pause(1.5)
         shot("72 stress collapsed 760x480")
+        revealSidebarOverlay()
+        shot("72b stress collapsed 760x480, sidebar revealed")
         XCTAssertTrue(element("library-button").isHittable, "Library reachable in a collapsed minimum-size window")
     }
 
@@ -139,6 +143,13 @@ final class VisualAuditUITests: XCTestCase {
             XCTAssertTrue(item.exists, "\(id) should exist")
             XCTAssertTrue(item.isHittable, "\(id) should be on screen and not clipped")
         }
+    }
+
+    /// With the sidebar hidden, it slides out over the page when the pointer reaches the left edge.
+    private func revealSidebarOverlay() {
+        app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5))
+            .withOffset(CGVector(dx: 3, dy: 0)).hover()
+        pause(1.5)
     }
 
     private func openLibrary(section: String) {
