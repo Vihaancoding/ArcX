@@ -3,7 +3,7 @@ import XCTest
 /// Favorites belong to a space, clicking one reuses the current tab, and the outline follows the
 /// page. Uses `-ArcXScenario favorites`: "Personal" has Alpha, Beta, Gamma (Gamma selected) and
 /// the favorites "Fav Alpha" / "Fav Beta"; "Work" has "Fav Gamma".
-final class FavoritesUITests: XCTestCase {
+final class SpaceFavoritesUITests: XCTestCase {
     private var app: XCUIApplication!
 
     override func setUpWithError() throws {
