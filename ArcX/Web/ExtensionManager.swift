@@ -261,7 +261,7 @@ final class ExtensionManager: ObservableObject {
 
     func tabChanged(_ tab: BrowserTab) {
         guard #available(macOS 15.4, *), let host, host.isActive else { return }
-        host.controller.didChangeTabProperties([.url, .title, .loading], for: host.adapter(for: tab))
+        host.controller.didChangeTabProperties([.URL, .title, .loading], for: host.adapter(for: tab))
     }
 
     // MARK: Files
