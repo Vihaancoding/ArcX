@@ -125,18 +125,18 @@ enum TabDrag {
         }
     }
 
-    /// Adds the dropped item to Favorites before `anchor` (nil = end). Tabs stay open.
+    /// Adds the dropped item to `space`'s Favorites before `anchor` (nil = end). Tabs stay open.
     @MainActor
-    static func addToFavorites(_ item: SidebarDropItem, state: BrowserState, before anchor: Bookmark?) {
-        let index = anchor.flatMap { a in state.favorites.firstIndex { $0.id == a.id } }
+    static func addToFavorites(_ item: SidebarDropItem, state: BrowserState, space: Space, before anchor: Bookmark?) {
+        let index = anchor.flatMap { a in space.favorites.firstIndex { $0.id == a.id } }
         withAnimation(DS.Motion.standard) {
             switch item {
             case .tab(let tab):
-                state.addToFavorites(tab, at: index)
+                state.addToFavorites(tab, at: index, in: space)
             case .favorite(let favorite):
-                state.moveFavorite(favorite, before: anchor)
+                state.moveFavorite(favorite, before: anchor, in: space)
             case .url(let url):
-                state.addFavorite(Bookmark(title: url.host() ?? url.absoluteString, url: url), at: index)
+                state.addFavorite(Bookmark(title: url.host() ?? url.absoluteString, url: url), at: index, in: space)
             }
         }
     }

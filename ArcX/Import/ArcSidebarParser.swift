@@ -4,6 +4,8 @@ struct ParsedArcTab: Sendable {
     var title: String
     var url: URL
     var folder: String?
+    /// For favorites: the Arc profile directory whose favorites list held it.
+    var profile: String? = nil
 }
 
 struct ParsedArcSpace: Sendable {
@@ -79,18 +81,21 @@ struct ArcSidebarParser {
             }
         }
 
-        // Favorites ("top apps") are global in Arc.
+        // Favorites ("top apps"): one list per Arc profile, shared by that profile's spaces.
         for (id, item) in items.sorted(by: { $0.key < $1.key }) {
             guard let data = item["data"] as? [String: Any],
                   let container = data["itemContainer"] as? [String: Any],
                   let type = container["containerType"] as? [String: Any],
                   type["topApps"] != nil else { continue }
             visited.insert(id)
+            let profile = Self.profile(ofTopApps: type["topApps"])
             var favorites: [ParsedArcTab] = []
             for child in Self.children(of: item) {
                 collect(child, path: [], depth: 0, into: &favorites)
             }
-            result.favorites.append(contentsOf: favorites.map { ParsedArcTab(title: $0.title, url: $0.url, folder: nil) })
+            result.favorites.append(contentsOf: favorites.map {
+                ParsedArcTab(title: $0.title, url: $0.url, folder: nil, profile: profile)
+            })
         }
 
         for (index, entry) in rawSpaces.enumerated() {
@@ -259,6 +264,13 @@ struct ArcSidebarParser {
               let custom = profile["custom"] as? [String: Any] else { return "Default" }
         let inner = (custom["_0"] as? [String: Any]) ?? custom
         return nonEmpty(inner["directoryBasename"] as? String) ?? "Default"
+    }
+
+    /// The profile in a "topApps" container type: `{"_0": {"custom": {...}}}` or `{"_0": {"default": {}}}`.
+    private static func profile(ofTopApps value: Any?) -> String {
+        guard let dict = value as? [String: Any] else { return "Default" }
+        let inner = (dict["_0"] as? [String: Any]) ?? dict
+        return profile(of: ["profile": inner])
     }
 
     private static func icon(from customInfo: [String: Any]?) -> String? {
