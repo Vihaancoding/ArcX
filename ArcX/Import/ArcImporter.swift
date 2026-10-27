@@ -167,6 +167,8 @@ final class ArcImporter: ObservableObject {
         var openCount = 0
         var folders = Set<String>()
         var firstImportedSpace: Space?
+        /// The first imported space of each Arc profile, which receives that profile's favorites.
+        var spaceForArcProfile: [String: Space] = [:]
 
         for parsedSpace in parsed.spaces {
             let space: Space
@@ -185,6 +187,7 @@ final class ArcImporter: ObservableObject {
             }
 
             if firstImportedSpace == nil { firstImportedSpace = space }
+            if spaceForArcProfile[parsedSpace.profile] == nil { spaceForArcProfile[parsedSpace.profile] = space }
 
             var known = Set(space.allTabs.compactMap { $0.url?.absoluteString })
             for tab in parsedSpace.pinned where known.insert(tab.url.absoluteString).inserted {
@@ -201,18 +204,20 @@ final class ArcImporter: ObservableObject {
         state.ensureDistinctSpaceIcons()
 
         // Arc keeps one favorites list per profile, not per space. ArcX favorites belong to a
-        // space, so they go to the first imported space only, never to every space.
+        // space, so each profile's list goes to the first imported space of that profile (which
+        // uses the matching ArcX profile), never to every space.
         var favoritesAdded = 0
-        let favoritesSpace = firstImportedSpace ?? state.currentSpace
-        if let favoritesSpace {
-            for favorite in parsed.favorites where !favoritesSpace.favorites.contains(where: { $0.url == favorite.url }) {
-                favoritesSpace.favorites.append(Bookmark(title: favorite.title, url: favorite.url))
-                favoritesAdded += 1
-            }
+        var favoriteSpaces: [String] = []
+        for favorite in parsed.favorites {
+            guard let target = favorite.profile.flatMap({ spaceForArcProfile[$0] }) ?? firstImportedSpace ?? state.currentSpace,
+                  !target.favorites.contains(where: { $0.url == favorite.url }) else { continue }
+            target.favorites.append(Bookmark(title: favorite.title, url: favorite.url))
+            favoritesAdded += 1
+            if !favoriteSpaces.contains(target.name) { favoriteSpaces.append(target.name) }
         }
 
         // Remove the untouched default space if Arc spaces replaced it.
-        if createdSpaces > 0, let placeholder = state.spaces.first, placeholder !== favoritesSpace,
+        if createdSpaces > 0, let placeholder = state.spaces.first,
            placeholder.name == "Personal", placeholder.allTabs.isEmpty, placeholder.favorites.isEmpty,
            state.spaces.count > 1,
            !parsed.spaces.contains(where: { $0.name.caseInsensitiveCompare("Personal") == .orderedSame }) {
@@ -222,8 +227,9 @@ final class ArcImporter: ObservableObject {
         report.imported.append("Spaces: \(createdSpaces) created, \(mergedSpaces) merged into existing spaces")
         report.imported.append("Pinned tabs: \(pinnedCount) (in \(folders.count) folders)")
         report.imported.append("Open (unpinned) tabs: \(openCount)")
-        if let favoritesSpace, favoritesAdded > 0 {
-            report.imported.append("Favorites: \(favoritesAdded), added to the “\(favoritesSpace.name)” space")
+        if favoritesAdded > 0 {
+            let names = favoriteSpaces.map { "“\($0)”" }.joined(separator: ", ")
+            report.imported.append("Favorites: \(favoritesAdded), added to \(names)")
         } else {
             report.imported.append("Favorites: \(favoritesAdded)")
         }

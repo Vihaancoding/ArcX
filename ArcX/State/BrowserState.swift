@@ -256,12 +256,15 @@ final class BrowserState: ObservableObject {
     }
 
     /// What `session.json` holds: profiles and spaces (each with its tabs and favorites).
+    /// The legacy top-level `favorites` is written empty so older ArcX builds, which require
+    /// the key, can still read the session.
     var sessionRecord: SessionRecord {
         SessionRecord(
             version: SessionRecord.currentVersion,
             profiles: profiles.map { $0.record },
             spaces: spaces.map { $0.record },
             selectedSpaceID: selectedSpaceID,
+            favorites: [],
             sidebarVisible: sidebarVisible
         )
     }
@@ -566,11 +569,11 @@ final class BrowserState: ObservableObject {
     }
 
     /// Frees a favorite's tab and deselects it in its space.
-    private func unloadFavoriteTab(_ tab: BrowserTab) {
+    private func unloadFavoriteTab(_ tab: BrowserTab, in owner: Space? = nil) {
         tab.detachWebView()
         tab.setSnapshot(nil, bytes: 0)
         if splitTabID == tab.id { splitTabID = nil }
-        if let space = owner(of: tab), space.selectedTabID == tab.id {
+        if let space = owner ?? self.owner(of: tab), space.selectedTabID == tab.id {
             space.selectedTabID = nil
             if space === currentSpace { selectNextTab(in: space, near: 0) }
         }
@@ -898,12 +901,23 @@ final class BrowserState: ObservableObject {
         spaces.first { space in space.favorites.contains { $0.id == id } }
     }
 
-    /// Reorders a favorite within its own space. `before == nil` (or an anchor from another
-    /// space) moves it to the end.
-    func moveFavorite(_ favorite: Bookmark, before anchor: Bookmark?) {
-        guard anchor?.id != favorite.id, let space = space(owningFavorite: favorite.id),
-              let from = space.favorites.firstIndex(where: { $0.id == favorite.id }) else { return }
-        let item = space.favorites.remove(at: from)
+    /// Reorders a favorite within its space, or with `target`, moves it into that space (a drag
+    /// that switched spaces before dropping). `before == nil` moves it to the end.
+    func moveFavorite(_ favorite: Bookmark, before anchor: Bookmark?, in target: Space? = nil) {
+        guard anchor?.id != favorite.id, let source = space(owningFavorite: favorite.id),
+              let from = source.favorites.firstIndex(where: { $0.id == favorite.id }) else { return }
+        let space = target ?? source
+        if space !== source, let tab = source.favoriteTabs.removeValue(forKey: favorite.id) {
+            // Its tab used the old space's profile; the favorite reopens in the new space.
+            unloadFavoriteTab(tab, in: source)
+            extensions.tabClosed(tab)
+        }
+        let item = source.favorites.remove(at: from)
+        if space !== source, space.favorites.contains(where: { $0.url == item.url }) {
+            // The target space already has this page; keep its favorite.
+            scheduleSave()
+            return
+        }
         let index = anchor.flatMap { a in space.favorites.firstIndex { $0.id == a.id } } ?? space.favorites.count
         space.favorites.insert(item, at: index)
         scheduleSave()
@@ -924,11 +938,6 @@ final class BrowserState: ObservableObject {
         }
         space.favorites.removeAll { $0.id == favorite.id }
         scheduleSave()
-    }
-
-    /// The favorite's live tab, if it has been opened.
-    func favoriteTab(for favorite: Bookmark) -> BrowserTab? {
-        space(owningFavorite: favorite.id)?.favoriteTabs[favorite.id]
     }
 
     /// Like Arc, a favorite keeps one tab (page, scroll position, back/forward) that has no row

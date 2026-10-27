@@ -124,6 +124,43 @@ final class SpaceFavoritesTests: XCTestCase {
         XCTAssertTrue(personal.favorites.isEmpty)
     }
 
+    func testDroppingAnotherSpacesFavoriteMovesItThere() throws {
+        let (state, school, personal, _) = makeState()
+        add("Classroom", to: state)
+        add("Docs", to: state)
+        let classroom = school.favorites[0]
+        state.openFavorite(classroom)
+        state.selectSpace(personal)
+        add("YouTube", to: state)
+
+        // A drag that started in School and switched to Personal before dropping.
+        TabDrag.addToFavorites(.favorite(classroom), state: state, space: personal, before: personal.favorites.first)
+
+        XCTAssertEqual(titles(personal), ["Classroom", "YouTube"])
+        XCTAssertEqual(titles(school), ["Docs"])
+        XCTAssertNil(school.favoriteTabs[classroom.id], "Its tab used School's profile and is closed")
+    }
+
+    // MARK: Arc import
+
+    func testArcFavoritesKeepTheirArcProfile() throws {
+        let json = """
+        {"sidebar":{"containers":[{"items":{
+          "favA":{"id":"favA","childrenIds":["t1"],
+                  "data":{"itemContainer":{"containerType":{"topApps":{"_0":{"default":{}}}}}}},
+          "t1":{"id":"t1","title":"YouTube","data":{"tab":{"savedURL":"https://youtube.com/"}}},
+          "favB":{"id":"favB","childrenIds":["t2"],
+                  "data":{"itemContainer":{"containerType":{"topApps":{"_0":{"custom":{"_0":{"directoryBasename":"Profile 1"}}}}}}}},
+          "t2":{"id":"t2","title":"Classroom","data":{"tab":{"savedURL":"https://classroom.google.com/"}}}
+        }}]}}
+        """
+        let parsed = try ArcSidebarParser.parse(data: Data(json.utf8))
+        let profiles = Dictionary(uniqueKeysWithValues: parsed.favorites.map { ($0.title, $0.profile) })
+
+        XCTAssertEqual(profiles["YouTube"], "Default")
+        XCTAssertEqual(profiles["Classroom"], "Profile 1")
+    }
+
     // MARK: Favorite tabs
 
     func testFavoriteTabBelongsToItsSpace() throws {
@@ -144,7 +181,7 @@ final class SpaceFavoritesTests: XCTestCase {
         XCTAssertNil(state.selectedTab)
         state.selectSpace(school)
         XCTAssertTrue(state.selectedTab === tab, "Coming back shows School's favorite tab again")
-        XCTAssertTrue(state.favoriteTab(for: favorite) === tab)
+        XCTAssertTrue(school.favoriteTabs[favorite.id] === tab)
     }
 
     func testRemovingAFavoriteClosesItsTab() throws {
@@ -155,7 +192,6 @@ final class SpaceFavoritesTests: XCTestCase {
 
         state.removeFavorite(favorite)
 
-        XCTAssertNil(state.favoriteTab(for: favorite))
         XCTAssertTrue(school.favoriteTabs.isEmpty)
         XCTAssertNil(state.selectedTab)
     }
@@ -203,7 +239,7 @@ final class SpaceFavoritesTests: XCTestCase {
         XCTAssertEqual(titles(try XCTUnwrap(spaces[personal.id])), ["Spotify", "YouTube", "Gmail"])
         XCTAssertEqual(try XCTUnwrap(spaces[work.id]).favorites.count, 0)
         XCTAssertEqual(titles(restarted), ["Spotify", "YouTube", "Gmail"], "Personal was the selected space")
-        XCTAssertNil(restarted.sessionRecord.favorites, "No global favorites list is written any more")
+        XCTAssertEqual(restarted.sessionRecord.favorites, [], "Only an empty legacy list is written, for older builds")
     }
 
     func testGlobalFavoritesFromOlderSessionsMoveIntoTheSelectedSpaceOnly() throws {

@@ -134,7 +134,7 @@ enum TabDrag {
             case .tab(let tab):
                 state.addToFavorites(tab, at: index, in: space)
             case .favorite(let favorite):
-                state.moveFavorite(favorite, before: anchor)
+                state.moveFavorite(favorite, before: anchor, in: space)
             case .url(let url):
                 state.addFavorite(Bookmark(title: url.host() ?? url.absoluteString, url: url), at: index, in: space)
             }
