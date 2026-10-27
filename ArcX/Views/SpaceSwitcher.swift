@@ -13,68 +13,62 @@ enum SpaceSheet: Identifiable {
     }
 }
 
-/// Bottom space bar: library (downloads, history and archive) on the left, one icon per space
-/// in the center (with a sliding active pill and drop targets for moving tabs between spaces),
-/// and "new space" on the right.
-struct SpaceBar: View {
+enum LibrarySection: String, CaseIterable, Identifiable {
+    case downloads = "Downloads"
+    case archive = "Archive"
+    var id: String { rawValue }
+}
+
+/// Which Library button is presenting the popover.
+enum LibraryAnchor {
+    case sidebar, toolbar
+}
+
+/// Opens the Library popover (downloads and archived tabs). One in the sidebar's space bar and
+/// one in the compact toolbar, so the archive stays reachable with the sidebar hidden.
+struct LibraryButton: View {
     @EnvironmentObject private var state: BrowserState
     @EnvironmentObject private var downloads: DownloadManager
+    let anchor: LibraryAnchor
+
+    var body: some View {
+        ToolbarIconButton(systemName: "archivebox", help: "Archive and Downloads") {
+            state.libraryAnchor = state.libraryAnchor == anchor ? nil : anchor
+        }
+        .overlay(alignment: .topTrailing) {
+            if downloads.hasActiveDownloads {
+                Circle()
+                    .fill(Color.accentColor)
+                    .frame(width: 6, height: 6)
+                    .offset(x: -4, y: 4)
+                    .allowsHitTesting(false)
+            }
+        }
+        .popover(isPresented: Binding(
+            get: { state.libraryAnchor == anchor },
+            set: { if !$0 && state.libraryAnchor == anchor { state.libraryAnchor = nil } }
+        ), arrowEdge: anchor == .sidebar ? .top : .bottom) {
+            LibraryView()
+                .environmentObject(state)
+                .environmentObject(downloads)
+        }
+        .accessibilityIdentifier("library-button")
+    }
+}
+
+/// Bottom space bar: library (downloads and archive) on the left, one icon per space in the
+/// center (with a sliding active pill and drop targets for moving tabs between spaces), and
+/// "new space" on the right.
+struct SpaceBar: View {
+    @EnvironmentObject private var state: BrowserState
     @Namespace private var indicator
     @State private var spaceToDelete: Space?
-    @State private var showingDownloads = false
 
     var body: some View {
         HStack(spacing: DS.Spacing.xxs) {
-            ToolbarIconButton(systemName: "books.vertical", help: "Library") {
-                showingDownloads.toggle()
-            }
-            .overlay(alignment: .topTrailing) {
-                if downloads.hasActiveDownloads {
-                    Circle()
-                        .fill(Color.accentColor)
-                        .frame(width: 6, height: 6)
-                        .offset(x: -4, y: 4)
-                        .allowsHitTesting(false)
-                }
-            }
-            .popover(isPresented: $showingDownloads, arrowEdge: .top) {
-                DownloadsView()
-                    .environmentObject(downloads)
-            }
+            LibraryButton(anchor: .sidebar)
 
-            Spacer(minLength: DS.Spacing.xxs)
-
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: DS.Spacing.xxs) {
-                    ForEach(Array(state.spaces.enumerated()), id: \.element.id) { index, space in
-                        SpaceButton(space: space,
-                                    isSelected: space.id == state.currentSpace?.id,
-                                    index: index,
-                                    indicator: indicator) {
-                            state.selectSpace(space)
-                        }
-                        .contextMenu {
-                            Button { state.spaceSheet = .edit(space) } label: { Label("Space Settings…", systemImage: "gearshape") }
-                            Button {
-                                let profile = state.profile(for: space)
-                                Task { await state.clearWebsiteData(for: profile) }
-                            } label: {
-                                Label("Clear “\(state.profile(for: space).name)” Website Data", systemImage: "trash")
-                            }
-                            Divider()
-                            Button(role: .destructive) { spaceToDelete = space } label: {
-                                Label("Delete Space…", systemImage: "minus.circle")
-                            }
-                            .disabled(state.spaces.count < 2)
-                        }
-                    }
-                }
-                .padding(.vertical, 2)
-            }
-            .fixedSize(horizontal: state.spaces.count <= 6, vertical: false)
-            .animation(DS.Motion.space, value: state.currentSpace?.id)
-
-            Spacer(minLength: DS.Spacing.xxs)
+            spaceStrip
 
             ToolbarIconButton(systemName: "plus", help: "New Space") {
                 state.spaceSheet = .create
@@ -99,6 +93,55 @@ struct SpaceBar: View {
             Text("Its tabs will be closed. Its profile, with its cookies and website data, stays. This can’t be undone.")
         }
     }
+
+    /// The spaces sit centered while they fit between Library and "+". Beyond that they scroll
+    /// (following the current space) instead of being measured at full width, which used to push
+    /// the "+" button out of the sidebar at around six spaces.
+    private var spaceStrip: some View {
+        ViewThatFits(in: .horizontal) {
+            spaceRow
+            ScrollViewReader { proxy in
+                ScrollView(.horizontal, showsIndicators: false) { spaceRow }
+                    .onAppear {
+                        if let id = state.currentSpace?.id { proxy.scrollTo(id, anchor: .center) }
+                    }
+                    .onChange(of: state.currentSpace?.id) { _, id in
+                        if let id { withAnimation(DS.Motion.space) { proxy.scrollTo(id, anchor: .center) } }
+                    }
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .animation(DS.Motion.space, value: state.currentSpace?.id)
+    }
+
+    private var spaceRow: some View {
+        HStack(spacing: DS.Spacing.xxs) {
+            ForEach(Array(state.spaces.enumerated()), id: \.element.id) { index, space in
+                SpaceButton(space: space,
+                            isSelected: space.id == state.currentSpace?.id,
+                            index: index,
+                            indicator: indicator) {
+                    state.selectSpace(space)
+                }
+                .id(space.id)
+                .contextMenu {
+                    Button { state.spaceSheet = .edit(space) } label: { Label("Space Settings…", systemImage: "gearshape") }
+                    Button {
+                        let profile = state.profile(for: space)
+                        Task { await state.clearWebsiteData(for: profile) }
+                    } label: {
+                        Label("Clear “\(state.profile(for: space).name)” Website Data", systemImage: "trash")
+                    }
+                    Divider()
+                    Button(role: .destructive) { spaceToDelete = space } label: {
+                        Label("Delete Space…", systemImage: "minus.circle")
+                    }
+                    .disabled(state.spaces.count < 2)
+                }
+            }
+        }
+        .padding(.vertical, 2)
+    }
 }
 
 private struct SpaceButton: View {
@@ -113,15 +156,16 @@ private struct SpaceButton: View {
 
     var body: some View {
         Button(action: action) {
-            SpaceIconView(icon: space.icon, color: isSelected ? DS.Palette.textPrimary : DS.Palette.textSecondary, size: 12)
-                .frame(width: 30, height: DS.Sidebar.iconButton)
+            SpaceIconView(icon: space.icon, color: isSelected ? DS.Palette.textPrimary : DS.Palette.textSecondary,
+                          size: DS.Icon.toolbar)
+                .frame(width: DS.Sidebar.iconButton, height: DS.Sidebar.iconButton)
                 .background {
                     if isSelected {
-                        RoundedRectangle(cornerRadius: DS.Radius.item, style: .continuous)
+                        RoundedRectangle(cornerRadius: DS.Radius.control, style: .continuous)
                             .fill(DS.Palette.sidebarActive)
                             .matchedGeometryEffect(id: "active-space", in: indicator)
                     } else if hovering || dropTargeted {
-                        RoundedRectangle(cornerRadius: DS.Radius.item, style: .continuous)
+                        RoundedRectangle(cornerRadius: DS.Radius.control, style: .continuous)
                             .fill(dropTargeted ? space.color.opacity(0.22) : DS.Palette.sidebarHover)
                     }
                 }
@@ -136,25 +180,29 @@ private struct SpaceButton: View {
             // Lands at the top of that space's Today list.
             TabDrag.place(item, state: state, space: space, pinned: false, before: space.tabs.first)
         }
+        .accessibilityLabel(space.name)
         .accessibilityIdentifier("space-\(space.name)")
         .animation(DS.Motion.hover, value: hovering)
         .animation(DS.Motion.standard, value: dropTargeted)
     }
 }
 
+/// A space's icon: an SF Symbol or an emoji, both sized so they read as the same glyph size
+/// beside the toolbar buttons (a 13pt emoji is optically larger than a 13pt symbol, so it is
+/// set one point smaller).
 struct SpaceIconView: View {
     let icon: String
     let color: Color
-    var size: CGFloat = 13
+    var size: CGFloat = DS.Icon.toolbar
 
     var body: some View {
         if SpaceIcon.isSymbol(icon) {
             Image(systemName: icon)
-                .font(.system(size: size, weight: .semibold))
+                .font(.system(size: size, weight: .medium))
                 .foregroundStyle(color)
         } else {
             Text(icon)
-                .font(.system(size: size + 1))
+                .font(.system(size: size - 1))
         }
     }
 }
@@ -191,7 +239,7 @@ struct SpaceEditorView: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: DS.Spacing.md) {
             Text(isEditing ? "Space Settings" : "New Space")
                 .font(.title2.weight(.semibold))
 
@@ -199,35 +247,27 @@ struct SpaceEditorView: View {
                 .textFieldStyle(.roundedBorder)
                 .accessibilityIdentifier("space-name-field")
 
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: DS.Spacing.xs) {
                 Text("Color").font(.subheadline).foregroundStyle(.secondary)
-                HStack(spacing: 10) {
+                HStack(spacing: DS.Spacing.xs) {
                     ForEach(Space.palette, id: \.self) { hex in
-                        Circle()
-                            .fill(Color(hex: hex) ?? .gray)
-                            .frame(width: 22, height: 22)
-                            .overlay(Circle().strokeBorder(Color.primary, lineWidth: colorHex == hex ? 2 : 0))
-                            .onTapGesture { colorHex = hex }
+                        SwatchButton(color: Color(hex: hex) ?? .gray, isSelected: colorHex == hex, help: hex) {
+                            colorHex = hex
+                        }
                     }
                 }
             }
 
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: DS.Spacing.xs) {
                 Text("Icon").font(.subheadline).foregroundStyle(.secondary)
-                LazyVGrid(columns: Array(repeating: GridItem(.fixed(30), spacing: 6), count: 8), spacing: 6) {
+                LazyVGrid(columns: Array(repeating: GridItem(.fixed(30), spacing: DS.Spacing.xxs), count: 8),
+                          spacing: DS.Spacing.xxs) {
                     ForEach(Self.symbols, id: \.self) { symbol in
-                        Image(systemName: symbol)
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(Color(hex: colorHex) ?? .accentColor)
-                            .frame(width: 30, height: 30)
-                            .background(
-                                RoundedRectangle(cornerRadius: 7)
-                                    .fill(icon == symbol && emoji.isEmpty ? Color.primary.opacity(0.14) : Color.primary.opacity(0.04))
-                            )
-                            .onTapGesture {
-                                icon = symbol
-                                emoji = ""
-                            }
+                        SymbolCell(symbol: symbol, color: Color(hex: colorHex) ?? .accentColor,
+                                   isSelected: icon == symbol && emoji.isEmpty) {
+                            icon = symbol
+                            emoji = ""
+                        }
                     }
                 }
                 HStack {
@@ -239,7 +279,7 @@ struct SpaceEditorView: View {
                 }
             }
 
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: DS.Spacing.xs) {
                 Picker("Profile", selection: $profileID) {
                     ForEach(state.profiles) { profile in
                         Text(profile.name).tag(Optional(profile.id))
@@ -282,7 +322,7 @@ struct SpaceEditorView: View {
                     .disabled(!canSave)
             }
         }
-        .padding(22)
+        .padding(DS.Spacing.xl)
         .frame(width: 400)
         .onAppear(perform: load)
     }
@@ -336,44 +376,143 @@ struct SpaceEditorView: View {
     }
 }
 
-struct DownloadsView: View {
+/// The Library popover: what you downloaded, and the tabs that left the sidebar. The archive
+/// lives here (and in History) so a tab that was archived never feels like it vanished.
+struct LibraryView: View {
+    @EnvironmentObject private var state: BrowserState
     @EnvironmentObject private var downloads: DownloadManager
     @Environment(\.openWindow) private var openWindow
+    @State private var section: LibrarySection = .downloads
+
+    private var recentArchive: [ArchivedTab] {
+        Array(state.archivedTabs.reversed().prefix(40))
+    }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Button {
-                openWindow(id: "history")
-            } label: {
-                Label("History & Archive", systemImage: "clock")
+        VStack(spacing: DS.Spacing.sm) {
+            Picker("", selection: $section) {
+                ForEach(LibrarySection.allCases) { Text($0.rawValue).tag($0) }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+
+            Group {
+                switch section {
+                case .downloads: downloadsList
+                case .archive: archiveList
+                }
+            }
+            .frame(height: 260)
+
+            HStack {
+                switch section {
+                case .downloads:
+                    Button("Clear Finished") { downloads.clearInactive() }
+                        .disabled(downloads.items.allSatisfy { $0.isActive })
+                case .archive:
+                    Text("\(state.archivedTabs.count) archived")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                Button(section == .archive ? "Show All Archived…" : "History…") {
+                    state.historySection = section == .archive ? .archived : .history
+                    state.libraryAnchor = nil
+                    openWindow(id: "history")
+                }
             }
             .buttonStyle(.borderless)
-            Divider()
-            HStack {
-                Text("Downloads").font(.headline)
-                Spacer()
-                Button("Clear") { downloads.clearInactive() }
-                    .buttonStyle(.borderless)
-                    .disabled(downloads.items.allSatisfy { $0.isActive })
+            .controlSize(.small)
+        }
+        .padding(DS.Spacing.md)
+        .frame(width: 340)
+        .onAppear {
+            if let requested = state.libraryRequest {
+                section = requested
+                state.libraryRequest = nil
+            } else if downloads.items.isEmpty && !state.archivedTabs.isEmpty {
+                section = .archive
             }
-            if downloads.items.isEmpty {
-                Text("No downloads yet.")
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, alignment: .center)
-                    .padding(.vertical, 20)
-            } else {
-                ScrollView {
-                    VStack(spacing: 8) {
-                        ForEach(downloads.items) { item in
-                            DownloadRow(item: item)
+        }
+    }
+
+    @ViewBuilder
+    private var downloadsList: some View {
+        if downloads.items.isEmpty {
+            EmptyStateView(symbol: "arrow.down.circle", title: "No downloads yet",
+                           message: "Files you download appear here.")
+        } else {
+            ScrollView {
+                VStack(spacing: DS.Spacing.xs) {
+                    ForEach(downloads.items) { item in
+                        DownloadRow(item: item)
+                    }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var archiveList: some View {
+        if recentArchive.isEmpty {
+            EmptyStateView(symbol: "archivebox", title: "Nothing archived",
+                           message: "Today tabs you haven’t used for a while move here instead of closing. Pinned tabs never do.")
+        } else {
+            ScrollView {
+                LazyVStack(spacing: 0) {
+                    ForEach(recentArchive) { item in
+                        ArchiveRow(item: item) {
+                            state.libraryAnchor = nil
+                            state.restoreArchived(item)
                         }
                     }
                 }
-                .frame(maxHeight: 320)
             }
         }
-        .padding(14)
-        .frame(width: 340)
+    }
+}
+
+private struct ArchiveRow: View {
+    let item: ArchivedTab
+    let restore: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: restore) {
+            HStack(spacing: DS.Spacing.sm) {
+                TabIconView(customIcon: item.customIcon, customIconColor: item.customIconColor,
+                            faviconURL: item.faviconURL, pageURL: item.url, size: DS.Sidebar.favicon,
+                            fallbackText: item.title)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(item.title)
+                        .font(DS.Font.body)
+                        .foregroundStyle(DS.Palette.textPrimary)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                    Text("\(item.spaceName) · \(item.archivedAt.formatted(.relative(presentation: .named)))")
+                        .font(DS.Font.secondary)
+                        .foregroundStyle(DS.Palette.textSecondary)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                }
+                Spacer(minLength: DS.Spacing.xs)
+                Text("Restore")
+                    .font(DS.Font.secondary)
+                    .foregroundStyle(Color.accentColor)
+                    .opacity(hovering ? 1 : 0)
+            }
+            .padding(.horizontal, DS.Spacing.xs)
+            .frame(height: 40)
+            .background(
+                RoundedRectangle(cornerRadius: DS.Radius.item, style: .continuous)
+                    .fill(hovering ? DS.Palette.itemHover : Color.clear)
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help("Reopen in the current space")
+        .onHover { hovering = $0 }
+        .animation(DS.Motion.hover, value: hovering)
     }
 }
 

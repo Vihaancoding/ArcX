@@ -129,7 +129,6 @@ final class SpaceFavoritesTests: XCTestCase {
         add("Classroom", to: state)
         add("Docs", to: state)
         let classroom = school.favorites[0]
-        state.openFavorite(classroom)
         state.selectSpace(personal)
         add("YouTube", to: state)
 
@@ -138,7 +137,6 @@ final class SpaceFavoritesTests: XCTestCase {
 
         XCTAssertEqual(titles(personal), ["Classroom", "YouTube"])
         XCTAssertEqual(titles(school), ["Docs"])
-        XCTAssertNil(school.favoriteTabs[classroom.id], "Its tab used School's profile and is closed")
     }
 
     // MARK: Arc import
@@ -161,53 +159,17 @@ final class SpaceFavoritesTests: XCTestCase {
         XCTAssertEqual(profiles["Classroom"], "Profile 1")
     }
 
-    // MARK: Favorite tabs
+    // MARK: Profiles
 
-    func testFavoriteTabBelongsToItsSpace() throws {
-        let (state, school, personal, work) = makeState()
-        add("Classroom", to: state)
-        let favorite = school.favorites[0]
-
-        state.openFavorite(favorite)
-        let tab = try XCTUnwrap(state.selectedTab)
-        XCTAssertTrue(state.isFavoriteTab(tab))
-        XCTAssertTrue(state.owner(of: tab) === school)
-        XCTAssertNil(state.space(containing: tab), "A favorite's tab has no row in the tab list")
-        XCTAssertTrue(school.allTabs.isEmpty)
-
-        state.selectSpace(personal)
-        XCTAssertNil(state.selectedTab, "School's favorite tab must not show in Personal")
-        state.selectSpace(work)
-        XCTAssertNil(state.selectedTab)
-        state.selectSpace(school)
-        XCTAssertTrue(state.selectedTab === tab, "Coming back shows School's favorite tab again")
-        XCTAssertTrue(school.favoriteTabs[favorite.id] === tab)
-    }
-
-    func testRemovingAFavoriteClosesItsTab() throws {
-        let (state, school, _, _) = makeState()
-        add("Classroom", to: state)
-        let favorite = school.favorites[0]
-        state.openFavorite(favorite)
-
-        state.removeFavorite(favorite)
-
-        XCTAssertTrue(school.favoriteTabs.isEmpty)
-        XCTAssertNil(state.selectedTab)
-    }
-
-    func testChangingProfileKeepsFavoritesAndReloadsTheirTabs() throws {
+    func testChangingProfileKeepsFavorites() throws {
         let (state, school, _, work) = makeState()
         add("Classroom", to: state)
-        state.openFavorite(school.favorites[0])
-        let tab = try XCTUnwrap(state.selectedTab)
         let workProfile = state.profile(for: work)
 
         state.setProfile(workProfile, for: school)
 
         XCTAssertEqual(titles(school), ["Classroom"], "A space keeps its favorites when its profile changes")
         XCTAssertTrue(work.favorites.isEmpty, "Sharing a profile doesn't share favorites")
-        XCTAssertEqual(state.profile(containing: tab)?.id, workProfile.id)
     }
 
     func testDeletingASpaceDropsOnlyItsFavorites() {

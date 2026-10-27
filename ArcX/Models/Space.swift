@@ -26,9 +26,6 @@ final class Space: ObservableObject, Identifiable {
     @Published var selectedTabID: UUID?
     /// The grid at the top of the sidebar. Every space has its own favorites, like its pinned tabs.
     @Published var favorites: [Bookmark]
-    /// Live tabs opened from this space's favorites, keyed by favorite id. They are not in
-    /// `allTabs` (they have no row) and are not saved: a favorite reopens from its URL.
-    @Published var favoriteTabs: [UUID: BrowserTab] = [:]
 
     init(id: UUID = UUID(), name: String, colorHex: String, icon: String, profileID: UUID,
          pinnedTabs: [BrowserTab] = [], tabs: [BrowserTab] = [], selectedTabID: UUID? = nil,
@@ -78,12 +75,8 @@ final class Space: ObservableObject, Identifiable {
     var selectedTab: BrowserTab? {
         guard let selectedTabID else { return nil }
         return allTabs.first { $0.id == selectedTabID }
-            ?? favoriteTabs.values.first { $0.id == selectedTabID }
     }
 
-    func containsFavoriteTab(_ tab: BrowserTab) -> Bool {
-        favoriteTabs.values.contains { $0 === tab }
-    }
 
     var color: Color { Color(hex: colorHex) ?? .accentColor }
 

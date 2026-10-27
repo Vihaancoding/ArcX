@@ -27,7 +27,6 @@ private struct GeneralSettingsView: View {
     @AppStorage(TabSleepManager.minutesKey) private var sleepMinutes = TabSleepManager.defaultMinutes
     @AppStorage(SearchEngine.defaultsKey) private var searchEngine = SearchEngine.google.rawValue
     @AppStorage(BrowserState.archiveHoursKey) private var archiveHours = BrowserState.defaultArchiveHours
-    @AppStorage("quietSidebar") private var quietSidebar = true
     @AppStorage(BrowserState.peekFromPinnedKey) private var peekFromPinned = true
     @AppStorage(BrowserState.autoPictureInPictureKey) private var autoPictureInPicture = true
     @AppStorage(DS.Sidebar.widthKey) private var sidebarWidth = DS.Sidebar.defaultWidth
@@ -65,12 +64,12 @@ private struct GeneralSettingsView: View {
                     Text("30 days").tag(24 * 30)
                     Text("Never").tag(0)
                 }
-                Text("Pinned tabs are never archived. Archived tabs can be reopened from History › Archived.")
+                Text("Pinned tabs are never archived. Archived tabs are kept in the Library (the books button in the sidebar) and under History › Archived, where you can reopen them.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
             Section("Peek") {
-                Toggle("Open links from pinned and favorite tabs to other sites in Peek", isOn: $peekFromPinned)
+                Toggle("Open links from pinned tabs to other sites in Peek", isOn: $peekFromPinned)
                 Text("⇧-click any link, or right-click › Open Link in Peek, to preview it over the current page. Sign-in popups also open in a Peek. Press Esc to close it or ⌘O to keep it as a tab.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -98,8 +97,7 @@ private struct GeneralSettingsView: View {
                 Text("You can also drag the sidebar's right edge. Double-click the edge to reset.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                Toggle("Quiet sidebar while reading", isOn: $quietSidebar)
-                Text("The sidebar softens when your pointer leaves it, so the page stays in focus. Swipe with two fingers over the sidebar to switch spaces.")
+                Text("Swipe with two fingers over the sidebar to switch spaces.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }

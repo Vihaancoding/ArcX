@@ -5,15 +5,11 @@ import AppKit
 
 /// The browser's whole interface: nav row, URL pill, favorites, the current space's tabs
 /// and the space bar, as one continuous column separated by whitespace and thin dividers.
-/// It recedes visually while you read.
+/// It recedes through hierarchy (quiet inactive rows, one strong selection), never by
+/// fading the whole column.
 struct SidebarView: View {
     @EnvironmentObject private var state: BrowserState
-    @AppStorage("quietSidebar") private var quietSidebar = true
-    @State private var hovering = false
-
-    private var isQuiet: Bool {
-        quietSidebar && !hovering && state.selectedTab != nil && !state.commandBarVisible
-    }
+    @State private var height: CGFloat = 700
 
     var body: some View {
         VStack(spacing: 0) {
@@ -26,7 +22,7 @@ struct SidebarView: View {
             if let space = state.currentSpace {
                 // A new identity per space, so nothing (hover, drop targets, tile animations)
                 // carries over from the previous space's favorites.
-                FavoritesSection(space: space)
+                FavoritesSection(space: space, maxHeight: DS.Sidebar.favoritesLimit(forSidebarHeight: height))
                     .id(space.id)
             }
             SpaceSwipeArea(swipe: state.swipe)
@@ -42,14 +38,11 @@ struct SidebarView: View {
                     .accessibilityIdentifier("drop-log")
             }
         }
-        .opacity(isQuiet ? 0.6 : 1)
-        .saturation(isQuiet ? 0.4 : 1)
-        .animation(hovering ? DS.Motion.quick : .easeInOut(duration: 0.8).delay(1.4), value: isQuiet)
-        .onHover { hovering = $0 }
         .onGeometryChange(for: CGRect.self) { proxy in
             proxy.frame(in: .global)
         } action: { frame in
             state.swipe.sidebarFrame = frame
+            height = frame.height
         }
         .onDisappear { state.swipe.sidebarFrame = .zero }
     }
@@ -80,8 +73,8 @@ private struct SpaceSwipeArea: View {
 
 // MARK: - Toolbar
 
-/// Nav row: sidebar toggle, back, forward, reload. Also the only toolbar while the sidebar
-/// auto-hides: it comes along when the sidebar slides out.
+/// Nav row: sidebar toggle beside the traffic lights, back / forward / reload on the right. Also
+/// the only toolbar while the sidebar auto-hides: it comes along when the sidebar slides out.
 private struct SidebarToolbar: View {
     @EnvironmentObject private var state: BrowserState
     /// True in the docked sidebar, false in the overlay that slides out from the left edge.
@@ -89,9 +82,7 @@ private struct SidebarToolbar: View {
 
     var body: some View {
         HStack(spacing: 2) {
-            // Room for the window's traffic lights.
-            Color.clear.frame(width: 72, height: 1)
-            Spacer(minLength: 0)
+            TrafficLightSpacer()
             if isDocked {
                 ToolbarIconButton(systemName: "sidebar.left", help: "Hide Sidebar  ⌘S") {
                     state.toggleSidebar()
@@ -102,12 +93,32 @@ private struct SidebarToolbar: View {
                     state.toggleSidebar()
                 }
             }
+            Spacer(minLength: 0)
             NavigationButtons(tab: state.selectedTab)
             ExtensionsButton(extensions: state.extensions)
         }
         .padding(.horizontal, DS.Sidebar.gap - 4)
         .frame(height: 40)
         .background(WindowDragArea())
+    }
+}
+
+/// Reserves room for the window's traffic lights, and gives it back in full screen, where
+/// they hide and the gap would otherwise look like a layout bug.
+struct TrafficLightSpacer: View {
+    @State private var fullScreen = false
+
+    var body: some View {
+        Color.clear
+            .frame(width: fullScreen ? 0 : 72, height: 1)
+            .onAppear { fullScreen = NSApp.keyWindow?.styleMask.contains(.fullScreen) ?? false }
+            .onReceive(NotificationCenter.default.publisher(for: NSWindow.didEnterFullScreenNotification)) { _ in
+                fullScreen = true
+            }
+            .onReceive(NotificationCenter.default.publisher(for: NSWindow.willExitFullScreenNotification)) { _ in
+                fullScreen = false
+            }
+            .animation(DS.Motion.standard, value: fullScreen)
     }
 }
 
@@ -169,8 +180,8 @@ struct ToolbarIconButton: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: systemName)
-                .font(.system(size: 13, weight: .medium))
-                .frame(width: DS.Sidebar.iconButton, height: 26)
+                .font(.system(size: DS.Icon.toolbar, weight: .medium))
+                .frame(width: DS.Sidebar.iconButton, height: DS.Sidebar.iconButton)
                 .background(
                     RoundedRectangle(cornerRadius: DS.Radius.control, style: .continuous)
                         .fill(hovering && isEnabled ? DS.Palette.sidebarHover : Color.clear)
@@ -204,7 +215,7 @@ struct AddressField: View {
                     } else {
                         HStack(spacing: 6) {
                             Image(systemName: "magnifyingglass")
-                                .font(.system(size: 11, weight: .medium))
+                                .font(.system(size: DS.Icon.inline, weight: .medium))
                             Text("Search or enter website")
                                 .font(DS.Font.sidebarSecondary)
                             Spacer(minLength: 0)
@@ -293,8 +304,8 @@ private struct PillIconButton: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: systemName)
-                .font(.system(size: 11.5, weight: .medium))
-                .frame(width: 26, height: 26)
+                .font(.system(size: DS.Icon.inline, weight: .medium))
+                .frame(width: DS.Sidebar.pillButton, height: DS.Sidebar.pillButton)
                 .background(
                     RoundedRectangle(cornerRadius: DS.Radius.control, style: .continuous)
                         .fill(hovering ? DS.Palette.sidebarHover : Color.clear)
@@ -366,12 +377,19 @@ struct SiteControlsMenu: View {
                     Label("Extensions", systemImage: "puzzlepiece.extension")
                 }
             }
-            Button { openWindow(id: "history") } label: { Label("History & Bookmarks", systemImage: "clock") }
+            Button {
+                state.historySection = .history
+                openWindow(id: "history")
+            } label: { Label("History & Bookmarks", systemImage: "clock") }
+            Button {
+                state.historySection = .archived
+                openWindow(id: "history")
+            } label: { Label("Archived Tabs", systemImage: "archivebox") }
             SettingsLink { Label("Settings…", systemImage: "gearshape") }
         } label: {
             Image(systemName: "slider.horizontal.3")
-                .font(.system(size: 11.5, weight: .medium))
-                .frame(width: 26, height: 26)
+                .font(.system(size: DS.Icon.inline, weight: .medium))
+                .frame(width: DS.Sidebar.pillButton, height: DS.Sidebar.pillButton)
                 .contentShape(Rectangle())
         }
         .menuStyle(.borderlessButton)
@@ -390,13 +408,16 @@ struct SiteControlsMenu: View {
 /// there is always somewhere to drop.
 private struct FavoritesSection: View {
     @EnvironmentObject private var state: BrowserState
+    /// Favorites belong to the space, so this view watches the space itself: switching spaces
+    /// swaps the list, and adding or removing a favorite redraws it.
     @ObservedObject var space: Space
+    let maxHeight: CGFloat
 
     var body: some View {
         let draggingTab = state.draggingTabID != nil
         VStack(spacing: 0) {
             if !space.favorites.isEmpty {
-                FavoritesGrid(space: space, showsDropOutline: draggingTab)
+                FavoritesGrid(space: space, maxHeight: maxHeight, showsDropOutline: draggingTab)
                     .padding(.horizontal, DS.Sidebar.gap)
                     .padding(.bottom, DS.Sidebar.gap)
             } else if draggingTab {
@@ -414,18 +435,55 @@ private struct FavoritesSection: View {
 private struct FavoritesGrid: View {
     @EnvironmentObject private var state: BrowserState
     @ObservedObject var space: Space
+    let maxHeight: CGFloat
     let showsDropOutline: Bool
     @State private var targeted = false
 
-    private let columns = Array(repeating: GridItem(.flexible(), spacing: DS.Spacing.xs),
-                                count: DS.Sidebar.tileColumns)
+    /// Tiles have a fixed height, so the grid's height is known without measuring it.
+    private var gridHeight: CGFloat {
+        let rows = (space.favorites.count + DS.Sidebar.tileColumns - 1) / DS.Sidebar.tileColumns
+        return CGFloat(rows) * DS.Sidebar.tileHeight + CGFloat(max(rows - 1, 0)) * DS.Spacing.xs
+    }
 
-    var body: some View {
-        LazyVGrid(columns: columns, spacing: DS.Spacing.xs) {
-            ForEach(space.favorites) { favorite in
-                FavoriteTile(space: space, favorite: favorite)
+    /// Two tiles per row; an odd last favorite takes the whole row rather than leaving a hole.
+    private var grid: some View {
+        let favorites = space.favorites
+        let columns = DS.Sidebar.tileColumns
+        return VStack(spacing: DS.Spacing.xs) {
+            ForEach(Array(stride(from: 0, to: favorites.count, by: columns)), id: \.self) { start in
+                HStack(spacing: DS.Spacing.xs) {
+                    ForEach(favorites[start..<min(start + columns, favorites.count)]) { favorite in
+                        tile(favorite)
+                    }
+                }
             }
         }
+    }
+
+    @ViewBuilder
+    private func tile(_ favorite: Bookmark) -> some View {
+        if let tab = space.selectedTab {
+            ActiveFavoriteTile(favorite: favorite, space: space, tab: tab)
+        } else {
+            FavoriteTile(favorite: favorite, space: space, isActive: false)
+        }
+    }
+
+    /// The grid sits above the tab list, which is the part of the sidebar that scrolls. Left
+    /// unbounded, a long favorites list pushed Pinned, Today and the space bar out of the
+    /// window; past the cap it scrolls on its own instead.
+    @ViewBuilder
+    private var gridContent: some View {
+        if gridHeight > maxHeight {
+            ScrollView(.vertical, showsIndicators: false) { grid }
+                .frame(height: maxHeight)
+        } else {
+            grid
+        }
+    }
+
+    var body: some View {
+        gridContent
         // Drawn outside the grid's frame so showing it never shifts the tiles.
         .background {
             RoundedRectangle(cornerRadius: DS.Sidebar.tileRadius + 2, style: .continuous)
@@ -462,7 +520,7 @@ private struct FavoritesDropZone: View {
     var body: some View {
         HStack(spacing: 6) {
             Image(systemName: "star")
-                .font(.system(size: 11, weight: .medium))
+                .font(.system(size: DS.Icon.inline, weight: .medium))
             Text("Drop here to add to Favorites")
         }
         .font(DS.Font.sidebarSecondary)
@@ -488,30 +546,36 @@ private struct FavoritesDropZone: View {
     }
 }
 
+/// Watches the selected tab's URL, so a favorite is outlined exactly while the tab is showing
+/// it: navigating away removes the outline and navigating back restores it. Nothing is stored.
+private struct ActiveFavoriteTile: View {
+    let favorite: Bookmark
+    let space: Space
+    @ObservedObject var tab: BrowserTab
+
+    var body: some View {
+        FavoriteTile(favorite: favorite, space: space, isActive: FavoriteMatch.matches(favorite.url, tab.url))
+    }
+}
+
 private struct FavoriteTile: View {
     @EnvironmentObject private var state: BrowserState
-    @ObservedObject var space: Space
     let favorite: Bookmark
+    let space: Space
+    let isActive: Bool
     @State private var hovering = false
     @State private var dropTargeted = false
 
-    /// The favorite's own tab in this space, once it has been opened.
-    private var favoriteTab: BrowserTab? { space.favoriteTabs[favorite.id] }
-
-    private var isActive: Bool {
-        guard let selected = state.selectedTab else { return false }
-        return selected === favoriteTab || selected.url == favorite.url
-    }
-
-    /// The open tab for this site, if any; its title drives the notification dot.
+    /// An open tab for this site in the space, if any; its title drives the notification dot.
     private var openTab: BrowserTab? {
-        favoriteTab ?? space.allTabs.first { $0.url?.host() == favorite.url.host() }
+        space.allTabs.first { FavoriteMatch.matches(favorite.url, $0.url) }
+            ?? space.allTabs.first { $0.url?.host() == favorite.url.host() }
     }
 
     var body: some View {
         TabIconView(customIcon: favorite.customIcon, customIconColor: favorite.customIconColor,
                     faviconURL: nil, pageURL: favorite.url, size: DS.Sidebar.tileFavicon,
-                    fallbackText: favorite.title)
+                    fallbackText: favorite.title, prefersFallbackText: true)
             .overlay(alignment: .topTrailing) {
                 if let openTab {
                     NotificationDot(tab: openTab)
@@ -524,6 +588,13 @@ private struct FavoriteTile: View {
                 RoundedRectangle(cornerRadius: DS.Sidebar.tileRadius, style: .continuous)
                     .fill(isActive ? DS.Palette.sidebarActive : (hovering ? DS.Palette.sidebarTileHover : DS.Palette.sidebarTile))
             )
+            .overlay {
+                // The active favorite: a hairline ring, not a glow, on top of the brighter fill.
+                RoundedRectangle(cornerRadius: DS.Sidebar.tileRadius, style: .continuous)
+                    .strokeBorder(DS.Palette.selectionRing, lineWidth: 1)
+                    .opacity(isActive ? 1 : 0)
+                    .allowsHitTesting(false)
+            }
             .overlay(alignment: .leading) {
                 // Insertion point: the dropped item lands before this tile.
                 if dropTargeted {
@@ -538,7 +609,7 @@ private struct FavoriteTile: View {
             .contentShape(Rectangle())
             .onHover { hovering = $0 }
             .onTapGesture {
-                withAnimation(DS.Motion.quick) { state.openFavorite(favorite) }
+                state.openFavorite(favorite)
             }
             .onDrag {
                 TabDrag.itemProvider(for: favorite, state: state)
@@ -552,8 +623,10 @@ private struct FavoriteTile: View {
             .help(favorite.title)
             .animation(DS.Motion.hover, value: hovering)
             .animation(DS.Motion.hover, value: dropTargeted)
+            .animation(DS.Motion.quick, value: isActive)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(favorite.title)
+            .accessibilityValue(isActive ? "Current page" : "")
             .accessibilityAddTraits(.isButton)
             .accessibilityAction { state.openFavorite(favorite) }
             .accessibilityIdentifier("favorite-\(favorite.title)")
@@ -610,6 +683,10 @@ private struct SpaceTabList: View {
                 .onChange(of: state.renamingTabID) { _, id in
                     revealRow(id, proxy: proxy)
                 }
+                .onAppear {
+                    // A long list opens on the current tab instead of the top.
+                    if let id = space.selectedTabID { proxy.scrollTo(id) }
+                }
         }
     }
 
@@ -645,7 +722,8 @@ private struct SpaceTabList: View {
     private var pinnedSection: some View {
         VStack(alignment: .leading, spacing: DS.Sidebar.rowSpacing) {
             if space.pinnedTabs.isEmpty {
-                DropHint(text: "Drag tabs here to keep them", targeted: pinnedTargeted)
+                DropHint(text: "Drag tabs here to keep them", targeted: pinnedTargeted,
+                         dragging: state.draggingTabID != nil)
             } else {
                 ForEach(space.pinnedTabs.filter { $0.folder == nil }) { tab in
                     row(tab, pinned: true)
@@ -749,22 +827,25 @@ private struct SpaceHeader: View {
                     }
                 }
             } label: {
-                HStack(spacing: 6) {
+                // The name is the list's title, so it takes the primary color. It truncates
+                // rather than pushing the options button out of a narrow sidebar.
+                // (A Menu label lays out its image first, so the chevron leads the name.)
+                HStack(spacing: 5) {
                     Image(systemName: "chevron.down")
-                        .font(.system(size: 9, weight: .bold))
+                        .font(.system(size: DS.Icon.micro, weight: .semibold))
+                        .foregroundStyle(DS.Palette.textTertiary)
                     Text(space.name)
                         .font(DS.Font.spaceHeader)
+                        .foregroundStyle(DS.Palette.textPrimary)
                         .lineLimit(1)
+                        .truncationMode(.tail)
                 }
-                .foregroundStyle(DS.Palette.textSecondary)
                 .contentShape(Rectangle())
             }
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)
-            .fixedSize()
+            .frame(maxWidth: .infinity, alignment: .leading)
             .help("Switch space  ⌘⇧P · or swipe with two fingers")
-
-            Spacer(minLength: 0)
 
             Menu {
                 Button { state.spaceSheet = .edit(space) } label: { Label("“\(space.name)” Settings…", systemImage: "gearshape") }
@@ -784,7 +865,7 @@ private struct SpaceHeader: View {
                 .disabled(space.tabs.isEmpty)
             } label: {
                 Image(systemName: "ellipsis")
-                    .font(.system(size: 12, weight: .medium))
+                    .font(.system(size: DS.Icon.inline, weight: .medium))
                     .frame(width: 24, height: 24)
                     .contentShape(Rectangle())
             }
@@ -822,53 +903,52 @@ private struct TidyClearRow: View {
     @AppStorage(BrowserState.archiveHoursKey) private var archiveHours = BrowserState.defaultArchiveHours
 
     var body: some View {
-        HStack(spacing: DS.Spacing.sm) {
-            Spacer()
-            Button {
-                withAnimation(DS.Motion.standard) { state.tidyTabs(in: space) }
-            } label: {
-                HStack(spacing: 4) {
-                    Image(systemName: "wand.and.stars")
-                        .font(.system(size: 10, weight: .medium))
-                    Text("Tidy")
-                }
+        HStack(spacing: DS.Spacing.xxs) {
+            SidebarTextButton(title: "Archive", symbol: "archivebox",
+                              help: "Tabs you close or leave unused are kept here, with Restore") {
+                state.libraryRequest = .archive
+                state.libraryAnchor = .sidebar
             }
-            .help("Group open tabs by site")
-            Button("Clear") {
+            Spacer()
+            SidebarTextButton(title: "Tidy", symbol: "wand.and.stars", help: "Group open tabs by site") {
+                withAnimation(DS.Motion.standard) { state.tidyTabs(in: space) }
+            }
+            SidebarTextButton(title: "Clear", help: archiveHelp) {
                 withAnimation(DS.Motion.standard) { state.clearUnpinnedTabs(in: space) }
             }
-            .help(archiveHelp)
         }
-        .buttonStyle(.plain)
-        .font(DS.Font.sidebarAction)
-        .foregroundStyle(DS.Palette.textSecondary)
-        .padding(.horizontal, DS.Sidebar.rowPadding)
+        .padding(.horizontal, DS.Sidebar.rowPadding - DS.Spacing.xs)
         .frame(height: 22)
     }
 
     private var archiveHelp: String {
         guard archiveHours > 0 else { return "Close all open tabs. Pin a tab to keep it." }
         let period = archiveHours % 24 == 0 ? "\(archiveHours / 24) day\(archiveHours == 24 ? "" : "s")" : "\(archiveHours) hours"
-        return "Close all open tabs. Unused open tabs are archived after \(period) (History › Archived); pin a tab to keep it."
+        return "Close all open tabs. Unused open tabs are archived after \(period) (Library › Archive); pin a tab to keep it."
     }
 }
 
+/// Empty-section hint. At rest it is just a line of text; the dashed drop outline only
+/// appears while a tab is being dragged, so an empty Pinned area doesn't read as a permanent box.
 private struct DropHint: View {
     let text: String
     let targeted: Bool
+    let dragging: Bool
 
     var body: some View {
         Text(text)
             .font(DS.Font.sidebarSecondary)
-            .foregroundStyle(DS.Palette.textSecondary)
+            .foregroundStyle(targeted ? Color.accentColor : (dragging ? DS.Palette.textSecondary : DS.Palette.textTertiary))
             .frame(maxWidth: .infinity)
             .frame(height: DS.Sidebar.rowHeight)
             .background(
                 RoundedRectangle(cornerRadius: DS.Sidebar.rowRadius, style: .continuous)
-                    .strokeBorder(targeted ? Color.accentColor.opacity(0.6) : DS.Palette.sidebarDivider,
+                    .strokeBorder(targeted ? Color.accentColor.opacity(0.6) : DS.Palette.textTertiary.opacity(0.5),
                                   style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
+                    .opacity(dragging ? 1 : 0)
             )
             .animation(DS.Motion.hover, value: targeted)
+            .animation(DS.Motion.hover, value: dragging)
     }
 }
 
@@ -883,19 +963,19 @@ private struct FolderRow: View {
     var body: some View {
         HStack(spacing: 10) {
             Image(systemName: collapsed ? "folder" : "folder.fill")
-                .font(.system(size: 12))
+                .font(.system(size: DS.Icon.inline))
                 .foregroundStyle(DS.Palette.textSecondary)
                 .frame(width: DS.Sidebar.favicon)
             Text(name)
                 .font(DS.Font.tabTitle)
-                .foregroundStyle(DS.Palette.textPrimary)
+                .foregroundStyle(DS.Palette.rowText)
                 .lineLimit(1)
                 .truncationMode(.tail)
-            Spacer()
+            Spacer(minLength: DS.Spacing.xxs)
             Image(systemName: "chevron.right")
-                .font(.system(size: 9, weight: .semibold))
+                .font(.system(size: DS.Icon.micro, weight: .semibold))
                 .rotationEffect(.degrees(collapsed ? 0 : 90))
-                .foregroundStyle(DS.Palette.textSecondary)
+                .foregroundStyle(DS.Palette.textTertiary)
         }
         .padding(.horizontal, DS.Sidebar.rowPadding)
         .frame(height: DS.Sidebar.rowHeight)
@@ -919,7 +999,7 @@ private struct NewTabRow: View {
     var body: some View {
         HStack(spacing: 10) {
             Image(systemName: "plus")
-                .font(.system(size: 12, weight: .medium))
+                .font(.system(size: DS.Icon.inline, weight: .medium))
                 .frame(width: DS.Sidebar.favicon)
             Text("New Tab")
                 .font(DS.Font.tabTitle)
@@ -959,14 +1039,19 @@ struct TabRow: View {
         )
     }
 
+    /// Selected is full strength; the rest are quieter but readable. Whether a tab's page is
+    /// loaded or sleeping is not shown: after a restart every tab sleeps, and marking all of
+    /// them made the whole list noisy.
+    private var titleColor: Color {
+        isSelected ? DS.Palette.textPrimary : DS.Palette.rowText
+    }
+
     var body: some View {
         HStack(spacing: 10) {
             if tab.hasLeftPinnedURL {
-                PinnedResetButton(tab: tab, dimmed: tab.isAsleep && !isSelected)
+                PinnedResetButton(tab: tab, dimmed: false)
             } else {
                 TabIconView(tab: tab, size: DS.Sidebar.favicon)
-                    .opacity(tab.isAsleep && !isSelected ? 0.7 : 1)
-                    .saturation(tab.isAsleep && !isSelected ? 0.6 : 1)
             }
             if tab.hasLeftPinnedURL {
                 // Arc's "/": this pinned tab is somewhere other than its pinned page.
@@ -978,16 +1063,13 @@ struct TabRow: View {
             if isRenaming {
                 TabNameField(tab: tab)
             } else {
-                Text(tab.displayTitle)
-                    .font(DS.Font.tabTitle)
-                    .foregroundStyle(DS.Palette.textPrimary)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
+                StableWeightTitle(text: tab.displayTitle, selected: isSelected)
+                    .foregroundStyle(titleColor)
             }
             Spacer(minLength: DS.Spacing.xxs)
             if isSplitPartner {
                 Image(systemName: "rectangle.split.2x1")
-                    .font(.system(size: 10))
+                    .font(.system(size: DS.Icon.micro + 1))
                     .foregroundStyle(DS.Palette.textTertiary)
             }
             if hovering && !isRenaming {
@@ -995,13 +1077,13 @@ struct TabRow: View {
                     withAnimation(DS.Motion.standard) { state.closeTab(tab) }
                 } label: {
                     Image(systemName: "xmark")
-                        .font(.system(size: 8.5, weight: .bold))
+                        .font(.system(size: DS.Icon.micro, weight: .semibold))
                         .frame(width: 20, height: 20)
                         .background(
-                            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                            RoundedRectangle(cornerRadius: DS.Radius.control, style: .continuous)
                                 .fill(DS.Palette.sidebarHover)
                         )
-                        .contentShape(Circle())
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .foregroundStyle(DS.Palette.textSecondary)
@@ -1245,4 +1327,25 @@ struct TabContextMenu: View {
 func copyToPasteboard(_ string: String) {
     NSPasteboard.general.clearContents()
     NSPasteboard.general.setString(string, forType: .string)
+}
+
+/// A row title that changes weight with selection without moving: it reserves the width of the
+/// medium weight, so going regular ↔ medium never shifts the text or changes where it truncates.
+private struct StableWeightTitle: View {
+    let text: String
+    let selected: Bool
+
+    var body: some View {
+        Text(text)
+            .font(DS.Font.tabTitleSelected)
+            .lineLimit(1)
+            .truncationMode(.tail)
+            .hidden()
+            .overlay(alignment: .leading) {
+                Text(text)
+                    .font(selected ? DS.Font.tabTitleSelected : DS.Font.tabTitle)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+            }
+    }
 }

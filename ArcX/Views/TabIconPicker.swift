@@ -297,7 +297,7 @@ struct TabIconPicker: View {
     }
 }
 
-private struct SymbolCell: View {
+struct SymbolCell: View {
     let symbol: String
     let color: Color
     let isSelected: Bool
@@ -328,7 +328,7 @@ private struct SymbolCell: View {
     }
 }
 
-private struct SwatchButton: View {
+struct SwatchButton: View {
     let color: Color
     let isSelected: Bool
     let help: String

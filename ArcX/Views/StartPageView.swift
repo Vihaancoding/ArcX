@@ -45,11 +45,12 @@ struct StartPageView: View {
             .padding(.horizontal, DS.Spacing.xxl)
 
             if state.spaces.count > 1 {
-                HStack(spacing: DS.Spacing.xs) {
-                    ForEach(state.spaces) { space in
-                        SpaceChip(space: space, isCurrent: space.id == state.currentSpace?.id)
-                    }
+                // Centered while it fits; scrolls instead of clipping with many spaces.
+                ViewThatFits(in: .horizontal) {
+                    spaceChips
+                    ScrollView(.horizontal, showsIndicators: false) { spaceChips }
                 }
+                .frame(maxWidth: 520)
                 .padding(.top, DS.Spacing.lg)
             }
 
@@ -61,6 +62,14 @@ struct StartPageView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .padding(.horizontal, DS.Spacing.xl)
         .onAppear { focused = true }
+    }
+
+    private var spaceChips: some View {
+        HStack(spacing: DS.Spacing.xs) {
+            ForEach(state.spaces) { space in
+                SpaceChip(space: space, isCurrent: space.id == state.currentSpace?.id)
+            }
+        }
     }
 
     private var greeting: String {
@@ -131,7 +140,7 @@ private struct SpaceChip: View {
             state.selectSpace(space)
         } label: {
             HStack(spacing: 6) {
-                SpaceIconView(icon: space.icon, color: space.color, size: 10)
+                SpaceIconView(icon: space.icon, color: space.color, size: DS.Icon.inline)
                 Text(space.name)
                     .font(.system(size: 12, weight: isCurrent ? .medium : .regular))
                     .foregroundStyle(isCurrent ? DS.Palette.textPrimary : DS.Palette.textSecondary)
@@ -163,7 +172,6 @@ private struct DestinationTile: View {
                         RoundedRectangle(cornerRadius: DS.Radius.panel, style: .continuous)
                             .fill(hovering ? DS.Palette.itemSelected : DS.Palette.fill)
                     )
-                    .scaleEffect(hovering ? 1.04 : 1)
                 Text(tab.displayTitle)
                     .font(.system(size: 11))
                     .foregroundStyle(DS.Palette.textSecondary)
@@ -189,7 +197,7 @@ private struct RecentRow: View {
                 FaviconView(faviconURL: nil, pageURL: entry.url, size: 14)
                 Text(entry.title.isEmpty ? entry.url.absoluteString : entry.title)
                     .font(DS.Font.body)
-                    .foregroundStyle(DS.Palette.textPrimary.opacity(0.85))
+                    .foregroundStyle(DS.Palette.rowText)
                     .lineLimit(1)
                 Spacer(minLength: DS.Spacing.xs)
                 Text(entry.url.host() ?? "")

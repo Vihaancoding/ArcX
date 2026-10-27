@@ -2,19 +2,22 @@ import SwiftUI
 import AppKit
 
 /// Single unified window: translucent sidebar + rounded content surface.
-/// Responsive: wide windows get a full sidebar, medium ones a narrower one, and small
-/// windows collapse the sidebar into a hover overlay instead of shrinking everything.
+/// The sidebar docks at every supported window width (the window's minimum is 760pt) and
+/// narrows with the window. It leaves the layout when the user hides it, and then slides out
+/// over the page from the left edge, carrying its toolbar, Archive and Spaces with it.
 struct BrowserWindowView: View {
     @EnvironmentObject private var state: BrowserState
     @State private var peekingSidebar = false
     @State private var peekHovering = false
     @State private var resizingSidebar = false
+    @State private var menuTracking = false
     @AppStorage(DS.Sidebar.widthKey) private var preferredSidebarWidth = DS.Sidebar.defaultWidth
 
     var body: some View {
         GeometryReader { proxy in
             let width = proxy.size.width
-            let compact = width < 860
+            // Below the window's minimum width, which only happens in odd split-screen setups.
+            let compact = width < 720
             // The preferred width, but never more than 40% of the window.
             let sidebarWidth = CGFloat(min(preferredSidebarWidth, max(DS.Sidebar.minWidth, width * 0.4)))
             let showsSidebar = state.sidebarVisible && !compact
@@ -73,8 +76,10 @@ struct BrowserWindowView: View {
                             .padding(.leading, DS.Spacing.xs)
                             .onHover { inside in
                                 peekHovering = inside
-                                // Keep the overlay open while its edge is being dragged.
-                                if !inside && !resizingSidebar { peekingSidebar = false }
+                                // Keep the overlay open while its edge is being dragged, and while
+                                // a menu or the Library popover opened from it is showing: both
+                                // pull the pointer out of the sidebar and would dismiss themselves.
+                                if !inside && !resizingSidebar && !holdsOverlayOpen { peekingSidebar = false }
                             }
                             .transition(.move(edge: .leading).combined(with: .opacity))
                     }
@@ -125,12 +130,36 @@ struct BrowserWindowView: View {
         .onChange(of: resizingSidebar) {
             if !resizingSidebar && !peekHovering { peekingSidebar = false }
         }
+        .onReceive(NotificationCenter.default.publisher(for: NSMenu.didBeginTrackingNotification)) { _ in
+            menuTracking = true
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSMenu.didEndTrackingNotification)) { _ in
+            menuTracking = false
+            closeOverlayIfIdle()
+        }
+        .onChange(of: state.libraryAnchor) {
+            if state.libraryAnchor == nil { closeOverlayIfIdle() }
+        }
         .task {
             state.start()
             if UITestSupport.isActive {
                 try? await Task.sleep(for: .milliseconds(300))
                 UITestSupport.fitMainWindowToScreen()
+                if UITestSupport.scenario == "stress" { state.uiTestWakeSomeTabs() }
             }
+        }
+    }
+}
+
+extension BrowserWindowView {
+    fileprivate var holdsOverlayOpen: Bool { menuTracking || state.libraryVisible }
+
+    /// After a menu or popover closes, the pointer may be anywhere. Give hover tracking a
+    /// moment to report that it is back over the overlay before deciding to dismiss it.
+    fileprivate func closeOverlayIfIdle() {
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(200))
+            if !peekHovering && !resizingSidebar && !holdsOverlayOpen { peekingSidebar = false }
         }
     }
 }

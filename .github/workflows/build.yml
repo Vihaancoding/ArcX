@@ -26,14 +26,21 @@ jobs:
           set -o pipefail
           xcodebuild -project ArcX.xcodeproj -scheme ArcX -configuration Debug \
             -destination 'platform=macOS,arch=arm64' build 2>&1 | tee build.log | grep -E "error:|warning: .*(MainActor|Sendable)|BUILD (SUCCEEDED|FAILED)" || true
-          grep -q "BUILD SUCCEEDED" build.log
+          if ! grep -q "BUILD SUCCEEDED" build.log; then
+            # Surface compiler errors as annotations, readable through the API.
+            grep -E "error:" build.log | sort -u | head -20 | while IFS= read -r line; do echo "::error::${line:0:900}"; done
+            exit 1
+          fi
       - name: UI tests (drag and drop)
         run: |
           set -o pipefail
           xcodebuild -project ArcX.xcodeproj -scheme ArcX -configuration Debug \
             -destination 'platform=macOS,arch=arm64' -resultBundlePath TestResults.xcresult \
             test 2>&1 | tee test.log | grep -E "error:|Test Case|Executed|TEST (SUCCEEDED|FAILED)|XCTAssert|DROP-LOG" || true
-          grep -q "TEST SUCCEEDED" test.log
+          if ! grep -q "TEST SUCCEEDED" test.log; then
+            grep -E "error:|XCTAssert|failed" test.log | sort -u | head -30 | while IFS= read -r line; do echo "::error::${line:0:900}"; done
+            exit 1
+          fi
       - name: Export screenshots
         if: always()
         run: |
