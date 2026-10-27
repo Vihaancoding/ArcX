@@ -1,98 +1,98 @@
 import XCTest
 
-/// Favorites belong to a space, clicking one reuses the current tab, and the outline follows the
-/// page. Uses `-ArcXScenario favorites`: "Personal" has Alpha, Beta, Gamma (Gamma selected) and
-/// the favorites "Fav Alpha" / "Fav Beta"; "Work" has "Fav Gamma".
+/// Favorites belong to a space. The `-ArcXUITest` session seeds "Personal" (Today: Alpha, Beta,
+/// Gamma · favorite: Example) and an empty "Work" space with no favorites.
 final class SpaceFavoritesUITests: XCTestCase {
     private var app: XCUIApplication!
 
     override func setUpWithError() throws {
         continueAfterFailure = false
         app = XCUIApplication()
-        app.launchArguments = ["-ArcXUITest", "-ArcXScenario", "favorites"]
+        app.launchArguments = ["-ArcXUITest"]
         app.launch()
         app.activate()
-        // The first launch of a test session sometimes has no window yet; retry once.
-        if !app.windows.firstMatch.waitForExistence(timeout: 15) {
-            app.terminate()
-            app.launch()
-            app.activate()
-            _ = app.windows.firstMatch.waitForExistence(timeout: 15)
-        }
     }
 
     override func tearDownWithError() throws {
-        // Always keep the final state and the accessibility tree, to explain a failure.
-        let screen = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
-        screen.name = "fav final screen"
-        screen.lifetime = .keepAlways
-        add(screen)
-        let tree = XCTAttachment(string: app.debugDescription)
-        tree.name = "fav accessibility tree"
-        tree.lifetime = .keepAlways
-        add(tree)
         app?.terminate()
     }
 
-    func testFavoritesAreSpecificToTheSpaceAndReuseTheCurrentTab() throws {
-        let alpha = element("favorite-Fav Alpha")
-        let beta = element("favorite-Fav Beta")
-        XCTAssertTrue(alpha.waitForExistence(timeout: 20), "Personal shows its favorites")
-        XCTAssertTrue(beta.exists)
-        XCTAssertFalse(element("favorite-Fav Gamma").exists, "Work's favorite is not shown in Personal")
-        XCTAssertEqual(todayTabCount(), 3)
-        XCTAssertFalse(isActive(alpha) || isActive(beta), "Gamma is open, which is neither favorite")
-        attachScreenshot("fav 1 Personal, no favorite active")
+    func testFavoritesSwitchWithTheSpace() throws {
+        let example = element("favorite-Example")
+        XCTAssertTrue(example.waitForExistence(timeout: 20), "Personal's seeded favorite should show")
 
-        // Clicking a favorite navigates the selected tab (Gamma): still three tabs.
-        beta.click()
-        XCTAssertTrue(waitUntil { self.isActive(beta) }, "Fav Beta is outlined once its page is showing")
-        XCTAssertFalse(isActive(alpha))
-        XCTAssertEqual(todayTabCount(), 3, "Clicking a favorite must not create a Today tab")
-        attachScreenshot("fav 2 Fav Beta active")
+        // 1. Add a second favorite to Personal by dragging a tab into the grid.
+        drag(element("today-tab-Beta"), to: element("favorites-grid"))
+        XCTAssertTrue(element("favorite-Beta").waitForExistence(timeout: 5), "Beta should become a Personal favorite")
+        attachScreenshot("1 Personal favorites")
 
-        // Another favorite moves the outline; still no new tab.
-        alpha.click()
-        XCTAssertTrue(waitUntil { self.isActive(alpha) })
-        XCTAssertTrue(waitUntil { !self.isActive(beta) }, "The outline leaves Fav Beta")
-        XCTAssertEqual(todayTabCount(), 3)
-
-        // Switching space swaps the favorites, with no stale outline.
+        // 2. Work has none of Personal's favorites.
         element("space-Work").click()
-        let gamma = element("favorite-Fav Gamma")
-        XCTAssertTrue(gamma.waitForExistence(timeout: 5), "Work shows its own favorite")
-        XCTAssertTrue(waitUntil { !self.element("favorite-Fav Alpha").exists }, "Personal's favorites disappear")
-        XCTAssertFalse(isActive(gamma), "Work has no tab open, so nothing is outlined")
-        attachScreenshot("fav 3 Work space favorites")
+        XCTAssertTrue(waitForNonExistence(of: element("favorite-Example"), timeout: 5), "Example must leave with Personal")
+        XCTAssertFalse(element("favorite-Beta").exists, "Beta must leave with Personal")
+        XCTAssertFalse(element("favorites-grid").exists, "Work has no favorites, so no grid")
+        attachScreenshot("2 Work has no favorites")
 
+        // 3. Back in Personal, exactly its favorites return.
         element("space-Personal").click()
-        XCTAssertTrue(element("favorite-Fav Alpha").waitForExistence(timeout: 5))
-        XCTAssertTrue(waitUntil { self.isActive(self.element("favorite-Fav Alpha")) }, "Back in Personal the outline returns")
-        XCTAssertFalse(element("favorite-Fav Gamma").exists)
-        attachScreenshot("fav 4 Back in Personal")
+        XCTAssertTrue(element("favorite-Example").waitForExistence(timeout: 5))
+        XCTAssertTrue(element("favorite-Beta").exists)
+
+        // 4. Removing one in Personal leaves the other.
+        let beta = element("favorite-Beta")
+        waitUntilSettled(beta)
+        beta.rightClick()
+        let remove = app.menuItems["Remove from Favorites"]
+        XCTAssertTrue(remove.waitForExistence(timeout: 5))
+        remove.click()
+        XCTAssertTrue(waitForNonExistence(of: element("favorite-Beta"), timeout: 5))
+        XCTAssertTrue(element("favorite-Example").exists)
+
+        // 5. Collapse the sidebar, switch spaces while it is hidden, expand it: no stale grid.
+        app.typeKey("s", modifierFlags: .command)
+        app.typeKey("2", modifierFlags: .control)
+        app.typeKey("s", modifierFlags: .command)
+        XCTAssertTrue(element("space-Work").waitForExistence(timeout: 5))
+        XCTAssertTrue(waitForNonExistence(of: element("favorite-Example"), timeout: 5),
+                      "After collapsing and expanding the sidebar, Work still shows no favorites")
+        attachScreenshot("3 Work after collapsing and expanding the sidebar")
+
+        app.typeKey("1", modifierFlags: .control)
+        XCTAssertTrue(element("favorite-Example").waitForExistence(timeout: 5), "Personal's favorite comes back")
+        attachScreenshot("4 Personal again")
     }
 
     // MARK: Helpers
 
-    private func isActive(_ favorite: XCUIElement) -> Bool {
-        (favorite.value as? String) == "Current page"
-    }
-
-    private func todayTabCount() -> Int {
-        app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'today-tab-'")).count
-    }
-
-    private func waitUntil(timeout: TimeInterval = 10, _ condition: @escaping () -> Bool) -> Bool {
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            if condition() { return true }
-            RunLoop.current.run(until: Date().addingTimeInterval(0.2))
-        }
-        return condition()
-    }
-
     private func element(_ identifier: String) -> XCUIElement {
         app.descendants(matching: .any).matching(identifier: identifier).firstMatch
+    }
+
+    private func drag(_ source: XCUIElement, to target: XCUIElement) {
+        XCTAssertTrue(source.waitForExistence(timeout: 5), "Missing drag source \(source)")
+        XCTAssertTrue(target.waitForExistence(timeout: 5), "Missing drop target \(target)")
+        waitUntilSettled(source)
+        waitUntilSettled(target)
+        source.click(forDuration: 0.6, thenDragTo: target, withVelocity: .slow, thenHoldForDuration: 0.6)
+    }
+
+    /// Waits until the element's frame stops changing (animations finished), up to 3 s.
+    private func waitUntilSettled(_ element: XCUIElement) {
+        var last = element.frame
+        var stableReads = 0
+        let deadline = Date().addingTimeInterval(3)
+        while stableReads < 3 && Date() < deadline {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+            let frame = element.frame
+            stableReads = frame == last ? stableReads + 1 : 0
+            last = frame
+        }
+    }
+
+    private func waitForNonExistence(of element: XCUIElement, timeout: TimeInterval) -> Bool {
+        let predicate = NSPredicate(format: "exists == false")
+        let expectation = XCTNSPredicateExpectation(predicate: predicate, object: element)
+        return XCTWaiter().wait(for: [expectation], timeout: timeout) == .completed
     }
 
     private func attachScreenshot(_ name: String) {

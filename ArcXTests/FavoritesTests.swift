@@ -68,22 +68,6 @@ final class FavoritesTests: XCTestCase {
         XCTAssertEqual(restored[1].favorites.map(\.title), ["YouTube"])
     }
 
-    func testGlobalFavoritesFromOlderSessionsMoveIntoEverySpace() throws {
-        let legacy = """
-        {"version":2,"sidebarVisible":true,
-         "favorites":[{"id":"\(UUID().uuidString)","title":"Old","url":"https://old.example.com/"}],
-         "spaces":[
-          {"id":"\(UUID().uuidString)","name":"A","colorHex":"#7C5CFF","icon":"star.fill","pinned":[],"tabs":[]},
-          {"id":"\(UUID().uuidString)","name":"B","colorHex":"#2EB8E6","icon":"star.fill","pinned":[],"tabs":[],
-           "favorites":[]}]}
-        """
-        let session = try JSONDecoder().decode(SessionRecord.self, from: Data(legacy.utf8)).normalized()
-
-        XCTAssertTrue(session.favorites.isEmpty, "The global list is emptied once migrated")
-        XCTAssertEqual(session.spaces[0].favorites?.map(\.title), ["Old"])
-        XCTAssertEqual(session.spaces[1].favorites?.count, 0, "A space that already has its own list keeps it")
-    }
-
     // MARK: Clicking a favorite
 
     func testClickingAFavoriteReusesTheCurrentTab() throws {

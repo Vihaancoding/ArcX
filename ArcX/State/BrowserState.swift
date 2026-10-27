@@ -21,9 +21,6 @@ final class BrowserState: ObservableObject {
     @Published private(set) var profiles: [Profile] = []
     @Published var spaces: [Space] = []
     @Published var selectedSpaceID: UUID?
-    /// The current space's favorites. Favorites belong to a space (`Space.favorites`), so
-    /// switching spaces switches them; there is no global list.
-    var favorites: [Bookmark] { currentSpace?.favorites ?? [] }
     @Published private(set) var bookmarks: [Bookmark] = []
     /// Browsing history of every profile. Views read `history`, the current profile's part.
     @Published private var allHistory: [HistoryEntry] = []
@@ -130,7 +127,11 @@ final class BrowserState: ObservableObject {
         return currentSpace?.allTabs.first { $0.id == splitTabID }
     }
 
+    /// Every tab. Favorites own none: clicking one navigates the current tab.
     var allTabs: [BrowserTab] { spaces.flatMap { $0.allTabs } }
+
+    /// The current space's favorites. Favorites belong to a space; there is no global list.
+    var favorites: [Bookmark] { currentSpace?.favorites ?? [] }
 
     /// The active profile is always the current space's profile.
     var currentProfile: Profile? { currentSpace.map { profile(for: $0) } }
@@ -161,16 +162,23 @@ final class BrowserState: ObservableObject {
         return allTabs.first { $0.webView === webView }
     }
 
+    /// The space whose pinned or Today list holds the tab. Favorite tabs have no row; see `owner(of:)`.
     func space(containing tab: BrowserTab) -> Space? {
         spaces.first { space in space.allTabs.contains { $0 === tab } }
     }
 
-    /// The profile whose storage the tab uses: its space's, or the Peek's.
+    /// The space a tab belongs to, including a favorite's tab, which belongs to the favorite's space.
+    func owner(of tab: BrowserTab) -> Space? {
+        space(containing: tab)
+    }
+
+    /// The profile whose storage the tab uses: its space's.
     func profile(containing tab: BrowserTab) -> Profile? {
-        if let space = space(containing: tab) { return profile(for: space) }
+        if let space = owner(of: tab) { return profile(for: space) }
         if tab === peekTab, let space = peekSpace { return profile(for: space) }
         return nil
     }
+
 
     /// A tab is visible when it's the selected tab of the current space or its split partner.
     func isVisible(_ tab: BrowserTab) -> Bool {
@@ -227,7 +235,8 @@ final class BrowserState: ObservableObject {
     }
 
     /// Fixed session for ArcXUITests: "Personal" (profile "Default") with Today tabs Alpha, Beta,
-    /// Gamma (Gamma selected), no pinned tabs, one favorite, and an empty "Work" space (profile "Work").
+    /// Gamma (Gamma selected), no pinned tabs and one favorite, and an empty "Work" space (profile
+    /// "Work") with no favorites.
     private func seedForUITests() {
         switch UITestSupport.scenario {
         case "stress": seedStress(); return
@@ -239,11 +248,11 @@ final class BrowserState: ObservableObject {
         profiles = [defaultProfile, workProfile]
         let tabs = ["Alpha", "Beta", "Gamma"].map { BrowserTab(url: UITestSupport.page($0), title: $0) }
         let personal = Space(name: "Personal", colorHex: Space.palette[0], icon: Space.icons[0],
-                             profileID: defaultProfile.id, tabs: tabs, selectedTabID: tabs[2].id)
+                             profileID: defaultProfile.id, tabs: tabs, selectedTabID: tabs[2].id,
+                             favorites: [Bookmark(title: "Example", url: URL(string: "https://example.com/")!)])
         let work = Space(name: "Work", colorHex: Space.palette[5], icon: Space.icons[1], profileID: workProfile.id)
         spaces = [personal, work]
         selectedSpaceID = personal.id
-        personal.favorites = [Bookmark(title: "Example", url: URL(string: "https://example.com/")!)]
         sidebarVisible = true
     }
 
@@ -255,9 +264,9 @@ final class BrowserState: ObservableObject {
         let tabs = ["Alpha", "Beta", "Gamma"].map { BrowserTab(url: UITestSupport.page($0), title: $0) }
         let personal = Space(name: "Personal", colorHex: Space.palette[0], icon: Space.icons[0],
                              profileID: defaultProfile.id, tabs: tabs,
+                             selectedTabID: tabs[2].id,
                              favorites: [Bookmark(title: "Fav Alpha", url: UITestSupport.page("Alpha")),
-                                         Bookmark(title: "Fav Beta", url: UITestSupport.page("Beta"))],
-                             selectedTabID: tabs[2].id)
+                                         Bookmark(title: "Fav Beta", url: UITestSupport.page("Beta"))])
         let work = Space(name: "Work", colorHex: Space.palette[5], icon: Space.icons[1], profileID: defaultProfile.id,
                          favorites: [Bookmark(title: "Fav Gamma", url: UITestSupport.page("Gamma"))])
         spaces = [personal, work]
@@ -298,7 +307,7 @@ final class BrowserState: ObservableObject {
             today.append(tab(title))
         }
         let personal = Space(name: "Personal", colorHex: Space.palette[0], icon: "house.fill", profileID: profile.id,
-                             pinnedTabs: pinned, tabs: today, favorites: favorites, selectedTabID: today[4].id)
+                             pinnedTabs: pinned, tabs: today, selectedTabID: today[4].id, favorites: favorites)
         let school = Space(name: "School", colorHex: Space.palette[5], icon: "book.fill", profileID: profile.id,
                            tabs: [tab("Essay draft"), tab("Lecture notes")],
                            favorites: [Bookmark(title: "Classroom", url: URL(string: "https://site-c1.invalid/")!),
@@ -343,11 +352,11 @@ final class BrowserState: ObservableObject {
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.0, execute: item)
     }
 
-    func saveNow(synchronously: Bool = true) {
-        saveWorkItem?.cancel()
-        saveWorkItem = nil
-        guard persists else { return }
-        let session = SessionRecord(
+    /// What `session.json` holds: profiles and spaces (each with its tabs and favorites).
+    /// The legacy top-level `favorites` is written empty so older ArcX builds, which require
+    /// the key, can still read the session.
+    var sessionRecord: SessionRecord {
+        SessionRecord(
             version: SessionRecord.currentVersion,
             profiles: profiles.map { $0.record },
             spaces: spaces.map { $0.record },
@@ -355,7 +364,13 @@ final class BrowserState: ObservableObject {
             favorites: [],
             sidebarVisible: sidebarVisible
         )
-        Persistence.save(session, to: Persistence.sessionFile, synchronously: synchronously)
+    }
+
+    func saveNow(synchronously: Bool = true) {
+        saveWorkItem?.cancel()
+        saveWorkItem = nil
+        guard persists else { return }
+        Persistence.save(sessionRecord, to: Persistence.sessionFile, synchronously: synchronously)
         if historyDirty {
             historyDirty = false
             Persistence.save(allHistory, to: Persistence.historyFile, synchronously: synchronously)
@@ -506,7 +521,7 @@ final class BrowserState: ObservableObject {
     // MARK: Tabs
 
     func select(_ tab: BrowserTab) {
-        guard let space = self.space(containing: tab) else { return }
+        guard let space = owner(of: tab) else { return }
         let previous = selectedTab
         let previousSplit = splitTab
         closePeek()
@@ -548,12 +563,12 @@ final class BrowserState: ObservableObject {
     }
 
     func openInNewTab(_ url: URL, from opener: BrowserTab, select shouldSelect: Bool) {
-        newTab(url: url, in: space(containing: opener), select: shouldSelect)
+        newTab(url: url, in: owner(of: opener), select: shouldSelect)
     }
 
     /// Adopts a WKWebView created by WebKit for window.open / target=_blank.
     func adoptPopup(_ webView: WKWebView, opener: BrowserTab, url: URL?) {
-        guard let space = space(containing: opener) ?? currentSpace else { return }
+        guard let space = owner(of: opener) ?? currentSpace else { return }
         let tab = BrowserTab(url: url, title: url?.host() ?? "New Tab")
         space.tabs.insert(tab, at: 0)
         install(webView, on: tab)
@@ -683,7 +698,7 @@ final class BrowserState: ObservableObject {
 
     func duplicate(_ tab: BrowserTab) {
         guard let url = tab.url else { return }
-        let copy = newTab(url: url, in: space(containing: tab))
+        let copy = newTab(url: url, in: owner(of: tab))
         copy?.customIcon = tab.customIcon
         copy?.customIconColor = tab.customIconColor
         copy?.customTitle = tab.customTitle
@@ -698,6 +713,7 @@ final class BrowserState: ObservableObject {
     }
 
     func beginRename(_ tab: BrowserTab) {
+        // Favorites have no row to edit in and are saved as bookmarks, without a tab name.
         iconPickerTabID = nil
         renamingTabID = tab.id
     }
@@ -734,7 +750,7 @@ final class BrowserState: ObservableObject {
     }
 
     /// Sets (or with `nil`, resets) a tab's emoji / SF Symbol icon. The tint only applies to symbols.
-    /// Favorites of the tab's space for the same page follow the tab's icon.
+    /// Favorites for the same URL in the tab's space follow the tab's icon.
     func setCustomIcon(_ icon: String?, color: String?, for tab: BrowserTab) {
         let trimmed = icon?.trimmingCharacters(in: .whitespacesAndNewlines)
         let value = (trimmed?.isEmpty ?? true) ? nil : trimmed
@@ -742,7 +758,7 @@ final class BrowserState: ObservableObject {
         withAnimation(DS.Motion.quick) {
             tab.customIcon = value
             tab.customIconColor = tint
-            if let url = tab.url, let space = self.space(containing: tab) {
+            if let url = tab.url, let space = owner(of: tab) {
                 for index in space.favorites.indices where FavoriteMatch.matches(space.favorites[index].url, url) {
                     space.favorites[index].customIcon = value
                     space.favorites[index].customIconColor = tint
@@ -937,50 +953,65 @@ final class BrowserState: ObservableObject {
         addToFavorites(tab, at: nil)
     }
 
-    /// Adds the tab's page as a favorite at `index` (nil = end). The tab stays open.
-    /// If the page already is a favorite, that favorite moves to `index` instead.
-    func addToFavorites(_ tab: BrowserTab, at index: Int?) {
+    /// Adds the tab's page as a favorite of the current space at `index` (nil = end). The tab
+    /// stays open. If the page already is one of the space's favorites, it moves to `index` instead.
+    func addToFavorites(_ tab: BrowserTab, at index: Int?, in target: Space? = nil) {
         guard let url = tab.url else { return }
         addFavorite(Bookmark(title: tab.displayTitle, url: url,
-                             customIcon: tab.customIcon, customIconColor: tab.customIconColor), at: index)
+                             customIcon: tab.customIcon, customIconColor: tab.customIconColor), at: index, in: target)
     }
 
-    /// Adds `bookmark` to a space's favorites (the current space by default).
-    func addFavorite(_ bookmark: Bookmark, at index: Int?, in space: Space? = nil) {
-        guard let space = space ?? currentSpace else { return }
+    /// Adds a favorite to `target` (default: the current space). Other spaces are never touched.
+    func addFavorite(_ bookmark: Bookmark, at index: Int?, in target: Space? = nil) {
+        guard let space = target ?? currentSpace else { return }
         var item = bookmark
-        var target = index ?? space.favorites.count
+        var position = index ?? space.favorites.count
         if let existing = space.favorites.firstIndex(where: { FavoriteMatch.matches($0.url, bookmark.url) }) {
             // "Add to Favorites" on a page that already is one changes nothing.
             guard index != nil else { return }
             item = space.favorites.remove(at: existing)
-            if existing < target { target -= 1 }
+            if existing < position { position -= 1 }
         }
-        space.favorites.insert(item, at: min(max(0, target), space.favorites.count))
+        space.favorites.insert(item, at: min(max(0, position), space.favorites.count))
         scheduleSave()
     }
 
-    /// Reorders the current space's favorites. `before == nil` moves the favorite to the end.
-    func moveFavorite(_ favorite: Bookmark, before anchor: Bookmark?) {
-        guard let space = currentSpace, anchor?.id != favorite.id,
-              let from = space.favorites.firstIndex(where: { $0.id == favorite.id }) else { return }
-        let item = space.favorites.remove(at: from)
+    /// The space whose favorites include `id`.
+    func space(owningFavorite id: UUID) -> Space? {
+        spaces.first { space in space.favorites.contains { $0.id == id } }
+    }
+
+    /// Reorders a favorite within its space, or with `target`, moves it into that space (a drag
+    /// that switched spaces before dropping). `before == nil` moves it to the end.
+    func moveFavorite(_ favorite: Bookmark, before anchor: Bookmark?, in target: Space? = nil) {
+        guard anchor?.id != favorite.id, let source = space(owningFavorite: favorite.id),
+              let from = source.favorites.firstIndex(where: { $0.id == favorite.id }) else { return }
+        let space = target ?? source
+        let item = source.favorites.remove(at: from)
+        if space !== source, space.favorites.contains(where: { $0.url == item.url }) {
+            // The target space already has this page; keep its favorite.
+            scheduleSave()
+            return
+        }
         let index = anchor.flatMap { a in space.favorites.firstIndex { $0.id == a.id } } ?? space.favorites.count
         space.favorites.insert(item, at: index)
         scheduleSave()
     }
 
+    /// A favorite of any space (drags can end over another space's icon).
     func favorite(withID id: UUID) -> Bookmark? {
-        favorites.first { $0.id == id }
+        space(owningFavorite: id)?.favorites.first { $0.id == id }
     }
 
+    /// Removes the favorite from its own space. Other spaces are never touched.
     func removeFavorite(_ favorite: Bookmark) {
-        currentSpace?.favorites.removeAll { $0.id == favorite.id }
+        guard let space = space(owningFavorite: favorite.id) else { return }
+        space.favorites.removeAll { $0.id == favorite.id }
         scheduleSave()
     }
 
-    /// Clicking a favorite navigates the current tab to it: no new tab is created, so Today
-    /// stays as it was. Only with no tab to reuse (an empty space) does the favorite open one.
+    /// Clicking a favorite navigates the current tab to it: no tab is created, so Today stays as
+    /// it was. Only with no tab to reuse (an empty space) does the favorite open one.
     func openFavorite(_ favorite: Bookmark) {
         if let tab = selectedTab {
             closePeek()
@@ -1573,7 +1604,7 @@ final class BrowserState: ObservableObject {
 
     nonisolated static let peekFromPinnedKey = "peekLinksFromPinnedTabs"
 
-    /// Like Arc, links from a pinned tab to another site open in a Peek instead of
+    /// Like Arc, links from a pinned or favorite tab to another site open in a Peek instead of
     /// navigating that tab away.
     func shouldPeek(_ url: URL?, from tab: BrowserTab) -> Bool {
         guard tab.isPinned, tab !== peekTab, let url, let scheme = url.scheme?.lowercased(),
@@ -1582,10 +1613,9 @@ final class BrowserState: ObservableObject {
         return !URLParser.isSameSite(url, tab.url)
     }
 
-    /// Opens `url` in a Peek using the website data of the opener's profile. Favorite tabs
-    /// belong to no space; they show in the current one, which shares their profile.
+    /// Opens `url` in a Peek using the website data of the opener's space's profile.
     func openPeek(_ url: URL, from opener: BrowserTab?) {
-        guard let space = opener.flatMap({ self.space(containing: $0) }) ?? peekSpace ?? currentSpace else { return }
+        guard let space = opener.flatMap({ self.owner(of: $0) }) ?? peekSpace ?? currentSpace else { return }
         let webView = makeWebView(configuration: makeConfiguration(for: profile(for: space)))
         showPeek(webView, url: url, space: space)
         webView.load(URLRequest(url: url))
@@ -1595,7 +1625,7 @@ final class BrowserState: ObservableObject {
     /// Returns false when the opener is the Peek itself, so the caller opens a tab instead.
     @discardableResult
     func adoptPeek(_ webView: WKWebView, opener: BrowserTab, url: URL?) -> Bool {
-        guard opener !== peekTab, let space = space(containing: opener) ?? currentSpace else { return false }
+        guard opener !== peekTab, let space = owner(of: opener) ?? currentSpace else { return false }
         showPeek(webView, url: url, space: space)
         return true
     }

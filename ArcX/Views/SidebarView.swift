@@ -20,7 +20,10 @@ struct SidebarView: View {
                     .padding(.bottom, DS.Sidebar.gap)
             }
             if let space = state.currentSpace {
+                // A new identity per space, so nothing (hover, drop targets, tile animations)
+                // carries over from the previous space's favorites.
                 FavoritesSection(space: space, maxHeight: DS.Sidebar.favoritesLimit(forSidebarHeight: height))
+                    .id(space.id)
             }
             SpaceSwipeArea(swipe: state.swipe)
             SpaceBar()
@@ -399,9 +402,10 @@ struct SiteControlsMenu: View {
 
 // MARK: - Favorites
 
-/// Favorites grid under the address field. While a tab is being dragged it becomes a drop
-/// zone: the grid gets a dashed outline, or — with no favorites yet — a dashed placeholder
-/// appears so there is always somewhere to drop.
+/// The current space's favorites grid under the address field. Each space has its own
+/// favorites, like its pinned tabs. While a tab is being dragged it becomes a drop zone: the
+/// grid gets a dashed outline, or — with no favorites yet — a dashed placeholder appears so
+/// there is always somewhere to drop.
 private struct FavoritesSection: View {
     @EnvironmentObject private var state: BrowserState
     /// Favorites belong to the space, so this view watches the space itself: switching spaces
@@ -417,7 +421,7 @@ private struct FavoritesSection: View {
                     .padding(.horizontal, DS.Sidebar.gap)
                     .padding(.bottom, DS.Sidebar.gap)
             } else if draggingTab {
-                FavoritesDropZone()
+                FavoritesDropZone(space: space)
                     .padding(.horizontal, DS.Sidebar.gap)
                     .padding(.bottom, DS.Sidebar.gap)
                     .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .top)))
@@ -499,7 +503,7 @@ private struct FavoritesGrid: View {
         }
         .contentShape(Rectangle())
         .sidebarDrop("favorites-grid", isTargeted: $targeted) { item in
-            TabDrag.addToFavorites(item, state: state, before: nil)
+            TabDrag.addToFavorites(item, state: state, space: space, before: nil)
         }
         .animation(DS.Motion.hover, value: targeted)
         .accessibilityElement(children: .contain)
@@ -510,6 +514,7 @@ private struct FavoritesGrid: View {
 /// Shown while dragging a tab when there are no favorites yet.
 private struct FavoritesDropZone: View {
     @EnvironmentObject private var state: BrowserState
+    @ObservedObject var space: Space
     @State private var targeted = false
 
     var body: some View {
@@ -533,7 +538,7 @@ private struct FavoritesDropZone: View {
         )
         .contentShape(Rectangle())
         .sidebarDrop("favorites-drop-zone", isTargeted: $targeted) { item in
-            TabDrag.addToFavorites(item, state: state, before: nil)
+            TabDrag.addToFavorites(item, state: state, space: space, before: nil)
         }
         .animation(DS.Motion.hover, value: targeted)
         .accessibilityElement(children: .combine)
@@ -555,6 +560,7 @@ private struct ActiveFavoriteTile: View {
 
 private struct FavoriteTile: View {
     @EnvironmentObject private var state: BrowserState
+    @ObservedObject var space: Space
     let favorite: Bookmark
     let space: Space
     let isActive: Bool
@@ -613,7 +619,7 @@ private struct FavoriteTile: View {
                             customIcon: favorite.customIcon, customIconColor: favorite.customIconColor)
             }
             .sidebarDrop("favorite-tile", isTargeted: $dropTargeted) { item in
-                TabDrag.addToFavorites(item, state: state, before: favorite)
+                TabDrag.addToFavorites(item, state: state, space: space, before: favorite)
             }
             .help(favorite.title)
             .animation(DS.Motion.hover, value: hovering)

@@ -41,26 +41,28 @@ struct SpaceRecord: Codable, Identifiable, Sendable {
     var pinned: [TabRecord]
     var tabs: [TabRecord]
     var selectedTabID: UUID?
-    /// nil in sessions saved before favorites belonged to spaces; see `SessionRecord.normalized()`.
-    var favorites: [Bookmark]? = nil
+    /// The space's own favorites. Missing before version 3, when favorites were one global list.
+    var favorites: [Bookmark]?
 }
 
 struct SessionRecord: Codable, Sendable {
-    static let currentVersion = 2
+    static let currentVersion = 3
 
     var version: Int
     /// Missing in version 1 sessions.
     var profiles: [ProfileRecord]?
     var spaces: [SpaceRecord]
     var selectedSpaceID: UUID?
-    /// Favorites from before they belonged to spaces. Moved into the spaces on load and written
-    /// back empty.
-    var favorites: [Bookmark]
+    /// Versions 1 and 2 only: one favorites list for every space. Version 3 keeps favorites on
+    /// each space, and `normalized()` moves this list into a single space.
+    var favorites: [Bookmark]?
     var sidebarVisible: Bool
 
     /// Makes the session self-consistent: at least one profile and one space exist, and every
     /// space points at an existing profile. A version 1 space becomes a profile of its own,
-    /// named after the space and reusing its data store, so its logins carry over.
+    /// named after the space and reusing its data store, so its logins carry over. The global
+    /// favorites of a version 1 or 2 session go to the space that was selected (not to every
+    /// space), so nothing is duplicated.
     func normalized() -> SessionRecord {
         var result = self
         var profiles = self.profiles ?? []
@@ -94,13 +96,15 @@ struct SessionRecord: Codable, Sendable {
         if !result.spaces.contains(where: { $0.id == result.selectedSpaceID }) {
             result.selectedSpaceID = result.spaces.first?.id
         }
-        // Favorites used to be global: every space keeps a copy, so nothing disappears.
-        if !favorites.isEmpty {
-            for index in result.spaces.indices where result.spaces[index].favorites == nil {
-                result.spaces[index].favorites = favorites
+        if let legacy = result.favorites, !legacy.isEmpty,
+           let index = result.spaces.firstIndex(where: { $0.id == result.selectedSpaceID }) {
+            var owned = result.spaces[index].favorites ?? []
+            for favorite in legacy where !owned.contains(where: { $0.url == favorite.url }) {
+                owned.append(favorite)
             }
-            result.favorites = []
+            result.spaces[index].favorites = owned
         }
+        result.favorites = nil
         result.profiles = profiles
         result.version = Self.currentVersion
         return result
