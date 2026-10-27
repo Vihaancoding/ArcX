@@ -1,50 +1,55 @@
 import SwiftUI
-import WebKit
 
-/// A Space: a name, color, icon, its own tabs and its own persistent website data store.
+/// A Space: a name, color, icon and its own tabs. Its website data comes from its profile.
 @MainActor
 final class Space: ObservableObject, Identifiable {
     nonisolated static let palette = ["#7C5CFF", "#FF5C8A", "#FF8A3D", "#F5C542", "#3DD68C", "#2EB8E6", "#5C7CFF", "#8E8E93"]
 
+    /// Distinct default icons, handed out in order so no two spaces look alike in the space bar.
+    nonisolated static let icons = [
+        "sparkles", "leaf.fill", "flame.fill", "bolt.fill", "moon.stars.fill", "paintpalette.fill",
+        "cup.and.saucer.fill", "mountain.2.fill", "atom", "tortoise.fill", "hare.fill", "drop.fill"
+    ]
+
+    /// Older placeholder icons that read as generic; they are swapped for a distinct one.
+    nonisolated static let genericIcons: Set<String> = ["person.fill", "graduationcap.fill", "circle.fill"]
+
     let id: UUID
-    let dataStoreID: UUID
 
     @Published var name: String
     @Published var colorHex: String
     @Published var icon: String
+    @Published var profileID: UUID
     @Published var pinnedTabs: [BrowserTab]
     @Published var tabs: [BrowserTab]
     @Published var selectedTabID: UUID?
+    /// The favorite's tab this space is showing, if any. Favorite tabs belong to no space: spaces
+    /// on the same profile share one tab per favorite (see `BrowserState.favoriteTab`).
+    @Published var favoriteTab: BrowserTab?
 
-    /// Arc profile directory this space came from ("Default", "Profile 1", …), if imported.
-    var arcProfile: String?
-
-    private var cachedDataStore: WKWebsiteDataStore?
-
-    init(id: UUID = UUID(), name: String, colorHex: String, icon: String, dataStoreID: UUID = UUID(),
-         pinnedTabs: [BrowserTab] = [], tabs: [BrowserTab] = [], selectedTabID: UUID? = nil, arcProfile: String? = nil) {
+    init(id: UUID = UUID(), name: String, colorHex: String, icon: String, profileID: UUID,
+         pinnedTabs: [BrowserTab] = [], tabs: [BrowserTab] = [], selectedTabID: UUID? = nil) {
         self.id = id
         self.name = name
         self.colorHex = colorHex
         self.icon = icon
-        self.dataStoreID = dataStoreID
+        self.profileID = profileID
         self.pinnedTabs = pinnedTabs
         self.tabs = tabs
         self.selectedTabID = selectedTabID
-        self.arcProfile = arcProfile
     }
 
+    /// Expects a normalized record (see `SessionRecord.normalized()`), whose `profileID` is set.
     convenience init(record: SpaceRecord) {
         self.init(
             id: record.id,
             name: record.name,
             colorHex: record.colorHex,
             icon: record.icon,
-            dataStoreID: record.dataStoreID,
+            profileID: record.profileID ?? record.dataStoreID ?? UUID(),
             pinnedTabs: record.pinned.map { BrowserTab(record: $0, pinned: true) },
             tabs: record.tabs.map { BrowserTab(record: $0, pinned: false) },
-            selectedTabID: record.selectedTabID,
-            arcProfile: record.arcProfile
+            selectedTabID: record.selectedTabID
         )
     }
 
@@ -54,30 +59,18 @@ final class Space: ObservableObject, Identifiable {
             name: name,
             colorHex: colorHex,
             icon: icon,
-            dataStoreID: dataStoreID,
-            arcProfile: arcProfile,
+            profileID: profileID,
             pinned: pinnedTabs.map { $0.record },
             tabs: tabs.map { $0.record },
             selectedTabID: selectedTabID
         )
     }
 
-    /// Persistent, isolated cookies/storage for this space (macOS 14+ API).
-    var dataStore: WKWebsiteDataStore {
-        if let cachedDataStore { return cachedDataStore }
-        let store = WKWebsiteDataStore(forIdentifier: dataStoreID)
-        cachedDataStore = store
-        return store
-    }
-
-    func releaseDataStore() {
-        cachedDataStore = nil
-    }
-
     var allTabs: [BrowserTab] { pinnedTabs + tabs }
 
     var selectedTab: BrowserTab? {
         guard let selectedTabID else { return nil }
+        if let favoriteTab, favoriteTab.id == selectedTabID { return favoriteTab }
         return allTabs.first { $0.id == selectedTabID }
     }
 

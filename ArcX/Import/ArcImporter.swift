@@ -139,10 +139,17 @@ final class ArcImporter: ObservableObject {
             for profile in profileDirs {
                 let file = profile.url.appendingPathComponent("History")
                 guard FileManager.default.fileExists(atPath: file.path) else { continue }
+                // History stays with the matching ArcX profile; unmatched Arc profiles go to the first one.
+                let profileID = (state.profile(forArcProfile: profile.name, creating: false) ?? state.profiles.first)?.id
                 do {
-                    entries += try await Task.detached(priority: .userInitiated) {
+                    let read = try await Task.detached(priority: .userInitiated) {
                         try Self.readHistory(at: file)
                     }.value
+                    entries += read.map { entry in
+                        var entry = entry
+                        entry.profileID = profileID
+                        return entry
+                    }
                 } catch {
                     report.errors.append("History (\(profile.name)): \(error.localizedDescription)")
                 }
@@ -165,14 +172,17 @@ final class ArcImporter: ObservableObject {
             let space: Space
             if let existing = state.spaces.first(where: { $0.name.caseInsensitiveCompare(parsedSpace.name) == .orderedSame }) {
                 space = existing
+                state.adoptArcProfile(parsedSpace.profile, for: state.profile(for: existing))
                 mergedSpaces += 1
             } else {
                 let color = parsedSpace.colorHex ?? Space.palette[(state.spaces.count) % Space.palette.count]
-                space = Space(name: parsedSpace.name, colorHex: color, icon: SpaceIcon.validated(parsedSpace.icon))
+                // Spaces from the same Arc profile share one ArcX profile, as they did in Arc.
+                let profile = state.profile(forArcProfile: parsedSpace.profile, creating: true) ?? state.profiles[0]
+                space = Space(name: parsedSpace.name, colorHex: color, icon: SpaceIcon.validated(parsedSpace.icon),
+                              profileID: profile.id)
                 state.spaces.append(space)
                 createdSpaces += 1
             }
-            if space.arcProfile == nil { space.arcProfile = parsedSpace.profile }
 
             var known = Set(space.allTabs.compactMap { $0.url?.absoluteString })
             for tab in parsedSpace.pinned where known.insert(tab.url.absoluteString).inserted {
@@ -185,6 +195,8 @@ final class ArcImporter: ObservableObject {
                 openCount += 1
             }
         }
+
+        state.ensureDistinctSpaceIcons()
 
         var favoritesAdded = 0
         for favorite in parsed.favorites where !state.favorites.contains(where: { $0.url == favorite.url }) {
@@ -262,7 +274,7 @@ final class ArcImporter: ObservableObject {
             return
         }
 
-        let profiles = profileDirectories(in: folder, preferred: state.spaces.compactMap { $0.arcProfile })
+        let profiles = profileDirectories(in: folder, preferred: state.profiles.compactMap { $0.arcProfile })
 
         if passwords {
             status = "Importing passwords into the Keychain…"
@@ -283,7 +295,7 @@ final class ArcImporter: ObservableObject {
         }
 
         if cookies {
-            status = "Importing cookies into each space’s website data…"
+            status = "Importing cookies into each profile’s website data…"
             var imported = 0
             var skipped = 0
             for profile in profiles {
@@ -294,7 +306,7 @@ final class ArcImporter: ObservableObject {
                 guard let file = candidates.first(where: { FileManager.default.fileExists(atPath: $0.path) }) else { continue }
                 let stores = state.dataStores(forArcProfile: profile.name)
                 guard !stores.isEmpty else {
-                    report.skipped.append("Cookies from Arc profile “\(profile.name)”: no matching space was imported")
+                    report.skipped.append("Cookies from Arc profile “\(profile.name)”: no matching profile was imported")
                     continue
                 }
                 let outcome = await Task.detached(priority: .userInitiated) {

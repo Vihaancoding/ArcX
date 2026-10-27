@@ -26,7 +26,7 @@ final class CustomIconPersistenceTests: XCTestCase {
         let today = BrowserTab(url: URL(string: "https://news.example.com"), title: "News")
         today.customIcon = "🇯🇵"
         let space = Space(name: "Personal", colorHex: Space.palette[0], icon: "person.fill",
-                          pinnedTabs: [pinned], tabs: [today])
+                          profileID: UUID(), pinnedTabs: [pinned], tabs: [today])
         let session = SessionRecord(version: 1, spaces: [space.record], selectedSpaceID: space.id,
                                     favorites: [], sidebarVisible: true)
 
@@ -66,7 +66,7 @@ final class CustomIconPersistenceTests: XCTestCase {
         let tab = BrowserTab(url: URL(string: "https://example.com"), title: "Example")
         tab.customIcon = "airplane"
         tab.customIconColor = "#2EB8E6"
-        let space = Space(name: "Travel", colorHex: Space.palette[5], icon: "airplane", tabs: [tab])
+        let space = Space(name: "Travel", colorHex: Space.palette[5], icon: "airplane", profileID: UUID(), tabs: [tab])
         let session = SessionRecord(version: 1, spaces: [space.record], selectedSpaceID: space.id,
                                     favorites: [], sidebarVisible: true)
         // A throwaway file next to session.json, so the real session is never touched.

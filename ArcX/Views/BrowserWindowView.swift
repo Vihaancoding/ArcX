@@ -1,4 +1,5 @@
 import SwiftUI
+import AppKit
 
 /// Single unified window: translucent sidebar + rounded content surface.
 /// Responsive: wide windows get a full sidebar, medium ones a narrower one, and small
@@ -6,12 +7,16 @@ import SwiftUI
 struct BrowserWindowView: View {
     @EnvironmentObject private var state: BrowserState
     @State private var peekingSidebar = false
+    @State private var peekHovering = false
+    @State private var resizingSidebar = false
+    @AppStorage(DS.Sidebar.widthKey) private var preferredSidebarWidth = DS.Sidebar.defaultWidth
 
     var body: some View {
         GeometryReader { proxy in
             let width = proxy.size.width
             let compact = width < 860
-            let sidebarWidth: CGFloat = width >= 1240 ? 264 : 236
+            // The preferred width, but never more than 40% of the window.
+            let sidebarWidth = CGFloat(min(preferredSidebarWidth, max(DS.Sidebar.minWidth, width * 0.4)))
             let showsSidebar = state.sidebarVisible && !compact
 
             ZStack(alignment: .topLeading) {
@@ -20,22 +25,27 @@ struct BrowserWindowView: View {
                         SidebarView()
                             .environment(\.anchorsIconPicker, true)
                             .frame(width: sidebarWidth)
+                            .overlay(alignment: .trailing) {
+                                SidebarResizeHandle(width: $preferredSidebarWidth, isResizing: $resizingSidebar,
+                                                    current: sidebarWidth)
+                                    .offset(x: DS.Spacing.xs / 2)
+                            }
                             .transition(.move(edge: .leading).combined(with: .opacity))
                     }
-                    VStack(spacing: 0) {
-                        if !showsSidebar {
-                            CompactToolbar()
-                                .transition(.move(edge: .top).combined(with: .opacity))
-                        }
-                        MainContentView()
-                    }
-                    .padding(.top, showsSidebar ? DS.Spacing.xs : 0)
-                    .padding(.bottom, DS.Spacing.xs)
-                    .padding(.trailing, DS.Spacing.xs)
-                    .padding(.leading, showsSidebar ? 0 : DS.Spacing.xs)
+                    // No toolbar when the sidebar auto-hides: its controls live in the sidebar,
+                    // which slides out when you hover the left edge.
+                    MainContentView()
+                        .padding(.vertical, DS.Spacing.xs)
+                        .padding(.trailing, DS.Spacing.xs)
+                        .padding(.leading, showsSidebar ? 0 : DS.Spacing.xs)
                 }
 
                 if !showsSidebar {
+                    // The margin above the page is the only window chrome left: drag the window by it.
+                    WindowDragArea()
+                        .frame(height: DS.Spacing.xs)
+                        .frame(maxWidth: .infinity)
+
                     // Hover the left edge to reveal the sidebar as an overlay.
                     Color.clear
                         .frame(width: 6)
@@ -48,6 +58,10 @@ struct BrowserWindowView: View {
                     if peekingSidebar {
                         SidebarView()
                             .frame(width: sidebarWidth)
+                            .overlay(alignment: .trailing) {
+                                SidebarResizeHandle(width: $preferredSidebarWidth, isResizing: $resizingSidebar,
+                                                    current: sidebarWidth)
+                            }
                             .background(VisualEffectBackground(material: .menu, blendingMode: .withinWindow))
                             .clipShape(RoundedRectangle(cornerRadius: DS.Radius.panel, style: .continuous))
                             .overlay(
@@ -58,7 +72,9 @@ struct BrowserWindowView: View {
                             .padding(.vertical, DS.Spacing.xs)
                             .padding(.leading, DS.Spacing.xs)
                             .onHover { inside in
-                                if !inside { peekingSidebar = false }
+                                peekHovering = inside
+                                // Keep the overlay open while its edge is being dragged.
+                                if !inside && !resizingSidebar { peekingSidebar = false }
                             }
                             .transition(.move(edge: .leading).combined(with: .opacity))
                     }
@@ -73,6 +89,9 @@ struct BrowserWindowView: View {
                 }
             }
             .animation(DS.Motion.standard, value: showsSidebar)
+            // With the sidebar tucked away the traffic lights would sit on the page, so they
+            // only show with the sidebar (docked or peeking), like Arc.
+            .background(TrafficLights(visible: showsSidebar || peekingSidebar))
             // Without a docked sidebar there's no tab row to anchor a popover to.
             .sheet(isPresented: Binding(
                 get: { state.iconPickerTabID != nil && !showsSidebar },
@@ -103,6 +122,9 @@ struct BrowserWindowView: View {
         .onChange(of: state.sidebarVisible) {
             peekingSidebar = false
         }
+        .onChange(of: resizingSidebar) {
+            if !resizingSidebar && !peekHovering { peekingSidebar = false }
+        }
         .task {
             state.start()
             if UITestSupport.isActive {
@@ -113,8 +135,40 @@ struct BrowserWindowView: View {
     }
 }
 
-/// Window material with a barely-there wash of the current space's color, so spaces feel
-/// like different contexts of the same browser — not different apps.
+/// Invisible strip on the sidebar's right edge: drag to make the sidebar thinner or wider,
+/// double-click to reset.
+private struct SidebarResizeHandle: View {
+    @Binding var width: Double
+    @Binding var isResizing: Bool
+    let current: CGFloat
+    @State private var startWidth: Double?
+
+    var body: some View {
+        Color.clear
+            .frame(width: 8)
+            .frame(maxHeight: .infinity)
+            .contentShape(Rectangle())
+            .pointerStyle(.columnResize)
+            .gesture(
+                DragGesture(minimumDistance: 1, coordinateSpace: .global)
+                    .onChanged { value in
+                        let start = startWidth ?? Double(current)
+                        startWidth = start
+                        isResizing = true
+                        width = min(DS.Sidebar.maxWidth, max(DS.Sidebar.minWidth, start + value.translation.width))
+                    }
+                    .onEnded { _ in
+                        startWidth = nil
+                        isResizing = false
+                    }
+            )
+            .onTapGesture(count: 2) { width = DS.Sidebar.defaultWidth }
+            .help("Drag to resize the sidebar · double-click to reset")
+    }
+}
+
+/// Window material washed with the current space's theme color. The sidebar is the window
+/// background, so the whole sidebar takes on the space's tint.
 private struct WindowBackground: View {
     @EnvironmentObject private var state: BrowserState
 
@@ -128,39 +182,56 @@ private struct WindowBackground: View {
     }
 }
 
+/// Soft vertical gradient of the space color. Built from plain color fills (which animate)
+/// masked by fixed gradients, so switching spaces cross-fades the tint smoothly.
 struct SpaceTint: View {
     @ObservedObject var space: Space
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
-        space.color
-            .opacity(colorScheme == .dark ? 0.10 : 0.07)
-            .animation(.easeInOut(duration: 0.35), value: space.colorHex)
+        let dark = colorScheme == .dark
+        ZStack {
+            Rectangle()
+                .fill(space.color.opacity(dark ? DS.Tint.topDark : DS.Tint.topLight))
+                .mask(LinearGradient(colors: [.white, .white.opacity(0)], startPoint: .top, endPoint: .bottom))
+            Rectangle()
+                .fill(space.color.opacity(dark ? DS.Tint.bottomDark : DS.Tint.bottomLight))
+            if dark {
+                LinearGradient(colors: [.clear, .black.opacity(DS.Tint.shadeDark)], startPoint: .top, endPoint: .bottom)
+            }
+        }
+        .saturation(DS.Tint.saturation)
+        .animation(DS.Motion.tint, value: space.colorHex)
     }
 }
 
-/// Minimal floating toolbar used when the sidebar is hidden or the window is small.
-private struct CompactToolbar: View {
-    @EnvironmentObject private var state: BrowserState
+/// Shows or hides the window's close / minimize / zoom buttons.
+private struct TrafficLights: NSViewRepresentable {
+    let visible: Bool
 
-    var body: some View {
-        HStack(spacing: DS.Spacing.xxs) {
-            Color.clear.frame(width: 72, height: 1)
-            ToolbarIconButton(systemName: "sidebar.left", help: "Show Sidebar  ⌘S") {
-                state.toggleSidebar()
-            }
-            if let tab = state.selectedTab {
-                BackForwardButtons(tab: tab)
-            }
-            Spacer(minLength: DS.Spacing.sm)
-            AddressField(tab: state.selectedTab)
-                .frame(maxWidth: 460)
-            Spacer(minLength: DS.Spacing.sm)
-            ExtensionsButton(extensions: state.extensions)
-            Color.clear.frame(width: 72, height: 1)
+    func makeNSView(context: Context) -> TrafficLightsView {
+        TrafficLightsView()
+    }
+
+    func updateNSView(_ view: TrafficLightsView, context: Context) {
+        view.visible = visible
+    }
+}
+
+final class TrafficLightsView: NSView {
+    var visible = true {
+        didSet { if visible != oldValue { apply() } }
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        apply()
+    }
+
+    private func apply() {
+        guard let window else { return }
+        for kind in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
+            window.standardWindowButton(kind)?.isHidden = !visible
         }
-        .padding(.horizontal, DS.Spacing.xs)
-        .frame(height: 44)
-        .background(WindowDragArea())
     }
 }
