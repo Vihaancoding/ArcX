@@ -69,6 +69,17 @@ struct BrowserCommands: Commands {
             Divider()
             Button(state.splitTabID == nil ? "Open Split View" : "Close Split View") { state.toggleSplit() }
                 .keyboardShortcut("=", modifiers: [.control, .shift])
+            Button("Picture in Picture") { state.togglePictureInPicture() }
+                .keyboardShortcut("p", modifiers: [.command, .option])
+            Divider()
+            // Only enabled while a Peek is open, so pages keep Esc and ⌘O otherwise.
+            Button("Open Peek as Tab") { state.expandPeek() }
+                .keyboardShortcut("o")
+                .disabled(state.peekTab == nil)
+            Button("Close Peek") { state.closePeek() }
+                .keyboardShortcut(.escape, modifiers: [])
+                // The command bar handles its own Esc.
+                .disabled(state.peekTab == nil || state.commandBarVisible)
         }
 
         CommandMenu("History") {

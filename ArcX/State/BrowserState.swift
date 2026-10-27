@@ -63,6 +63,10 @@ final class BrowserState: ObservableObject {
     private var zoomHUDHovered = false
     private var zoomHUDHideItem: DispatchWorkItem?
 
+    /// The floating Peek over the current page, and the space whose website data it uses.
+    @Published private(set) var peekTab: BrowserTab?
+    private var peekSpaceID: UUID?
+
     /// The sidebar tab or favorite being dragged right now, recorded when the drag starts so
     /// drops can resolve it without waiting on the pasteboard. Cleared on drop, or on the next
     /// mouse-down / key-down if the drag was cancelled.
@@ -76,6 +80,7 @@ final class BrowserState: ObservableObject {
     let sleepManager = TabSleepManager()
     let swipe = SpaceSwipeController()
     let extensions = ExtensionManager()
+    let passwords = PasswordManager()
 
     private var saveWorkItem: DispatchWorkItem?
     private var historyDirty = false
@@ -107,6 +112,7 @@ final class BrowserState: ObservableObject {
         sleepManager.state = self
         swipe.state = self
         extensions.state = self
+        passwords.state = self
     }
 
     // MARK: Derived state
@@ -147,6 +153,13 @@ final class BrowserState: ObservableObject {
         return allHistory.filter { $0.profileID == current }
     }
 
+    /// The tab (or Peek) that owns a web view.
+    func tab(showing webView: WKWebView?) -> BrowserTab? {
+        guard let webView else { return nil }
+        if peekTab?.webView === webView { return peekTab }
+        return allTabs.first { $0.webView === webView }
+    }
+
     func space(containing tab: BrowserTab) -> Space? {
         spaces.first { space in space.allTabs.contains { $0 === tab } }
     }
@@ -154,6 +167,7 @@ final class BrowserState: ObservableObject {
     /// The profile whose storage the tab uses: its space's, or for a favorite tab, the one it was opened in.
     func profile(containing tab: BrowserTab) -> Profile? {
         if let space = space(containing: tab) { return profile(for: space) }
+        if tab === peekTab, let space = peekSpace { return profile(for: space) }
         return favoriteTabs.first { $0.value === tab }.flatMap { profile(withID: $0.key.profileID) }
     }
 
@@ -285,11 +299,12 @@ final class BrowserState: ObservableObject {
             configuration.userContentController.add(list)
         }
         extensions.configure(configuration)
+        passwords.install(in: configuration.userContentController)
         return configuration
     }
 
     func makeWebView(configuration: WKWebViewConfiguration) -> WKWebView {
-        let webView = WKWebView(frame: .zero, configuration: configuration)
+        let webView = BrowserWebView(frame: .zero, configuration: configuration)
         webView.allowsBackForwardNavigationGestures = true
         webView.allowsMagnification = true
         webView.isInspectable = true
@@ -381,10 +396,14 @@ final class BrowserState: ObservableObject {
         }
     }
 
+    func applyPasswordSettings() {
+        passwords.apply(to: (allTabs + [peekTab].compactMap { $0 }).compactMap(\.webView))
+    }
+
     func applyContentBlocker() {
         guard let list = contentBlocker.ruleList else { return }
         let enabled = contentBlocker.isEnabled
-        for tab in allTabs {
+        for tab in allTabs + [peekTab].compactMap({ $0 }) {
             guard let webView = tab.webView else { continue }
             let controller = webView.configuration.userContentController
             controller.remove(list)
@@ -409,6 +428,8 @@ final class BrowserState: ObservableObject {
             return
         }
         let previous = selectedTab
+        let previousSplit = splitTab
+        closePeek()
         if let previous, previous !== tab {
             previous.lastActive = Date()
             captureSnapshot(of: previous)
@@ -424,6 +445,10 @@ final class BrowserState: ObservableObject {
         }
         space.selectedTabID = tab.id
         wake(tab)
+        returnFromPictureInPicture(tab)
+        for hidden in [previous, previousSplit].compactMap({ $0 }) where hidden !== tab && !isVisible(hidden) {
+            autoEnterPictureInPicture(hidden)
+        }
         if previous !== tab { extensions.tabActivated(tab, previous: previous) }
         scheduleSave()
     }
@@ -481,7 +506,9 @@ final class BrowserState: ObservableObject {
 
     /// ⌘W. Like Arc, a pinned tab is unloaded rather than removed; Today tabs close.
     func closeSelectedTab() {
-        if let tab = selectedTab {
+        if peekTab != nil {
+            closePeek()
+        } else if let tab = selectedTab {
             if tab.isPinned || isFavoriteTab(tab) { unloadTab(tab) } else { closeTab(tab) }
         } else {
             NSApp.keyWindow?.performClose(nil)
@@ -1003,11 +1030,12 @@ final class BrowserState: ObservableObject {
         let from = spaces.firstIndex { $0.id == selectedSpaceID } ?? 0
         let to = spaces.firstIndex { $0 === space } ?? 0
         spaceTransitionEdge = to >= from ? .trailing : .leading
-        let previousTab = selectedTab
-        if let previous = previousTab {
+        let hidden = [selectedTab, splitTab].compactMap { $0 }
+        if let previous = selectedTab {
             previous.lastActive = Date()
             captureSnapshot(of: previous)
         }
+        closePeek()
         splitTabID = nil
         findBarVisible = false
         iconPickerTabID = nil
@@ -1015,8 +1043,10 @@ final class BrowserState: ObservableObject {
         selectedSpaceID = space.id
         if let tab = space.selectedTab {
             wake(tab)
-            extensions.tabActivated(tab, previous: previousTab)
+            returnFromPictureInPicture(tab)
+            extensions.tabActivated(tab, previous: hidden.first)
         }
+        hidden.forEach(autoEnterPictureInPicture)
         scheduleSave()
     }
 
@@ -1491,6 +1521,165 @@ final class BrowserState: ObservableObject {
             .joined(separator: "-")
             .trimmingCharacters(in: .whitespaces)
         return name.isEmpty ? "Page" : String(name.prefix(120))
+    }
+
+    // MARK: Peek
+
+    nonisolated static let peekFromPinnedKey = "peekLinksFromPinnedTabs"
+
+    /// Like Arc, links from a pinned or favorite tab to another site open in a Peek instead of
+    /// navigating that tab away.
+    func shouldPeek(_ url: URL?, from tab: BrowserTab) -> Bool {
+        guard tab.isPinned || isFavoriteTab(tab), tab !== peekTab, let url, let scheme = url.scheme?.lowercased(),
+              scheme == "http" || scheme == "https",
+              UserDefaults.standard.object(forKey: Self.peekFromPinnedKey) as? Bool ?? true else { return false }
+        return !URLParser.isSameSite(url, tab.url)
+    }
+
+    /// Opens `url` in a Peek using the website data of the opener's profile. Favorite tabs
+    /// belong to no space; they show in the current one, which shares their profile.
+    func openPeek(_ url: URL, from opener: BrowserTab?) {
+        guard let space = opener.flatMap({ self.space(containing: $0) }) ?? peekSpace ?? currentSpace else { return }
+        let webView = makeWebView(configuration: makeConfiguration(for: profile(for: space)))
+        showPeek(webView, url: url, space: space)
+        webView.load(URLRequest(url: url))
+    }
+
+    /// Shows a web view WebKit created for window.open (sized sign-in popups, "Open Link in Peek").
+    /// Returns false when the opener is the Peek itself, so the caller opens a tab instead.
+    @discardableResult
+    func adoptPeek(_ webView: WKWebView, opener: BrowserTab, url: URL?) -> Bool {
+        guard opener !== peekTab, let space = space(containing: opener) ?? currentSpace else { return false }
+        showPeek(webView, url: url, space: space)
+        return true
+    }
+
+    private var peekSpace: Space? {
+        guard let peekSpaceID else { return nil }
+        return spaces.first { $0.id == peekSpaceID }
+    }
+
+    private func showPeek(_ webView: WKWebView, url: URL?, space: Space) {
+        closePeek()
+        let tab = BrowserTab(url: url, title: url?.host() ?? "")
+        install(webView, on: tab)
+        peekSpaceID = space.id
+        withAnimation(DS.Motion.surface) { peekTab = tab }
+    }
+
+    func closePeek() {
+        guard let tab = peekTab else { return }
+        withAnimation(DS.Motion.quick) { peekTab = nil }
+        peekSpaceID = nil
+        tab.webView?.stopLoading()
+        Task { @MainActor [tab] in
+            // Let the card fade out with its page still showing, then free the web view.
+            try? await Task.sleep(for: .milliseconds(250))
+            tab.detachWebView()
+        }
+    }
+
+    /// Turns the Peek into a regular Today tab, keeping its page and back/forward history.
+    func expandPeek() {
+        guard let tab = peekTab, let space = peekSpace ?? currentSpace else { return }
+        peekTab = nil
+        peekSpaceID = nil
+        space.tabs.insert(tab, at: 0)
+        withAnimation(DS.Motion.standard) { select(tab) }
+        scheduleSave()
+    }
+
+    // MARK: Picture in Picture
+
+    nonisolated static let autoPictureInPictureKey = "autoPictureInPicture"
+
+    /// Toggles the page's main video in or out of Picture in Picture. Returns "entered",
+    /// "exited" or "none".
+    nonisolated static let togglePictureInPictureScript = """
+    (() => {
+      const videos = Array.from(document.querySelectorAll('video'));
+      const inPiP = videos.filter((v) => v.webkitPresentationMode === 'picture-in-picture');
+      if (inPiP.length || document.pictureInPictureElement) {
+        inPiP.forEach((v) => v.webkitSetPresentationMode('inline'));
+        if (document.pictureInPictureElement) { document.exitPictureInPicture(); }
+        return 'exited';
+      }
+      const area = (v) => { const r = v.getBoundingClientRect(); return r.width * r.height; };
+      const candidates = videos.filter((v) => !v.disablePictureInPicture && v.readyState > 0 && area(v) > 0);
+      const playing = candidates.filter((v) => !v.paused && !v.ended);
+      const video = (playing.length ? playing : candidates).sort((a, b) => area(b) - area(a))[0];
+      if (!video) { return 'none'; }
+      if (video.webkitSupportsPresentationMode && video.webkitSupportsPresentationMode('picture-in-picture')) {
+        video.webkitSetPresentationMode('picture-in-picture');
+      } else {
+        video.requestPictureInPicture();
+      }
+      return 'entered';
+    })()
+    """
+
+    /// Only a video that is playing with sound and is reasonably large: not muted autoplay
+    /// loops or ads.
+    nonisolated static let autoPictureInPictureScript = """
+    (() => {
+      if (document.pictureInPictureElement) { return false; }
+      const area = (v) => { const r = v.getBoundingClientRect(); return r.width * r.height; };
+      const video = Array.from(document.querySelectorAll('video'))
+        .filter((v) => !v.paused && !v.ended && !v.muted && v.volume > 0 && !v.disablePictureInPicture &&
+          v.readyState > 2 && area(v) >= 200 * 120 && v.webkitPresentationMode !== 'picture-in-picture')
+        .sort((a, b) => area(b) - area(a))[0];
+      if (!video || !video.webkitSupportsPresentationMode || !video.webkitSupportsPresentationMode('picture-in-picture')) {
+        return false;
+      }
+      video.webkitSetPresentationMode('picture-in-picture');
+      return true;
+    })()
+    """
+
+    nonisolated static let exitPictureInPictureScript = """
+    (() => {
+      for (const v of document.querySelectorAll('video')) {
+        if (v.webkitPresentationMode === 'picture-in-picture') { v.webkitSetPresentationMode('inline'); }
+      }
+      if (document.pictureInPictureElement) { document.exitPictureInPicture(); }
+    })()
+    """
+
+    var autoPictureInPictureEnabled: Bool {
+        UserDefaults.standard.object(forKey: Self.autoPictureInPictureKey) as? Bool ?? true
+    }
+
+    /// ⌥⌘P: the focused tab (or the Peek) toggles Picture in Picture for its main video.
+    func togglePictureInPicture() {
+        guard let tab = peekTab ?? selectedTab, let webView = tab.webView else {
+            NSSound.beep()
+            return
+        }
+        webView.evaluateJavaScript(Self.togglePictureInPictureScript, in: nil, in: .defaultClient) { [weak tab] result in
+            let outcome = (try? result.get()) as? String
+            Task { @MainActor in
+                tab?.autoPictureInPicture = false
+                if outcome == nil || outcome == "none" { NSSound.beep() }
+            }
+        }
+    }
+
+    /// Switching away from a tab whose video is playing moves the video into Picture in Picture.
+    private func autoEnterPictureInPicture(_ tab: BrowserTab) {
+        guard autoPictureInPictureEnabled, let webView = tab.webView else { return }
+        webView.evaluateJavaScript(Self.autoPictureInPictureScript, in: nil, in: .defaultClient) { [weak tab] result in
+            let entered = (try? result.get()) as? Bool ?? false
+            Task { @MainActor in
+                if entered { tab?.autoPictureInPicture = true }
+            }
+        }
+    }
+
+    /// Coming back to a tab ArcX put into Picture in Picture puts the video back in the page.
+    private func returnFromPictureInPicture(_ tab: BrowserTab) {
+        guard tab.autoPictureInPicture else { return }
+        tab.autoPictureInPicture = false
+        tab.webView?.evaluateJavaScript(Self.exitPictureInPictureScript, in: nil, in: .defaultClient, completionHandler: nil)
     }
 
     // MARK: Find on page

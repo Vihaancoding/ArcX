@@ -276,6 +276,9 @@ struct CommandBarView: View {
             }
             add("Copy Link", "link", "⇧⌘C", keywords: "url share") { state.copyCurrentLink() }
             add("Find on Page", "doc.text.magnifyingglass", "⌘F", keywords: "search text") { state.showFindBar() }
+            add("Picture in Picture", "pip.enter", "⌥⌘P", keywords: "pip video float player") {
+                state.togglePictureInPicture()
+            }
             if tab.isPinned {
                 add("Back to Pinned URL", "arrow.uturn.backward", "⌥⌘R", keywords: "reset pinned home",
                     enabled: tab.hasLeftPinnedURL) {
@@ -316,6 +319,9 @@ struct CommandBarView: View {
             openWindow(id: "arc-import")
         }
         add("Tab Memory", "memorychip", "⌥⌘M", keywords: "debug sleep performance") { openWindow(id: "memory") }
+        add("Passwords…", "key", nil, keywords: "keychain autofill login sign in") {
+            NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil)
+        }
         add("Settings…", "gearshape", "⌘,", keywords: "preferences search engine") {
             NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil)
         }

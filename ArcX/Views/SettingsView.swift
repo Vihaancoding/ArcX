@@ -28,6 +28,8 @@ private struct GeneralSettingsView: View {
     @AppStorage(SearchEngine.defaultsKey) private var searchEngine = SearchEngine.google.rawValue
     @AppStorage(BrowserState.archiveHoursKey) private var archiveHours = BrowserState.defaultArchiveHours
     @AppStorage("quietSidebar") private var quietSidebar = true
+    @AppStorage(BrowserState.peekFromPinnedKey) private var peekFromPinned = true
+    @AppStorage(BrowserState.autoPictureInPictureKey) private var autoPictureInPicture = true
     @AppStorage(DS.Sidebar.widthKey) private var sidebarWidth = DS.Sidebar.defaultWidth
 
     private let options: [(String, Int)] = [
@@ -64,6 +66,18 @@ private struct GeneralSettingsView: View {
                     Text("Never").tag(0)
                 }
                 Text("Pinned tabs are never archived. Archived tabs can be reopened from History › Archived.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Section("Peek") {
+                Toggle("Open links from pinned and favorite tabs to other sites in Peek", isOn: $peekFromPinned)
+                Text("⇧-click any link, or right-click › Open Link in Peek, to preview it over the current page. Sign-in popups also open in a Peek. Press Esc to close it or ⌘O to keep it as a tab.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Section("Picture in Picture") {
+                Toggle("Automatically float videos when switching tabs", isOn: $autoPictureInPicture)
+                Text("A video playing with sound moves into Picture in Picture when you leave its tab, and back when you return. Press ⌥⌘P to toggle it yourself.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -329,53 +343,102 @@ private struct ImportSettingsView: View {
 }
 
 struct PasswordsSettingsView: View {
+    @EnvironmentObject private var state: BrowserState
+    @AppStorage(PasswordManager.enabledKey) private var enabled = true
     @State private var items: [KeychainStore.Item] = []
+    @State private var neverSave: [String] = []
+    @State private var search = ""
     @State private var copied: String?
     @State private var confirmDelete = false
 
+    private var filtered: [KeychainStore.Item] {
+        let needle = search.trimmingCharacters(in: .whitespaces).lowercased()
+        guard !needle.isEmpty else { return items }
+        return items.filter { $0.server.lowercased().contains(needle) || $0.account.lowercased().contains(needle) }
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Passwords imported by ArcX are stored in your macOS login Keychain. ArcX does not autofill forms (WKWebView has no public password-autofill API for third-party browsers) — copy a password when you need it. The clipboard is cleared after 60 seconds.")
+            Toggle("Offer to save passwords and fill them in sign-in forms", isOn: $enabled)
+            Text("Passwords are stored in your macOS login Keychain. A small script in an isolated content world (invisible to pages) notices sign-ins and lists your saved accounts under sign-in fields; a password reaches a page only when you pick an account, and only on the site it was saved for. Turning this off removes the script from pages you load afterwards.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
 
-            List(items) { item in
+            TextField("Search passwords", text: $search)
+                .textFieldStyle(.roundedBorder)
+
+            List(filtered) { item in
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(item.server)
-                        Text(item.account).font(.caption).foregroundStyle(.secondary)
+                        Text(item.account.isEmpty ? "(no username)" : item.account)
+                            .font(.caption).foregroundStyle(.secondary)
                     }
                     Spacer()
                     Button(copied == item.id ? "Copied" : "Copy Password") { copy(item) }
                         .buttonStyle(.borderless)
+                    Button {
+                        KeychainStore.delete(item)
+                        reload()
+                    } label: {
+                        Image(systemName: "trash")
+                    }
+                    .buttonStyle(.borderless)
+                    .help("Delete this password")
                 }
             }
             .overlay {
-                if items.isEmpty {
-                    Text("No imported passwords.").foregroundStyle(.secondary)
+                if filtered.isEmpty {
+                    Text(items.isEmpty ? "No saved passwords." : "No matches.").foregroundStyle(.secondary)
+                }
+            }
+
+            if !neverSave.isEmpty {
+                Text("Never saved for")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        ForEach(neverSave, id: \.self) { host in
+                            Button {
+                                state.passwords.allowSaving(for: host)
+                                reload()
+                            } label: {
+                                Label(host, systemImage: "xmark.circle.fill")
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                            .help("Offer to save passwords on \(host) again")
+                        }
+                    }
                 }
             }
 
             HStack {
                 Button("Refresh") { reload() }
                 Spacer()
-                Button("Delete All Imported Passwords…", role: .destructive) { confirmDelete = true }
+                Button("Delete All Passwords…", role: .destructive) { confirmDelete = true }
                     .disabled(items.isEmpty)
             }
+            Text("Copied passwords are cleared from the clipboard after 60 seconds.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
         }
         .padding(16)
         .onAppear(perform: reload)
-        .confirmationDialog("Delete all passwords ArcX imported into the Keychain?", isPresented: $confirmDelete) {
+        .onChange(of: enabled) { state.applyPasswordSettings() }
+        .confirmationDialog("Delete all passwords ArcX saved or imported into the Keychain?", isPresented: $confirmDelete) {
             Button("Delete", role: .destructive) {
-                KeychainStore.deleteAllImported()
+                KeychainStore.deleteAll()
                 reload()
             }
         }
     }
 
     private func reload() {
-        items = KeychainStore.listImported()
+        items = KeychainStore.listAll()
+        neverSave = state.passwords.neverSaveHosts
     }
 
     private func copy(_ item: KeychainStore.Item) {

@@ -32,6 +32,8 @@ final class BrowserTab: ObservableObject, Identifiable {
     /// Compressed (JPEG-backed) snapshot shown while the tab sleeps or wakes up.
     @Published var snapshot: NSImage?
     @Published var showSnapshotOverlay = false
+    /// "Save password?" offer after a sign-in on this tab.
+    @Published var passwordPrompt: PasswordPrompt?
 
     @Published private(set) var webView: WKWebView?
 
@@ -42,6 +44,9 @@ final class BrowserTab: ObservableObject, Identifiable {
     var lastActive = Date()
     var sleptAt: Date?
     var activeDownloads = 0
+    /// ArcX moved this tab's video into Picture in Picture when you switched away; switching
+    /// back brings it home.
+    var autoPictureInPicture = false
 
     private var controller: WebViewController?
 
