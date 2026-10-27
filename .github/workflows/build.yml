@@ -44,6 +44,11 @@ jobs:
             grep -E "error:|XCTAssert|failed" test.log | sort -u | head -30 | while IFS= read -r line; do echo "::error::${line:0:900}"; done
             exit 1
           fi
+      - name: Crash reports
+        if: always()
+        run: |
+          python3 scripts/crash_summary.py | while IFS= read -r line; do echo "::error::${line:0:900}"; done
+          true
       - name: Export screenshots
         if: always()
         run: |
