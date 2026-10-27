@@ -80,6 +80,7 @@ final class BrowserState: ObservableObject {
     let swipe = SpaceSwipeController()
     let extensions = ExtensionManager()
     let passwords = PasswordManager()
+    let passkeys = PasskeyManager()
 
     private var saveWorkItem: DispatchWorkItem?
     private var historyDirty = false
@@ -402,6 +403,7 @@ final class BrowserState: ObservableObject {
         }
         extensions.configure(configuration)
         passwords.install(in: configuration.userContentController)
+        passkeys.install(in: configuration.userContentController)
         return configuration
     }
 
@@ -508,7 +510,14 @@ final class BrowserState: ObservableObject {
     }
 
     func applyPasswordSettings() {
-        passwords.apply(to: (allTabs + [peekTab].compactMap { $0 }).compactMap(\.webView))
+        let webViews = (allTabs + [peekTab].compactMap { $0 }).compactMap(\.webView)
+        passwords.apply(to: webViews)
+        // apply(to:) clears every user script, so put the passkey script back.
+        for webView in webViews {
+            let controller = webView.configuration.userContentController
+            passkeys.uninstall(from: controller)
+            passkeys.install(in: controller)
+        }
     }
 
     func applyContentBlocker() {

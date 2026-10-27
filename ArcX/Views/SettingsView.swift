@@ -16,8 +16,10 @@ struct SettingsView: View {
                 .tabItem { Label("Import", systemImage: "square.and.arrow.down") }
             PasswordsSettingsView()
                 .tabItem { Label("Passwords", systemImage: "key") }
+            PasskeysSettingsView()
+                .tabItem { Label("Passkeys", systemImage: "person.badge.key") }
         }
-        .frame(width: 560, height: 560)
+        .frame(width: 640, height: 560)
     }
 }
 
@@ -452,5 +454,74 @@ struct PasswordsSettingsView: View {
                 NSPasteboard.general.clearContents()
             }
         }
+    }
+}
+
+struct PasskeysSettingsView: View {
+    @State private var passkeys: [Passkey] = []
+    @State private var confirmDelete: Passkey?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if PasskeyManager.systemPasskeysAvailable {
+                Text("This build of ArcX can use your iCloud Keychain passkeys directly, through WebKit. Passkeys ArcX created earlier are listed below.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                Text("ArcX creates and uses passkeys itself, stored on this Mac (in the Secure Enclave where available) and confirmed with Touch ID or your Mac’s password. They work only in ArcX: passkeys in iCloud Keychain or on your phone can’t be used here, so add a new passkey in a site’s security settings while signed in with ArcX.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            List(passkeys) { passkey in
+                HStack {
+                    Image(systemName: "person.badge.key.fill")
+                        .foregroundStyle(Color.accentColor)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(passkey.rpID)
+                        Text(passkey.userName.isEmpty ? passkey.displayName : passkey.userName)
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Text(passkey.created, style: .date)
+                        .font(.caption).foregroundStyle(.secondary)
+                    Button {
+                        confirmDelete = passkey
+                    } label: {
+                        Image(systemName: "trash")
+                    }
+                    .buttonStyle(.borderless)
+                    .help("Delete this passkey")
+                }
+            }
+            .overlay {
+                if passkeys.isEmpty {
+                    Text("No passkeys yet.").foregroundStyle(.secondary)
+                }
+            }
+
+            Text("Deleting a passkey here doesn’t remove it from the website’s account. Remove it in the site’s security settings too.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(16)
+        .onAppear(perform: reload)
+        .confirmationDialog("Delete the passkey for \(confirmDelete?.rpID ?? "")?",
+                            isPresented: Binding(get: { confirmDelete != nil }, set: { if !$0 { confirmDelete = nil } })) {
+            Button("Delete", role: .destructive) {
+                if let passkey = confirmDelete { PasskeyStore.delete(passkey) }
+                confirmDelete = nil
+                reload()
+            }
+        } message: {
+            Text("You won’t be able to sign in with it in ArcX anymore.")
+        }
+    }
+
+    private func reload() {
+        passkeys = PasskeyStore.all()
     }
 }
