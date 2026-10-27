@@ -671,7 +671,7 @@ final class BrowserState: ObservableObject {
         withAnimation(DS.Motion.quick) {
             tab.customIcon = value
             tab.customIconColor = tint
-            if let url = tab.url, let space = space(containing: tab) {
+            if let url = tab.url, let space = self.space(containing: tab) {
                 for index in space.favorites.indices where FavoriteMatch.matches(space.favorites[index].url, url) {
                     space.favorites[index].customIcon = value
                     space.favorites[index].customIconColor = tint
