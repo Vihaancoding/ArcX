@@ -12,11 +12,21 @@ final class FavoritesUITests: XCTestCase {
         app.launchArguments = ["-ArcXUITest", "-ArcXScenario", "favorites"]
         app.launch()
         app.activate()
+        // The first launch of a test session sometimes has no window yet; retry once.
+        if !app.windows.firstMatch.waitForExistence(timeout: 15) {
+            app.terminate()
+            app.launch()
+            app.activate()
+            _ = app.windows.firstMatch.waitForExistence(timeout: 15)
+        }
     }
 
     override func tearDownWithError() throws {
         // Always keep the final state and the accessibility tree, to explain a failure.
-        attachScreenshot("fav final state")
+        let screen = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        screen.name = "fav final screen"
+        screen.lifetime = .keepAlways
+        add(screen)
         let tree = XCTAttachment(string: app.debugDescription)
         tree.name = "fav accessibility tree"
         tree.lifetime = .keepAlways

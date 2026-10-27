@@ -17,6 +17,9 @@ final class VisualAuditUITests: XCTestCase {
         // The app resizes its window shortly after launch; let layout, favicons and tabs settle.
         _ = element("space-Personal").waitForExistence(timeout: 20)
         pause(4)
+        // Park the pointer over the page, so no tooltip or window-zoom popover gets captured.
+        app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.6)).hover()
+        pause(1)
     }
 
     override func tearDownWithError() throws {

@@ -380,24 +380,33 @@ private struct FavoritesGrid: View {
     let showsDropOutline: Bool
     @State private var targeted = false
 
-    private let columns = Array(repeating: GridItem(.flexible(), spacing: DS.Spacing.xs),
-                                count: DS.Sidebar.tileColumns)
-
     /// Tiles have a fixed height, so the grid's height is known without measuring it.
     private var gridHeight: CGFloat {
         let rows = (space.favorites.count + DS.Sidebar.tileColumns - 1) / DS.Sidebar.tileColumns
         return CGFloat(rows) * DS.Sidebar.tileHeight + CGFloat(max(rows - 1, 0)) * DS.Spacing.xs
     }
 
+    /// Two tiles per row; an odd last favorite takes the whole row rather than leaving a hole.
     private var grid: some View {
-        LazyVGrid(columns: columns, spacing: DS.Spacing.xs) {
-            ForEach(space.favorites) { favorite in
-                if let tab = space.selectedTab {
-                    ActiveFavoriteTile(favorite: favorite, space: space, tab: tab)
-                } else {
-                    FavoriteTile(favorite: favorite, space: space, isActive: false)
+        let favorites = space.favorites
+        let columns = DS.Sidebar.tileColumns
+        return VStack(spacing: DS.Spacing.xs) {
+            ForEach(Array(stride(from: 0, to: favorites.count, by: columns)), id: \.self) { start in
+                HStack(spacing: DS.Spacing.xs) {
+                    ForEach(favorites[start..<min(start + columns, favorites.count)]) { favorite in
+                        tile(favorite)
+                    }
                 }
             }
+        }
+    }
+
+    @ViewBuilder
+    private func tile(_ favorite: Bookmark) -> some View {
+        if let tab = space.selectedTab {
+            ActiveFavoriteTile(favorite: favorite, space: space, tab: tab)
+        } else {
+            FavoriteTile(favorite: favorite, space: space, isActive: false)
         }
     }
 
@@ -613,7 +622,7 @@ private struct SpaceTabList: View {
                 }
                 .onAppear {
                     // A long list opens on the current tab instead of the top.
-                    if let id = space.selectedTabID { proxy.scrollTo(id, anchor: .center) }
+                    if let id = space.selectedTabID { proxy.scrollTo(id) }
                 }
         }
     }
