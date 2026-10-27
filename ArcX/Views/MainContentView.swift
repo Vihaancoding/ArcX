@@ -18,6 +18,14 @@ struct MainContentView: View {
                 StartPageView()
             }
         }
+        .overlay(alignment: .topTrailing) {
+            if state.zoomHUDVisible, let tab = state.selectedTab {
+                ZoomHUD(tab: tab)
+                    .padding(DS.Spacing.sm)
+                    .transition(.opacity.combined(with: .scale(scale: 0.95, anchor: .topTrailing)))
+            }
+        }
+        .animation(DS.Motion.quick, value: state.zoomHUDVisible)
         .overlay {
             if let peek = state.peekTab {
                 PeekOverlay(tab: peek)
@@ -133,6 +141,36 @@ struct TabPane: View {
             .animation(DS.Motion.quick, value: tab.passwordPrompt?.id)
         }
         .onAppear { state.wake(tab) }
+    }
+}
+
+/// Chrome-style zoom capsule shown briefly after ⌘= / ⌘- / ⌘0.
+private struct ZoomHUD: View {
+    @EnvironmentObject private var state: BrowserState
+    @ObservedObject var tab: BrowserTab
+
+    var body: some View {
+        HStack(spacing: DS.Spacing.xs) {
+            Text("\(Int((tab.zoom * 100).rounded()))%")
+                .monospacedDigit()
+                .frame(minWidth: 40, alignment: .leading)
+            Button { state.zoomOut() } label: { Image(systemName: "minus").frame(width: 20, height: 20) }
+                .help("Zoom Out  ⌘-")
+            Button { state.zoomIn() } label: { Image(systemName: "plus").frame(width: 20, height: 20) }
+                .help("Zoom In  ⌘=")
+            Button("Reset") { state.resetZoom() }
+                .disabled(abs(tab.zoom - 1) < 0.001)
+                .help("Actual Size  ⌘0")
+        }
+        .buttonStyle(.borderless)
+        .font(.system(size: 12, weight: .medium))
+        .padding(.horizontal, DS.Spacing.sm)
+        .frame(height: 32)
+        .background(.regularMaterial, in: Capsule())
+        .overlay(Capsule().strokeBorder(DS.Palette.hairline, lineWidth: 0.5))
+        .shadow(color: DS.Palette.shadow, radius: 8, y: 2)
+        .onHover { state.setZoomHUDHovered($0) }
+        .onDisappear { state.setZoomHUDHovered(false) }
     }
 }
 

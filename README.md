@@ -72,14 +72,37 @@ your free *Personal Team* (Xcode › Settings › Accounts › add your Apple ID
   for an emoji, or reset to the website icon. The icon shows in the sidebar, favorites, command bar,
   split-view headers and the start page. It is saved with the session and kept when a tab is moved,
   pinned, duplicated, archived or reopened with ⇧⌘T.
+* **Pinned tabs remember where they were pinned.** Like Arc, once a pinned tab navigates away from
+  its pinned URL, the sidebar shows a "/" before its title and its icon turns into a back arrow on
+  hover: click it (or ⌥⌘R, or *Back to Pinned URL* in the context menu) to go back. ⌘W on a pinned tab
+  unloads it and resets it to its pinned URL. *Set Pinned URL to This Page* makes the current page the new home.
+* **Zoom** uses Safari's steps (50%–300%) and is remembered per site, like Chrome: every tab on that
+  site follows. A small capsule with − / + / Reset appears after each zoom change, and the address
+  field shows the level when it isn't 100% (click it for the controls). Reset all sites in Settings › Privacy.
+* **Print and save.** ⌘P prints (with preview, paper size and scaling), *Page Setup…*, *Export as PDF…*
+  (paginated), *Save Page As…* (⇧⌘S, a `.webarchive` with images and styles) and *Reload From Origin* (⇧⌘R).
+* **Extensions (macOS 15.4+).** ArcX hosts web extensions with WebKit's own `WKWebExtension` engine, the
+  one Safari uses. Add an unpacked folder with `manifest.json`, a `.zip`, a Chrome `.crx`, or an app that
+  contains a Safari extension (Settings › Extensions, or the command bar). Content scripts, background
+  service workers, toolbar popups, `tabs`, `storage` and messaging work; native messaging and
+  Chrome-only APIs don't. Extensions open from the puzzle-piece button next to Back/Forward.
+  ArcX lists the permissions an extension asks for before adding it, and copies its files into its
+  own container, so the original folder can be deleted.
+* **Rename tabs.** Double-click a tab in the sidebar (or right-click › *Rename Tab…*, the ⋯ menu,
+  Tabs › Rename Tab…, or the command bar) and type a name. Return saves, Escape cancels. The name
+  stays when the page title changes, and is kept when the tab is pinned, moved, duplicated, archived
+  or reopened. Clear the name, or choose *Use Page Title*, to go back to the page's title.
 * **Today tabs** are archived after 12 hours of inactivity by default. Change this in Settings, or
   use the space header's "⋯" menu. Archived tabs can be restored from History › Archived.
 * **Command bar (⌘T / ⌘L / ⌘K).** Results are grouped as Suggestions, Tabs, Spaces, Bookmarks,
   History and Commands, and it is fully keyboard-driven.
 * **Start page.** A greeting, one search field, space chips, pinned destinations and recent sites.
 * **Responsive.** The sidebar defaults to 264 pt; drag its right edge (or use Settings › Appearance)
-  to make it 200–420 pt, capped at 40% of the window. Below 860 pt the sidebar
-  becomes a hover overlay, and a compact floating toolbar appears.
+  to make it 200–420 pt, capped at 40% of the window.
+* **Auto-hiding sidebar.** Hide the sidebar (⌘S), or make the window narrower than 860 pt, and the
+  page fills the window with no toolbar. Hover the left edge and the sidebar slides out with
+  everything in it: sidebar toggle, back, forward, reload, extensions, the URL pill and your tabs.
+  The traffic lights hide with it. The thin margin above the page still drags the window.
 * **Peek.** ⇧-click a link, or right-click › *Open Link in Peek*, to open it in a floating card over
   the current page. Links from pinned and favorite tabs to other sites and sized sign-in popups ("Sign in with…")
   open there too, so `window.opener` keeps working. Click outside, press Esc or ⌘W to close it; press ⌘O
@@ -111,6 +134,8 @@ Not possible in this build: dragging tabs into *another window*, because ArcX is
 | Pin / unpin tab, copy link | ⌘D, ⇧⌘C |
 | Find on page / next / previous | ⌘F / ⌘G / ⇧⌘G |
 | Zoom in / out / actual size | ⌘= / ⌘- / ⌘0 |
+| Print / save page as / reload from origin | ⌘P / ⇧⌘S / ⇧⌘R |
+| Back to pinned URL | ⌥⌘R |
 | Back / forward / reload / stop | ⌘[ / ⌘] / ⌘R / ⌘. |
 | Split view | ⌃⇧= |
 | Peek a link / keep Peek as tab / close Peek | ⇧-click / ⌘O / Esc |
@@ -127,7 +152,8 @@ ArcX/
   State/      BrowserState (view model), TabSleepManager
   Web/        WebViewRepresentable (+ WebViewController: WKNavigationDelegate, WKUIDelegate),
               BrowserWebView (link context menu), DownloadManager (WKDownloadDelegate),
-              ContentBlocker (WKContentRuleList), PasswordManager (save + autofill)
+              ContentBlocker (WKContentRuleList), PasswordManager (save + autofill),
+              ExtensionManager (WKWebExtensionController + tab/window adapters)
   Views/      Sidebar, CommandBar, MainContent (split view, find bar), Peek, PasswordPrompt, Settings,
               History, MemoryDebug, ArcImport, SpaceSwitcher (+ downloads popover)
   Import/     ArcImporter, ArcSidebarParser, SQLite wrapper, ChromiumDecryptor, KeychainStore
@@ -137,7 +163,8 @@ ArcX/
 The tab model is `BrowserTab` and not `Tab`, because SwiftUI on macOS 15 already has a `Tab` type.
 
 Data is stored in `~/Library/Containers/local.arcx.browser/Data/Library/Application Support/ArcX/`
-(`session.json` with profiles and spaces, `history.json`, `bookmarks.json`, `archive.json`). Each
+(`session.json` with profiles and spaces, `history.json`, `bookmarks.json`, `archive.json`, `extensions.json`,
+and the extensions' files in `Extensions/`). Each
 Profile has its own persistent `WKWebsiteDataStore(forIdentifier:)`, keyed by the profile's id, and
 every tab's web view uses its space's profile store. Sessions from before profiles turn each space
 into a profile of its own that keeps the space's old data store, so nobody is signed out.
@@ -147,7 +174,8 @@ into a profile of its own that keeps the space's old data store, so nobody is si
 * **Stock WKWebView only.** No private API and no Chromium flags. Apart from the password script
   below, the only JavaScript ArcX runs is one-off `evaluateJavaScript` calls. These run on events (read
   the favicon link after load, read/restore scroll position, check or toggle Picture in Picture).
-  Nothing polls.
+  Nothing polls. (Extensions you add run their own content scripts through WebKit's extension
+  engine; with none installed, nothing is injected.)
 * **Password script.** Saving and autofill use one small user script in its own `WKContentWorld`
   ("ArcXPasswords"). Pages can't see its variables or message handler. It only listens for focus,
   submit, click and Enter events, and draws the account list in a closed shadow root that accepts
@@ -197,8 +225,7 @@ switch away from a few tabs. Then press *Run Sleep Check Now*, or wait. In Activ
 
 ### What can't be imported
 
-* **Extensions.** Chrome extensions can't run in WKWebView. WebKit also has no public API for a
-  third-party browser to host Safari Web Extensions.
+* **Extensions.** Arc doesn't export them. Add each one again in Settings › Extensions (see below).
 * **Boosts.** These are Arc-specific page modifications. Re-creating them would mean injecting user
   scripts, which ArcX deliberately avoids.
 * **Easels and Notes.** These are Arc-only formats.

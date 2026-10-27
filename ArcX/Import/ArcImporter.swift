@@ -15,7 +15,7 @@ struct ImportReport {
 @MainActor
 final class ArcImporter: ObservableObject {
     nonisolated static let notImportable = [
-        "Extensions — Chrome extensions can’t run in WKWebView, and WebKit has no public API for third-party browsers to host Safari Web Extensions.",
+        "Extensions — Arc doesn’t export them. Add each one again in Settings › Extensions (unpacked folder, .zip or .crx, macOS 15.4+).",
         "Boosts — Arc-specific CSS/JS page modifications. Re-creating them would require injecting user scripts, which ArcX deliberately avoids.",
         "Easels and Notes — Arc-only document formats with no WebKit equivalent.",
         "Split-view layouts — the tabs are imported individually; re-open split view with ⌃⇧=.",

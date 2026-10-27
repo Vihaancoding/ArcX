@@ -75,19 +75,30 @@ private struct SpaceSwipeArea: View {
 
 // MARK: - Toolbar
 
-/// Nav row: sidebar toggle, back, forward, reload.
+/// Nav row: sidebar toggle, back, forward, reload. Also the only toolbar while the sidebar
+/// auto-hides: it comes along when the sidebar slides out.
 private struct SidebarToolbar: View {
     @EnvironmentObject private var state: BrowserState
+    /// True in the docked sidebar, false in the overlay that slides out from the left edge.
+    @Environment(\.anchorsIconPicker) private var isDocked
 
     var body: some View {
         HStack(spacing: 2) {
             // Room for the window's traffic lights.
             Color.clear.frame(width: 72, height: 1)
             Spacer(minLength: 0)
-            ToolbarIconButton(systemName: "sidebar.left", help: "Hide Sidebar  ⌘S") {
-                state.toggleSidebar()
+            if isDocked {
+                ToolbarIconButton(systemName: "sidebar.left", help: "Hide Sidebar  ⌘S") {
+                    state.toggleSidebar()
+                }
+            } else if !state.sidebarVisible {
+                // Peeking from auto-hide: dock it again. (A window too narrow to dock has no toggle.)
+                ToolbarIconButton(systemName: "sidebar.left", help: "Keep Sidebar Open  ⌘S") {
+                    state.toggleSidebar()
+                }
             }
             NavigationButtons(tab: state.selectedTab)
+            ExtensionsButton(extensions: state.extensions)
         }
         .padding(.horizontal, DS.Sidebar.gap - 4)
         .frame(height: 40)
@@ -202,6 +213,9 @@ struct AddressField: View {
             .buttonStyle(.plain)
             .help("Search or enter website  ⌘L")
 
+            if let tab {
+                ZoomBadge(tab: tab)
+            }
             if tab?.url != nil {
                 PillIconButton(systemName: "link", help: "Copy Link  ⇧⌘C") {
                     state.copyCurrentLink()
@@ -230,11 +244,6 @@ private struct AddressLabel: View {
                 .lineLimit(1)
                 .truncationMode(.middle)
             Spacer(minLength: 0)
-            if tab.zoom != 1 {
-                Text("\(Int((tab.zoom * 100).rounded()))%")
-                    .font(DS.Font.sidebarAction)
-                    .foregroundStyle(DS.Palette.textSecondary)
-            }
         }
     }
 
@@ -244,6 +253,29 @@ private struct AddressLabel: View {
             return host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
         }
         return url.absoluteString
+    }
+}
+
+/// "125%" in the address field when the page isn't at actual size. Click for the zoom controls.
+private struct ZoomBadge: View {
+    @EnvironmentObject private var state: BrowserState
+    @ObservedObject var tab: BrowserTab
+
+    var body: some View {
+        if abs(tab.zoom - 1) > 0.001 {
+            Button {
+                state.showZoomHUD()
+            } label: {
+                Text("\(Int((tab.zoom * 100).rounded()))%")
+                    .font(DS.Font.secondary)
+                    .monospacedDigit()
+                    .foregroundStyle(DS.Palette.textTertiary)
+                    .padding(.horizontal, 4)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help("Zoom  ⌘= / ⌘- · ⌘0 for actual size")
+        }
     }
 }
 
@@ -291,20 +323,43 @@ struct SiteControlsMenu: View {
                     Label(tab.isPinned ? "Unpin Tab" : "Pin Tab", systemImage: tab.isPinned ? "pin.slash" : "pin")
                 }
                 Button { state.addToFavorites(tab) } label: { Label("Add to Favorites", systemImage: "star") }
+                Button { state.beginRename(tab) } label: { Label("Rename Tab…", systemImage: "pencil") }
                 Button { state.showIconPicker(for: tab) } label: { Label("Change Icon…", systemImage: "face.smiling") }
                 Button { state.toggleSplit() } label: {
                     Label(state.splitTabID == nil ? "Open Split View" : "Close Split View", systemImage: "rectangle.split.2x1")
                 }
                 Divider()
-                Button { state.showFindBar() } label: { Label("Find on Page…", systemImage: "magnifyingglass") }
-                Menu {
-                    Button("Zoom In") { state.zoom(step: 0.1) }
-                    Button("Zoom Out") { state.zoom(step: -0.1) }
-                    Button("Actual Size") { state.zoom(step: nil) }
-                } label: {
-                    Label("Zoom", systemImage: "plus.magnifyingglass")
+                if tab.isPinned {
+                    Button { state.resetPinnedTab(tab) } label: {
+                        Label("Back to Pinned URL", systemImage: "arrow.uturn.backward")
+                    }
+                    .disabled(!tab.hasLeftPinnedURL)
                 }
                 Divider()
+                Button { state.showFindBar() } label: { Label("Find on Page…", systemImage: "magnifyingglass") }
+                Menu {
+                    Button("Zoom In") { state.zoomIn() }
+                    Button("Zoom Out") { state.zoomOut() }
+                    Button("Actual Size") { state.resetZoom() }
+                } label: {
+                    Label("Zoom (\(Int((tab.zoom * 100).rounded()))%)", systemImage: "plus.magnifyingglass")
+                }
+                Button { state.printPage() } label: { Label("Print…", systemImage: "printer") }
+                Button { state.exportPDF() } label: { Label("Export as PDF…", systemImage: "doc.richtext") }
+                Button { state.savePageAs() } label: { Label("Save Page As…", systemImage: "square.and.arrow.down") }
+                Divider()
+            }
+            if !state.extensions.installed.isEmpty {
+                Menu {
+                    ForEach(state.extensions.toolbarItems(for: state.selectedTab)) { item in
+                        Button(item.badge.isEmpty ? item.name : "\(item.name)  ·  \(item.badge)") {
+                            state.extensions.performAction(item.id, tab: state.selectedTab)
+                        }
+                        .disabled(!item.isEnabled)
+                    }
+                } label: {
+                    Label("Extensions", systemImage: "puzzlepiece.extension")
+                }
             }
             Button { openWindow(id: "history") } label: { Label("History & Bookmarks", systemImage: "clock") }
             SettingsLink { Label("Settings…", systemImage: "gearshape") }
@@ -544,10 +599,13 @@ private struct SpaceTabList: View {
                 .onChange(of: state.iconPickerTabID) { _, id in
                     revealRow(id, proxy: proxy)
                 }
+                .onChange(of: state.renamingTabID) { _, id in
+                    revealRow(id, proxy: proxy)
+                }
         }
     }
 
-    /// Makes sure the row a "Change Icon…" popover anchors to is expanded and on screen.
+    /// Makes sure the row being edited (icon picker or rename) is expanded and on screen.
     private func revealRow(_ id: UUID?, proxy: ScrollViewProxy) {
         guard let id, let tab = space.allTabs.first(where: { $0.id == id }) else { return }
         if let folder = tab.folder, collapsedFolders.contains(folder) {
@@ -883,6 +941,9 @@ struct TabRow: View {
     @State private var hovering = false
     @State private var dropTargeted = false
 
+    /// Inline editing only happens in the docked sidebar; elsewhere a sheet edits the name.
+    private var isRenaming: Bool { anchorsIconPicker && state.renamingTabID == tab.id }
+
     private var showsIconPicker: Binding<Bool> {
         Binding(
             get: { anchorsIconPicker && state.iconPickerTabID == tab.id },
@@ -892,21 +953,36 @@ struct TabRow: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            TabIconView(tab: tab, size: DS.Sidebar.favicon)
-                .opacity(tab.isAsleep && !isSelected ? 0.7 : 1)
-                .saturation(tab.isAsleep && !isSelected ? 0.6 : 1)
-            Text(tab.displayTitle)
-                .font(DS.Font.tabTitle)
-                .foregroundStyle(DS.Palette.textPrimary)
-                .lineLimit(1)
-                .truncationMode(.tail)
+            if tab.hasLeftPinnedURL {
+                PinnedResetButton(tab: tab, dimmed: tab.isAsleep && !isSelected)
+            } else {
+                TabIconView(tab: tab, size: DS.Sidebar.favicon)
+                    .opacity(tab.isAsleep && !isSelected ? 0.7 : 1)
+                    .saturation(tab.isAsleep && !isSelected ? 0.6 : 1)
+            }
+            if tab.hasLeftPinnedURL {
+                // Arc's "/": this pinned tab is somewhere other than its pinned page.
+                Text("/")
+                    .font(DS.Font.tabTitle)
+                    .foregroundStyle(DS.Palette.textTertiary)
+                    .padding(.horizontal, -4)
+            }
+            if isRenaming {
+                TabNameField(tab: tab)
+            } else {
+                Text(tab.displayTitle)
+                    .font(DS.Font.tabTitle)
+                    .foregroundStyle(DS.Palette.textPrimary)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+            }
             Spacer(minLength: DS.Spacing.xxs)
             if isSplitPartner {
                 Image(systemName: "rectangle.split.2x1")
                     .font(.system(size: 10))
                     .foregroundStyle(DS.Palette.textTertiary)
             }
-            if hovering {
+            if hovering && !isRenaming {
                 Button {
                     withAnimation(DS.Motion.standard) { state.closeTab(tab) }
                 } label: {
@@ -949,8 +1025,13 @@ struct TabRow: View {
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
         .onTapGesture {
+            guard !isRenaming else { return }
             withAnimation(DS.Motion.quick) { state.select(tab) }
         }
+        // Simultaneous, so a single click still selects right away.
+        .simultaneousGesture(TapGesture(count: 2).onEnded {
+            if anchorsIconPicker { state.beginRename(tab) }
+        })
         .onDrag {
             TabDrag.itemProvider(for: tab, state: state)
         } preview: {
@@ -972,6 +1053,108 @@ struct TabRow: View {
     }
 }
 
+/// Inline name editor in a tab row. Return saves, Escape cancels, clicking elsewhere saves.
+/// Clearing the name goes back to the page title.
+private struct TabNameField: View {
+    @EnvironmentObject private var state: BrowserState
+    @ObservedObject var tab: BrowserTab
+    @State private var text = ""
+    @State private var cancelled = false
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        TextField(tab.pageTitle, text: $text)
+            .textFieldStyle(.plain)
+            .font(DS.Font.rowEmphasized)
+            .foregroundStyle(DS.Palette.textPrimary)
+            .focused($focused)
+            .onSubmit { state.rename(tab, to: text) }
+            .onExitCommand {
+                cancelled = true
+                state.cancelRename()
+            }
+            .onChange(of: focused) { _, isFocused in
+                if !isFocused && !cancelled && state.renamingTabID == tab.id {
+                    state.rename(tab, to: text)
+                }
+            }
+            .onAppear {
+                text = tab.displayTitle
+                focused = true
+            }
+            .accessibilityIdentifier("rename-tab-field")
+    }
+}
+
+/// Used when there's no docked sidebar to edit in (sidebar hidden or window too narrow).
+struct RenameTabSheet: View {
+    @EnvironmentObject private var state: BrowserState
+    @ObservedObject var tab: BrowserTab
+    @State private var text = ""
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: DS.Spacing.md) {
+            Text("Rename Tab")
+                .font(DS.Font.title)
+            TextField(tab.pageTitle, text: $text)
+                .textFieldStyle(.roundedBorder)
+                .frame(width: 320)
+                .onSubmit { state.rename(tab, to: text) }
+            HStack {
+                if tab.customTitle != nil {
+                    Button("Use Page Title") { state.rename(tab, to: nil) }
+                }
+                Spacer()
+                Button("Cancel", role: .cancel) { state.cancelRename() }
+                    .keyboardShortcut(.cancelAction)
+                Button("Rename") { state.rename(tab, to: text) }
+                    .keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(DS.Spacing.lg)
+        .onAppear { text = tab.displayTitle }
+    }
+}
+
+/// A pinned tab's icon once it has left its pinned page. Hovering turns it into a
+/// "back" arrow; clicking takes the tab back to the pinned URL (Arc's reset).
+private struct PinnedResetButton: View {
+    @EnvironmentObject private var state: BrowserState
+    @ObservedObject var tab: BrowserTab
+    let dimmed: Bool
+    @State private var hovering = false
+
+    var body: some View {
+        Button {
+            withAnimation(DS.Motion.quick) { state.resetPinnedTab(tab) }
+        } label: {
+            ZStack {
+                if hovering {
+                    Image(systemName: "arrow.uturn.backward")
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundStyle(DS.Palette.textSecondary)
+                        .frame(width: 18, height: 18)
+                        .background(Circle().fill(DS.Palette.itemHover))
+                        .transition(.opacity)
+                } else {
+                    TabIconView(tab: tab, size: 16)
+                        .opacity(dimmed ? 0.6 : 1)
+                        .saturation(dimmed ? 0.5 : 1)
+                        .transition(.opacity)
+                }
+            }
+            .frame(width: 18, height: 18)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .animation(DS.Motion.hover, value: hovering)
+        .help("Back to pinned URL: \(tab.pinnedURL?.host() ?? "")")
+        .accessibilityLabel("Back to Pinned URL")
+        .accessibilityIdentifier("reset-pinned-" + tab.displayTitle)
+    }
+}
+
 /// Compact, native context menu with clear groups.
 struct TabContextMenu: View {
     @EnvironmentObject private var state: BrowserState
@@ -983,7 +1166,23 @@ struct TabContextMenu: View {
         } label: {
             Label(tab.isPinned ? "Unpin Tab" : "Pin Tab", systemImage: tab.isPinned ? "pin.slash" : "pin")
         }
+        if tab.isPinned {
+            Button {
+                withAnimation(DS.Motion.quick) { state.resetPinnedTab(tab) }
+            } label: {
+                Label("Back to Pinned URL", systemImage: "arrow.uturn.backward")
+            }
+            .disabled(!tab.hasLeftPinnedURL)
+            Button { state.setPinnedURLToCurrentPage(tab) } label: {
+                Label("Set Pinned URL to This Page", systemImage: "pin.circle")
+            }
+            .disabled(!tab.hasLeftPinnedURL)
+        }
         Button { state.addToFavorites(tab) } label: { Label("Add to Favorites", systemImage: "star") }
+        Button { state.beginRename(tab) } label: { Label("Rename Tab…", systemImage: "pencil") }
+        if tab.customTitle != nil {
+            Button { state.rename(tab, to: nil) } label: { Label("Use Page Title", systemImage: "arrow.counterclockwise") }
+        }
         Button { state.showIconPicker(for: tab) } label: { Label("Change Icon…", systemImage: "face.smiling") }
         if tab !== state.selectedTab, state.space(containing: tab) === state.currentSpace {
             Button { state.openSplit(with: tab) } label: { Label("Open in Split View", systemImage: "rectangle.split.2x1") }

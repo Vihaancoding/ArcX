@@ -16,6 +16,10 @@ struct TabRecord: Codable, Identifiable, Sendable {
     var customIcon: String?
     /// "#RRGGBB" tint for an SF Symbol custom icon.
     var customIconColor: String?
+    /// Where a pinned tab returns to when it is reset (nil for Today tabs).
+    var pinnedURL: URL?
+    /// Name the user gave the tab; shown instead of the page title.
+    var customTitle: String?
 }
 
 struct ProfileRecord: Codable, Identifiable, Hashable, Sendable {
@@ -120,4 +124,5 @@ struct ArchivedTab: Codable, Identifiable, Hashable, Sendable {
     var archivedAt: Date
     var customIcon: String?
     var customIconColor: String?
+    var customTitle: String?
 }
