@@ -38,6 +38,40 @@ final class TabLifecycleTests: XCTestCase {
         return box
     }
 
+    // Controls: if a plain WKWebView is not released in this environment either, the tab tests below
+    // measure WebKit, not ArcX. Each step adds one piece of ArcX's own setup.
+
+    func testControlPlainWebViewIsReleased() {
+        let box = WeakWebView()
+        autoreleasepool { box.value = WKWebView(frame: .zero, configuration: WKWebViewConfiguration()) }
+        XCTAssertTrue(waitUntil(20) { box.isGone }, "A bare WKWebView should be released")
+    }
+
+    func testControlArcXConfiguredWebViewIsReleased() throws {
+        let state = makeState()
+        let profile = try XCTUnwrap(state.profiles.first)
+        let box = WeakWebView()
+        autoreleasepool {
+            let webView = state.makeWebView(configuration: state.makeConfiguration(for: profile))
+            box.value = webView
+        }
+        XCTAssertTrue(waitUntil(20) { box.isGone }, "A web view built with ArcX's configuration should be released")
+    }
+
+    func testControlAttachedAndDetachedWebViewIsReleased() throws {
+        let state = makeState()
+        let profile = try XCTUnwrap(state.profiles.first)
+        let tab = BrowserTab(url: nil, title: "Control")
+        let box = WeakWebView()
+        autoreleasepool {
+            let webView = state.makeWebView(configuration: state.makeConfiguration(for: profile))
+            tab.attach(webView: webView, controller: WebViewController(tab: tab, state: state))
+            box.value = webView
+            tab.detachWebView()
+        }
+        XCTAssertTrue(waitUntil(20) { box.isGone }, "Attaching ArcX's controller and detaching it should release the view")
+    }
+
     func testSleepingATabReleasesItsWebViewAndKeepsItsPage() throws {
         let state = makeState()
         let tab = try XCTUnwrap(state.newTab(url: localPage, select: false))
