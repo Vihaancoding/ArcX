@@ -322,3 +322,19 @@ extension View {
         modifier(FloatingSurface(radius: radius, fill: fill, shadowRadius: shadowRadius))
     }
 }
+
+extension View {
+    /// Fades the leading and trailing edges of a horizontally scrolling strip, so content that
+    /// continues past the edge dissolves instead of being cut through the middle of an icon.
+    func horizontalEdgeFade(_ width: CGFloat = 10) -> some View {
+        mask {
+            HStack(spacing: 0) {
+                LinearGradient(colors: [.clear, .black], startPoint: .leading, endPoint: .trailing)
+                    .frame(width: width)
+                Rectangle()
+                LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing)
+                    .frame(width: width)
+            }
+        }
+    }
+}

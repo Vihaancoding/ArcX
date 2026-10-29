@@ -48,7 +48,13 @@ struct StartPageView: View {
                 // Centered while it fits; scrolls instead of clipping with many spaces.
                 ViewThatFits(in: .horizontal) {
                     spaceChips
-                    ScrollView(.horizontal, showsIndicators: false) { spaceChips }
+                    ScrollViewReader { proxy in
+                        ScrollView(.horizontal, showsIndicators: false) { spaceChips }
+                            .horizontalEdgeFade(16)
+                            .onAppear {
+                                if let id = state.currentSpace?.id { proxy.scrollTo(id, anchor: .center) }
+                            }
+                    }
                 }
                 .frame(maxWidth: 520)
                 .padding(.top, DS.Spacing.lg)
@@ -68,6 +74,7 @@ struct StartPageView: View {
         HStack(spacing: DS.Spacing.xs) {
             ForEach(state.spaces) { space in
                 SpaceChip(space: space, isCurrent: space.id == state.currentSpace?.id)
+                    .id(space.id)
             }
         }
     }

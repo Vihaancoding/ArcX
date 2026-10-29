@@ -102,6 +102,7 @@ struct SpaceBar: View {
             spaceRow
             ScrollViewReader { proxy in
                 ScrollView(.horizontal, showsIndicators: false) { spaceRow }
+                    .horizontalEdgeFade()
                     .onAppear {
                         if let id = state.currentSpace?.id { proxy.scrollTo(id, anchor: .center) }
                     }
@@ -261,7 +262,7 @@ struct SpaceEditorView: View {
             VStack(alignment: .leading, spacing: DS.Spacing.xs) {
                 Text("Icon").font(.subheadline).foregroundStyle(.secondary)
                 LazyVGrid(columns: Array(repeating: GridItem(.fixed(30), spacing: DS.Spacing.xxs), count: 8),
-                          spacing: DS.Spacing.xxs) {
+                          alignment: .leading, spacing: DS.Spacing.xxs) {
                     ForEach(Self.symbols, id: \.self) { symbol in
                         SymbolCell(symbol: symbol, color: Color(hex: colorHex) ?? .accentColor,
                                    isSelected: icon == symbol && emoji.isEmpty) {
