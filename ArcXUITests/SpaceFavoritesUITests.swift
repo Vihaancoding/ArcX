@@ -14,6 +14,15 @@ final class SpaceFavoritesUITests: XCTestCase {
     }
 
     override func tearDownWithError() throws {
+        // The final state, whatever happened: a failed step is then easy to explain.
+        let screen = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        screen.name = "space favorites final screen"
+        screen.lifetime = .keepAlways
+        add(screen)
+        let tree = XCTAttachment(string: app.debugDescription)
+        tree.name = "space favorites final tree"
+        tree.lifetime = .keepAlways
+        add(tree)
         app?.terminate()
     }
 
