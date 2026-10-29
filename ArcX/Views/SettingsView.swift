@@ -66,7 +66,7 @@ private struct GeneralSettingsView: View {
                     Text("30 days").tag(24 * 30)
                     Text("Never").tag(0)
                 }
-                Text("Pinned tabs are never archived. Archived tabs are kept in the Library (the books button in the sidebar) and under History › Archived, where you can reopen them.")
+                Text("Pinned tabs are never archived. Archived tabs are kept in the Library (the archive button at the bottom of the sidebar) and under History › Archived, where you can reopen them.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }

@@ -379,10 +379,12 @@ enum ErrorPage {
         <html><head><meta charset="utf-8"><meta name="color-scheme" content="light dark">
         <title>Can’t open page</title>
         <style>
-        body { font: 15px -apple-system, sans-serif; display: flex; align-items: center; justify-content: center; height: 85vh; color: GrayText; }
-        main { max-width: 480px; text-align: center; }
-        h1 { font-size: 22px; color: CanvasText; font-weight: 600; }
-        a { color: #7C5CFF; }
+        :root { --secondary: #5f5f66; --accent: #5b3fd6; }
+        @media (prefers-color-scheme: dark) { :root { --secondary: #a3a3ab; --accent: #a99bff; } }
+        body { font: 15px -apple-system, sans-serif; display: flex; align-items: center; justify-content: center; height: 85vh; color: var(--secondary); }
+        main { max-width: 480px; text-align: center; line-height: 1.45; }
+        h1 { font-size: 22px; color: CanvasText; font-weight: 600; margin-bottom: 8px; }
+        a { color: var(--accent); font-weight: 500; }
         code { font-size: 12px; word-break: break-all; }
         </style></head>
         <body><main>

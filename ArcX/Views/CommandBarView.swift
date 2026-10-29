@@ -16,6 +16,11 @@ struct CommandBarView: View {
     /// When the arrow keys last moved the highlight. Rows scrolling under a resting pointer must
     /// not steal it back, which made the highlight jump while arrowing through a long list.
     @State private var lastKeyNavigation = Date.distantPast
+    /// Where the pointer was when the bar opened. Opening the bar under a resting pointer must
+    /// not highlight the row beneath it (Enter would then run the wrong result); hover only
+    /// counts once the pointer has actually moved.
+    @State private var pointerOrigin = NSEvent.mouseLocation
+    @State private var pointerMoved = false
 
     init(initialText: String, opensNewTab: Bool, scope: CommandBarScope) {
         self.opensNewTab = opensNewTab
@@ -86,9 +91,12 @@ struct CommandBarView: View {
                                             .id(item.id)
                                             .onTapGesture { activate(flat, at: index) }
                                             .onHover { inside in
-                                                if inside, Date().timeIntervalSince(lastKeyNavigation) > 0.25 {
-                                                    highlighted = index
+                                                guard inside, Date().timeIntervalSince(lastKeyNavigation) > 0.25 else { return }
+                                                if !pointerMoved {
+                                                    let now = NSEvent.mouseLocation
+                                                    pointerMoved = abs(now.x - pointerOrigin.x) + abs(now.y - pointerOrigin.y) > 3
                                                 }
+                                                if pointerMoved { highlighted = index }
                                             }
                                     }
                                 }

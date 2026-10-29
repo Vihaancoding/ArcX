@@ -81,7 +81,7 @@ final class VisualAuditUITests: XCTestCase {
         app.typeKey(",", modifierFlags: .command)
         pause(2)
         shotScreen("a0 settings general")
-        for tab in ["Profiles", "Privacy", "Import", "Passwords"] {
+        for tab in ["Profiles", "Privacy", "Extensions", "Import", "Passwords", "Screen Time"] {
             let button = app.toolbars.buttons[tab].exists ? app.toolbars.buttons[tab] : app.buttons[tab]
             if button.exists { button.click(); pause(1.2) }
             shotScreen("a1 settings \(tab.lowercased())")
