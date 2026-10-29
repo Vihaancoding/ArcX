@@ -16,6 +16,8 @@ struct SettingsView: View {
                 .tabItem { Label("Import", systemImage: "square.and.arrow.down") }
             PasswordsSettingsView()
                 .tabItem { Label("Passwords", systemImage: "key") }
+            ScreenTimeSettingsView()
+                .tabItem { Label("Screen Time", systemImage: "hourglass") }
         }
         .frame(width: 560, height: 560)
     }

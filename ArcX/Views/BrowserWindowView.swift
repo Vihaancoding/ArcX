@@ -71,7 +71,7 @@ struct BrowserWindowView: View {
                             .clipShape(RoundedRectangle(cornerRadius: DS.Radius.panel, style: .continuous))
                             .overlay(
                                 RoundedRectangle(cornerRadius: DS.Radius.panel, style: .continuous)
-                                    .strokeBorder(DS.Palette.hairline, lineWidth: 0.5)
+                                    .strokeBorder(DS.Palette.floatingEdge, lineWidth: DS.Border.hairline)
                             )
                             .shadow(color: DS.Palette.shadow, radius: 20, x: 4)
                             .padding(.vertical, DS.Spacing.xs)
@@ -92,7 +92,7 @@ struct BrowserWindowView: View {
                                    opensNewTab: state.commandBarOpensNewTab,
                                    scope: state.commandBarScope)
                         .id(state.commandBarToken)
-                        .transition(.opacity.combined(with: .scale(scale: 0.97, anchor: .top)))
+                        .transition(.opacity.combined(with: .offset(y: -6)))
                 }
             }
             .animation(DS.Motion.standard, value: showsSidebar)

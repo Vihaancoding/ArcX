@@ -96,7 +96,10 @@ enum DS {
     /// (background → sidebar → content → floating → active item) is a step lighter.
     enum Palette {
         static let content = dynamic(light: NSColor(white: 1.0, alpha: 1), dark: NSColor(white: 0.135, alpha: 1))
-        static let floating = dynamic(light: NSColor(white: 0.995, alpha: 0.92), dark: NSColor(white: 0.17, alpha: 0.92))
+        static let floating = dynamic(light: NSColor(white: 0.995, alpha: 1), dark: NSColor(white: 0.17, alpha: 1))
+        /// Edge of a floating surface (command bar, Peek, cards): a touch firmer than a hairline,
+        /// since it separates the surface from arbitrary page content behind it.
+        static let floatingEdge = dynamic(light: NSColor(white: 0, alpha: 0.14), dark: NSColor(white: 1, alpha: 0.14))
         static let textPrimary = dynamic(light: NSColor(white: 0.12, alpha: 1), dark: NSColor(white: 0.93, alpha: 1))
         /// Unselected sidebar rows: clearly readable, one step quieter than the selected row.
         static let rowText = dynamic(light: NSColor(white: 0.22, alpha: 1), dark: NSColor(white: 0.84, alpha: 1))
@@ -290,7 +293,32 @@ struct SidebarTextButton: View {
         .help(help)
         .accessibilityLabel(title)
         .accessibilityHint(help)
+        .accessibilityIdentifier("sidebar-button-\(title.lowercased())")
         .onHover { hovering = $0 }
         .animation(DS.Motion.hover, value: hovering)
+    }
+}
+
+/// The one look for surfaces that float over the page: an opaque fill, a single hairline edge and
+/// a single shadow. No material, no second stroke, nothing translucent to stack.
+struct FloatingSurface: ViewModifier {
+    var radius: CGFloat = DS.Radius.floating
+    var fill: Color = DS.Palette.floating
+    var shadowRadius: CGFloat = 24
+
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        content
+            .background(fill, in: shape)
+            .clipShape(shape)
+            .overlay(shape.strokeBorder(DS.Palette.floatingEdge, lineWidth: DS.Border.hairline))
+            .shadow(color: DS.Palette.shadow, radius: shadowRadius, y: shadowRadius / 3)
+    }
+}
+
+extension View {
+    func floatingSurface(radius: CGFloat = DS.Radius.floating, fill: Color = DS.Palette.floating,
+                         shadowRadius: CGFloat = 24) -> some View {
+        modifier(FloatingSurface(radius: radius, fill: fill, shadowRadius: shadowRadius))
     }
 }

@@ -36,7 +36,7 @@ struct MainContentView: View {
         .clipShape(RoundedRectangle(cornerRadius: DS.Radius.panel, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: DS.Radius.panel, style: .continuous)
-                .strokeBorder(DS.Palette.hairline, lineWidth: 0.5)
+                .strokeBorder(DS.Palette.hairline, lineWidth: DS.Border.hairline)
         )
         .shadow(color: DS.Palette.shadow, radius: 3, y: 1)
         .animation(DS.Motion.quick, value: state.findBarVisible)
@@ -172,7 +172,7 @@ private struct ZoomHUD: View {
         .padding(.horizontal, DS.Spacing.sm)
         .frame(height: 32)
         .background(.regularMaterial, in: Capsule())
-        .overlay(Capsule().strokeBorder(DS.Palette.hairline, lineWidth: 0.5))
+        .overlay(Capsule().strokeBorder(DS.Palette.hairline, lineWidth: DS.Border.hairline))
         .shadow(color: DS.Palette.shadow, radius: 8, y: 2)
         .onHover { state.setZoomHUDHovered($0) }
         .onDisappear { state.setZoomHUDHovered(false) }

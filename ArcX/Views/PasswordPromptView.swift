@@ -71,12 +71,7 @@ struct PasswordPromptCard: View {
             }
             .padding(DS.Spacing.sm)
             .frame(width: 280)
-            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: DS.Radius.panel, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: DS.Radius.panel, style: .continuous)
-                    .strokeBorder(DS.Palette.hairline, lineWidth: 0.5)
-            )
-            .shadow(color: DS.Palette.shadow, radius: 18, y: 6)
+            .floatingSurface(radius: DS.Radius.panel, shadowRadius: 16)
             .padding(DS.Spacing.sm)
             .id(prompt.id)
             .transition(.move(edge: .top).combined(with: .opacity))

@@ -13,6 +13,9 @@ struct CommandBarView: View {
     @State private var text: String
     @State private var highlighted = 0
     @FocusState private var focused: Bool
+    /// When the arrow keys last moved the highlight. Rows scrolling under a resting pointer must
+    /// not steal it back, which made the highlight jump while arrowing through a long list.
+    @State private var lastKeyNavigation = Date.distantPast
 
     init(initialText: String, opensNewTab: Bool, scope: CommandBarScope) {
         self.opensNewTab = opensNewTab
@@ -33,7 +36,7 @@ struct CommandBarView: View {
             VStack(spacing: 0) {
                 HStack(spacing: DS.Spacing.sm) {
                     Image(systemName: scope == .spaces ? "square.stack" : "magnifyingglass")
-                        .font(.system(size: 16, weight: .regular))
+                        .font(.system(size: DS.Icon.toolbar + 3, weight: .regular))
                         .foregroundStyle(DS.Palette.textTertiary)
                     TextField(placeholder, text: $text)
                         .textFieldStyle(.plain)
@@ -50,6 +53,7 @@ struct CommandBarView: View {
                             move(-1, count: flat.count)
                             return .handled
                         }
+                        .accessibilityIdentifier("command-bar-field")
                     if !text.isEmpty {
                         Button {
                             text = ""
@@ -81,7 +85,11 @@ struct CommandBarView: View {
                                         CommandRow(item: item, highlighted: index == highlighted)
                                             .id(item.id)
                                             .onTapGesture { activate(flat, at: index) }
-                                            .onHover { inside in if inside { highlighted = index } }
+                                            .onHover { inside in
+                                                if inside, Date().timeIntervalSince(lastKeyNavigation) > 0.25 {
+                                                    highlighted = index
+                                                }
+                                            }
                                     }
                                 }
                             }
@@ -107,18 +115,14 @@ struct CommandBarView: View {
                         .frame(height: 56)
                 }
             }
-            .frame(width: 640)
-            // A near-opaque surface over a blur: the old half-transparent wash over a material
-            // let the page show through and made the results look hazy.
-            .background(DS.Palette.floating, in: RoundedRectangle(cornerRadius: DS.Radius.floating, style: .continuous))
-            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: DS.Radius.floating, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: DS.Radius.floating, style: .continuous)
-                    .strokeBorder(DS.Palette.hairline, lineWidth: 0.5)
-            )
-            .shadow(color: DS.Palette.shadow, radius: 28, y: 12)
-            .padding(.top, 104)
-            .animation(DS.Motion.quick, value: flat.map(\.id))
+            // Narrower windows shrink the bar instead of clipping it.
+            .frame(maxWidth: 640)
+            .floatingSurface()
+            .padding(.horizontal, DS.Spacing.xl)
+            .padding(.top, 96)
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel("Command bar")
+            .accessibilityIdentifier("command-bar")
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .onAppear { focused = true }
@@ -134,6 +138,7 @@ struct CommandBarView: View {
 
     private func move(_ delta: Int, count: Int) {
         guard count > 0 else { return }
+        lastKeyNavigation = Date()
         highlighted = (highlighted + delta + count) % count
     }
 
@@ -181,38 +186,43 @@ struct CommandBarView: View {
             return groups.filter { !$0.items.isEmpty }
         }
 
-        // Suggestions
-        var suggestions: [CommandItem] = []
-        if let url = URLParser.url(from: query) {
-            suggestions.append(CommandItem(id: "go:\(url.absoluteString)", section: .suggestions, title: url.absoluteString,
-                                           subtitle: "Open website", icon: "arrow.up.right", kind: .open(url)))
-            seenURLs.insert(url.absoluteString)
-        }
-        suggestions.append(CommandItem(id: "search:\(query)", section: .suggestions, title: query,
-                                       subtitle: "Search \(SearchEngine.current.name)", icon: "magnifyingglass",
-                                       kind: .open(URLParser.searchURL(for: query))))
-        groups.append(CommandResultGroup(section: .suggestions, items: suggestions))
-
         func matches(_ title: String, _ url: URL?) -> Bool {
             title.lowercased().contains(needle) || (url?.absoluteString.lowercased().contains(needle) ?? false)
         }
 
-        // Open tabs, all spaces.
-        let tabs = state.allTabs.filter { matches($0.displayTitle, $0.url) }.prefix(6)
-        tabs.forEach { if let url = $0.url { seenURLs.insert(url.absoluteString) } }
-        groups.append(CommandResultGroup(section: .tabs, items: tabs.map(tabItem)))
-
-        groups.append(CommandResultGroup(section: .spaces, items: spaceItems(matching: needle, includeCurrent: false)))
-
-        // Favorites and bookmarks.
-        var marks: [CommandItem] = []
-        for mark in state.favorites + state.bookmarks where marks.count < 4 && matches(mark.title, mark.url) {
-            guard seenURLs.insert(mark.url.absoluteString).inserted else { continue }
-            marks.append(CommandItem(id: "bm:\(mark.id)", section: .bookmarks, title: mark.title,
-                                     subtitle: mark.url.host() ?? mark.url.absoluteString, pageURL: mark.url,
-                                     kind: .open(mark.url)))
+        // The page you typed, when it is one: Enter should open it.
+        var goItems: [CommandItem] = []
+        if let url = URLParser.url(from: query) {
+            goItems.append(CommandItem(id: "go:\(url.absoluteString)", section: .suggestions, title: url.absoluteString,
+                                       subtitle: "Open website", icon: "arrow.up.right", kind: .open(url)))
+            seenURLs.insert(url.absoluteString)
         }
-        groups.append(CommandResultGroup(section: .bookmarks, items: marks))
+        let webItem = CommandItem(id: "search:\(query)", section: .web, title: query,
+                                  subtitle: "Search \(SearchEngine.current.name)", icon: "magnifyingglass",
+                                  kind: .open(URLParser.searchURL(for: query)))
+
+        // Open tabs, all spaces.
+        let tabs = Array(state.allTabs.filter { matches($0.displayTitle, $0.url) }.prefix(6))
+        tabs.forEach { if let url = $0.url { seenURLs.insert(url.absoluteString) } }
+
+        // This space's favorites, which open in the current tab like a click on them.
+        var favoriteItems: [CommandItem] = []
+        for favorite in state.favorites where favoriteItems.count < 4 && matches(favorite.title, favorite.url) {
+            guard seenURLs.insert(favorite.url.absoluteString).inserted else { continue }
+            favoriteItems.append(CommandItem(id: "fav:\(favorite.id)", section: .favorites, title: favorite.title,
+                                             subtitle: favorite.url.host() ?? favorite.url.absoluteString,
+                                             pageURL: favorite.url, customIcon: favorite.customIcon,
+                                             customIconColor: favorite.customIconColor,
+                                             kind: .run { state.openFavorite(favorite) }))
+        }
+
+        var bookmarkItems: [CommandItem] = []
+        for mark in state.bookmarks where bookmarkItems.count < 3 && matches(mark.title, mark.url) {
+            guard seenURLs.insert(mark.url.absoluteString).inserted else { continue }
+            bookmarkItems.append(CommandItem(id: "bm:\(mark.id)", section: .bookmarks, title: mark.title,
+                                             subtitle: mark.url.host() ?? mark.url.absoluteString, pageURL: mark.url,
+                                             kind: .open(mark.url)))
+        }
 
         // History, most recent first.
         var past: [CommandItem] = []
@@ -224,9 +234,26 @@ struct CommandBarView: View {
                                     subtitle: entry.url.host() ?? entry.url.absoluteString, pageURL: entry.url,
                                     kind: .open(entry.url)))
         }
-        groups.append(CommandResultGroup(section: .history, items: past))
 
+        // What Enter does: open a typed address; else jump to a tab or favorite whose name or
+        // site starts with what you typed; else search. The search row moves to the end only in
+        // the second case, so it never pushes a clear match down the list.
+        let strongMatch = tabs.contains { $0.displayTitle.lowercased().hasPrefix(needle) || ($0.url?.host()?.hasPrefix(needle) ?? false) }
+            || favoriteItems.contains { $0.title.lowercased().hasPrefix(needle) || ($0.subtitle?.hasPrefix(needle) ?? false) }
+
+        groups.append(CommandResultGroup(section: .suggestions, items: goItems))
+        if !strongMatch {
+            groups.append(CommandResultGroup(section: .web, items: [webItem]))
+        }
+        groups.append(CommandResultGroup(section: .tabs, items: tabs.map(tabItem)))
+        groups.append(CommandResultGroup(section: .favorites, items: favoriteItems))
+        groups.append(CommandResultGroup(section: .spaces, items: spaceItems(matching: needle, includeCurrent: false)))
+        groups.append(CommandResultGroup(section: .bookmarks, items: bookmarkItems))
+        groups.append(CommandResultGroup(section: .history, items: past))
         groups.append(CommandResultGroup(section: .commands, items: Array(commandItems(matching: needle).prefix(6))))
+        if strongMatch {
+            groups.append(CommandResultGroup(section: .web, items: [webItem]))
+        }
         return groups.filter { !$0.items.isEmpty }
     }
 
@@ -352,12 +379,14 @@ struct CommandBarView: View {
 
 struct CommandItem: Identifiable {
     enum Section: String {
-        case suggestions = "Suggestions"
-        case tabs = "Tabs"
+        case suggestions = "Go to"
+        case web = "Search the Web"
+        case tabs = "Open Tabs"
+        case favorites = "Favorites"
         case spaces = "Spaces"
         case bookmarks = "Bookmarks"
         case history = "History"
-        case commands = "Commands"
+        case commands = "Actions"
     }
 
     enum Kind {
@@ -393,21 +422,24 @@ private struct CommandRow: View {
     let item: CommandItem
     let highlighted: Bool
 
+    /// One line per result at one height, so rows never change size as categories come and go.
+    /// The secondary text (site, space, "Open website") sits beside the title and gives way first.
     var body: some View {
         HStack(spacing: DS.Spacing.sm) {
             icon
                 .frame(width: 18, height: 18)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(item.title)
-                    .font(DS.Font.body)
-                    .foregroundStyle(DS.Palette.textPrimary)
+            Text(item.title)
+                .font(DS.Font.body)
+                .foregroundStyle(DS.Palette.textPrimary)
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .layoutPriority(1)
+            if let subtitle = item.subtitle {
+                Text(subtitle)
+                    .font(DS.Font.secondary)
+                    .foregroundStyle(DS.Palette.textSecondary)
                     .lineLimit(1)
-                if let subtitle = item.subtitle {
-                    Text(subtitle)
-                        .font(DS.Font.secondary)
-                        .foregroundStyle(DS.Palette.textSecondary)
-                        .lineLimit(1)
-                }
+                    .truncationMode(.tail)
             }
             Spacer(minLength: DS.Spacing.xs)
             if let shortcut = item.shortcut {
@@ -417,31 +449,33 @@ private struct CommandRow: View {
                     .font(DS.Font.secondary)
                     .foregroundStyle(DS.Palette.textTertiary)
             }
-            if highlighted {
-                Image(systemName: "return")
-                    .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(DS.Palette.textTertiary)
-            }
+            Image(systemName: "return")
+                .font(.system(size: DS.Icon.micro + 1, weight: .semibold))
+                .foregroundStyle(DS.Palette.textTertiary)
+                .opacity(highlighted ? 1 : 0)
         }
         .padding(.horizontal, DS.Spacing.sm)
-        .frame(height: item.subtitle == nil ? 34 : 42)
+        .frame(height: 32)
         .background(
             RoundedRectangle(cornerRadius: DS.Radius.item, style: .continuous)
                 .fill(highlighted ? DS.Palette.itemSelected : Color.clear)
         )
         .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(highlighted ? [.isButton, .isSelected] : .isButton)
     }
 
     @ViewBuilder
     private var icon: some View {
         if let spaceIcon = item.spaceIcon {
-            SpaceIconView(icon: spaceIcon, color: item.spaceColor ?? .accentColor, size: 12)
+            SpaceIconView(icon: spaceIcon, color: item.spaceColor ?? .accentColor, size: DS.Icon.toolbar)
         } else if item.pageURL != nil {
             TabIconView(customIcon: item.customIcon, customIconColor: item.customIconColor,
-                        faviconURL: item.faviconURL, pageURL: item.pageURL, size: 16, fallbackText: item.title)
+                        faviconURL: item.faviconURL, pageURL: item.pageURL, size: DS.Sidebar.favicon,
+                        fallbackText: item.title)
         } else {
             Image(systemName: item.icon ?? "circle")
-                .font(.system(size: 13))
+                .font(.system(size: DS.Icon.toolbar, weight: .medium))
                 .foregroundStyle(DS.Palette.textSecondary)
         }
     }

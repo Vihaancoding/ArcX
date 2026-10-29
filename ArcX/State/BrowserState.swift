@@ -80,6 +80,11 @@ final class BrowserState: ObservableObject {
     let swipe = SpaceSwipeController()
     let extensions = ExtensionManager()
     let passwords = PasswordManager()
+    /// Browsing time, on this Mac only (see `ScreenTimeTracker` for what counts).
+    let screenTime = ScreenTimeStore(persists: !UITestSupport.isActive)
+    private(set) lazy var screenTimeTracker = ScreenTimeTracker(store: screenTime) { [weak self] in
+        self?.screenTimeContext() ?? ScreenTimeTracker.Context()
+    }
 
     private var saveWorkItem: DispatchWorkItem?
     private var historyDirty = false
@@ -196,6 +201,10 @@ final class BrowserState: ObservableObject {
         extensions.start()
         if let tab = selectedTab { wake(tab) }
         sleepManager.start()
+        screenTimeTracker.onGoalReached = { total in
+            Task { @MainActor in ScreenTimeReminder.post(total: total) }
+        }
+        screenTimeTracker.start()
         swipe.start()
         startDragEndMonitor()
         Task {
@@ -340,6 +349,19 @@ final class BrowserState: ObservableObject {
     func uiTestWakeSomeTabs() {
         guard UITestSupport.isActive, let space = currentSpace else { return }
         for tab in space.tabs.prefix(8) where tab.id != space.selectedTabID { wake(tab) }
+    }
+
+    /// What the Screen Time tracker needs to know right now.
+    private func screenTimeContext() -> ScreenTimeTracker.Context {
+        var context = ScreenTimeTracker.Context()
+        context.appIsActive = NSApp.isActive && !NSApp.isHidden
+        context.windowIsVisible = NSApp.windows.contains {
+            $0.isVisible && $0.canBecomeMain && $0.occlusionState.contains(.visible)
+        }
+        context.idleSeconds = CGEventSource.secondsSinceLastEventType(.combinedSessionState,
+                                                                      eventType: CGEventType(rawValue: ~0) ?? .null)
+        context.page = peekTab?.url ?? selectedTab?.url
+        return context
     }
 
     func scheduleSave() {
@@ -529,6 +551,7 @@ final class BrowserState: ObservableObject {
     // MARK: Tabs
 
     func select(_ tab: BrowserTab) {
+        defer { screenTimeTracker.refresh() }
         guard let space = owner(of: tab) else { return }
         let previous = selectedTab
         let previousSplit = splitTab
@@ -619,6 +642,7 @@ final class BrowserState: ObservableObject {
 
     /// Removes the tab, pinned or not. ⇧⌘T brings it back to the same place.
     func closeTab(_ tab: BrowserTab) {
+        defer { screenTimeTracker.refresh() }
         guard let space = space(containing: tab) else { return }
         let wasSelected = space.selectedTabID == tab.id
         if splitTabID == tab.id { splitTabID = nil }
@@ -649,6 +673,7 @@ final class BrowserState: ObservableObject {
     /// Frees a pinned tab's web view but keeps it pinned (Arc's ⌘W on a pinned tab). Like Arc,
     /// a tab that wandered off its pinned URL goes back there, so it reopens where it was pinned.
     func unloadTab(_ tab: BrowserTab) {
+        defer { screenTimeTracker.refresh() }
         guard let space = space(containing: tab) else { return }
         let wasSelected = space.selectedTabID == tab.id
         if splitTabID == tab.id { splitTabID = nil }
@@ -1122,6 +1147,7 @@ final class BrowserState: ObservableObject {
     /// `animated: false` is for a swipe that already slid the pages into place.
     func selectSpace(_ space: Space, animated: Bool = true) {
         guard space.id != selectedSpaceID else { return }
+        defer { screenTimeTracker.refresh() }
         let from = spaces.firstIndex { $0.id == selectedSpaceID } ?? 0
         let to = spaces.firstIndex { $0 === space } ?? 0
         spaceTransitionEdge = to >= from ? .trailing : .leading
@@ -1630,6 +1656,7 @@ final class BrowserState: ObservableObject {
 
     /// Opens `url` in a Peek using the website data of the opener's space's profile.
     func openPeek(_ url: URL, from opener: BrowserTab?) {
+        defer { screenTimeTracker.refresh() }
         guard let space = opener.flatMap({ self.owner(of: $0) }) ?? peekSpace ?? currentSpace else { return }
         let webView = makeWebView(configuration: makeConfiguration(for: profile(for: space)))
         showPeek(webView, url: url, space: space)
@@ -1659,6 +1686,7 @@ final class BrowserState: ObservableObject {
     }
 
     func closePeek() {
+        defer { screenTimeTracker.refresh() }
         guard let tab = peekTab else { return }
         withAnimation(DS.Motion.quick) { peekTab = nil }
         peekSpaceID = nil

@@ -151,7 +151,10 @@ final class WebViewController: NSObject, WKNavigationDelegate, WKUIDelegate {
         if loadChanged { tab.refreshLoadIndicator() }
         if tab.canGoBack != webView.canGoBack { tab.canGoBack = webView.canGoBack }
         if tab.canGoForward != webView.canGoForward { tab.canGoForward = webView.canGoForward }
-        if changed { state?.extensions.tabChanged(tab) }
+        if changed {
+            state?.extensions.tabChanged(tab)
+            state?.screenTimeTracker.refresh()
+        }
     }
 
     // MARK: WKNavigationDelegate
