@@ -51,26 +51,47 @@ private struct SpaceSwipeArea: View {
     @EnvironmentObject private var state: BrowserState
     @ObservedObject var swipe: SpaceSwipeController
     let favoritesLimit: CGFloat
+    /// Where the arriving page starts when a space is chosen (not swiped to), easing to 0.
+    @State private var entryOffset: CGFloat = 0
+    @State private var entryOpacity: Double = 1
 
     var body: some View {
         let width = swipe.pageWidth
         ZStack {
             ForEach(pages) { page in
                 SpacePageView(space: page.space, favoritesLimit: favoritesLimit)
-                    .offset(x: CGFloat(page.position) * width)
+                    .offset(x: CGFloat(page.position) * width + (page.position == 0 ? entryOffset : 0))
+                    .opacity(page.position == 0 ? entryOpacity : 1)
                     .allowsHitTesting(page.position == 0)
                     .accessibilityHidden(page.position != 0)
-                    .transition(.asymmetric(
-                        insertion: .move(edge: state.spaceTransitionEdge).combined(with: .opacity),
-                        removal: .opacity
-                    ))
             }
         }
         .offset(x: swipe.offset)
         .clipped()
-        // No `.animation(value:)` here: `selectSpace` runs the change inside one `withAnimation`,
-        // and a second animation source on the same change left the old page on screen after
-        // the sidebar was hidden and shown again (a stale page next to the new space's content).
+        .onChange(of: state.currentSpace?.id) { _, _ in beginEntry() }
+    }
+
+    /// Slides the new space's page in from the side it lies on. The page is placed at its start
+    /// in one update and eased to rest in the next, so it never shows at rest for a frame first.
+    private func beginEntry() {
+        guard state.animatesSpaceChange, !DS.Motion.reducesMotion else {
+            entryOffset = 0
+            entryOpacity = 1
+            return
+        }
+        let direction: CGFloat = state.spaceTransitionEdge == .trailing ? 1 : -1
+        var instant = Transaction()
+        instant.disablesAnimations = true
+        withTransaction(instant) {
+            entryOffset = direction * 32
+            entryOpacity = 0
+        }
+        DispatchQueue.main.async {
+            withAnimation(DS.Motion.space) {
+                entryOffset = 0
+                entryOpacity = 1
+            }
+        }
     }
 
     /// The current space at position 0, plus the neighbor being swiped toward at ±1.

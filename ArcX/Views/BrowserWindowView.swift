@@ -220,24 +220,27 @@ struct SpaceBackground: View {
     var body: some View {
         ZStack {
             VisualEffectBackground(material: material, blendingMode: blendingMode)
-            // Cross-fade: at the end of a swipe only the target's tint is left, which is exactly
-            // what the background shows once the space has switched.
+            // One tint layer per space, always present, and only their opacities change: a space
+            // change cross-fades two layers, and a swipe blends them in step with the fingers
+            // (at the end of a swipe only the target's layer is left, which is exactly what the
+            // background shows once the space has switched). Nothing is inserted or removed, so
+            // no layer can be left behind.
             let target = swipe.target
-            if let space = state.currentSpace {
-                // One layer per space (keyed by id): a space change cross-fades two layers,
-                // instead of interpolating one layer's color through muddy in-between hues.
+            let currentID = state.currentSpace?.id
+            ForEach(state.spaces) { space in
                 SpaceTint(space: space)
-                    .id(space.id)
-                    .transition(.opacity)
-                    .opacity(1 - (target?.progress ?? 0))
-            }
-            if let target {
-                SpaceTint(space: target.space)
-                    .opacity(target.progress)
+                    .opacity(opacity(of: space, currentID: currentID, target: target))
                     .allowsHitTesting(false)
             }
         }
         .animation(DS.Motion.tint, value: state.currentSpace?.id)
+    }
+
+    private func opacity(of space: Space, currentID: UUID?,
+                         target: (space: Space, direction: Int, progress: Double)?) -> Double {
+        if space.id == currentID { return 1 - (target?.progress ?? 0) }
+        if space.id == target?.space.id { return target?.progress ?? 0 }
+        return 0
     }
 }
 

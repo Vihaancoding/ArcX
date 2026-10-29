@@ -43,6 +43,9 @@ final class BrowserState: ObservableObject {
 
     /// Direction the sidebar slides when switching spaces.
     @Published private(set) var spaceTransitionEdge: Edge = .trailing
+    /// True when the last space change should animate in the sidebar (false after a swipe, which
+    /// has already slid the pages into place).
+    private(set) var animatesSpaceChange = false
     @Published private(set) var archivedTabs: [ArchivedTab] = []
     @Published var spaceSheet: SpaceSheet?
 
@@ -1161,13 +1164,11 @@ final class BrowserState: ObservableObject {
         findBarVisible = false
         iconPickerTabID = nil
         renamingTabID = nil
-        // One transaction for everything the space owns (pages, favorites, tint), so they move
-        // together instead of each snapping or animating on its own.
-        if animated {
-            withAnimation(DS.Motion.space) { selectedSpaceID = space.id }
-        } else {
-            selectedSpaceID = space.id
-        }
+        // The sidebar's page slides in (or not, for a swipe that already moved it) and the tint
+        // fades; both read this flag. Nothing is inserted or removed through a transition: the
+        // page is simply the current space's, so it can never be left showing the old one.
+        animatesSpaceChange = animated
+        selectedSpaceID = space.id
         if let tab = space.selectedTab {
             wake(tab)
             returnFromPictureInPicture(tab)
