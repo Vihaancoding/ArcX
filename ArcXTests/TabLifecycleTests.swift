@@ -21,10 +21,12 @@ final class TabLifecycleTests: XCTestCase {
         return condition()
     }
 
+    /// A page that needs no network, so the test measures ownership and not a download.
+    private let localPage = UITestSupport.page("Lifecycle")
+
     func testSleepingATabReleasesItsWebViewAndKeepsItsPage() throws {
         let state = makeState()
-        let url = try XCTUnwrap(URL(string: "https://example.com/sleep"))
-        let tab = try XCTUnwrap(state.newTab(url: url, select: false))
+        let tab = try XCTUnwrap(state.newTab(url: localPage, select: false))
         weak var webView: WKWebView? = tab.webView
         XCTAssertNotNil(webView, "Waking creates the web view")
 
@@ -32,22 +34,31 @@ final class TabLifecycleTests: XCTestCase {
 
         XCTAssertNil(tab.webView)
         XCTAssertTrue(tab.isAsleep)
-        XCTAssertEqual(tab.url, url, "The sleeping tab still knows its page")
-        XCTAssertTrue(waitUntil { webView == nil }, "Nothing may keep the web view alive after the tab lets go")
+        XCTAssertEqual(tab.url, localPage, "The sleeping tab still knows its page")
+        XCTAssertTrue(waitUntil(20) { webView == nil }, "Nothing may keep the web view alive after the tab lets go")
+    }
+
+    func testAWebViewThatNeverLoadedIsReleasedToo() throws {
+        let state = makeState()
+        let tab = try XCTUnwrap(state.newTab(url: nil, select: false))
+        weak var webView: WKWebView? = tab.webView
+        XCTAssertNotNil(webView)
+
+        tab.detachWebView()
+
+        XCTAssertTrue(waitUntil(20) { webView == nil }, "An idle web view is released as soon as the tab drops it")
     }
 
     func testClosingATabReleasesItsWebView() throws {
         let state = makeState()
-        let tab = try XCTUnwrap(state.newTab(url: URL(string: "https://example.com/close"), select: false))
+        let tab = try XCTUnwrap(state.newTab(url: localPage, select: false))
         weak var webView: WKWebView? = tab.webView
-        weak var weakTab: BrowserTab? = tab
         XCTAssertNotNil(webView)
 
         state.closeTab(tab)
 
         XCTAssertNil(tab.webView)
-        XCTAssertTrue(waitUntil { webView == nil }, "The closed tab's web view is released")
-        _ = weakTab
+        XCTAssertTrue(waitUntil(20) { webView == nil }, "The closed tab's web view is released")
     }
 
     func testWakingASleepingTabCreatesANewWebView() throws {
