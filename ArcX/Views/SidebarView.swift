@@ -62,14 +62,15 @@ private struct SpaceSwipeArea: View {
                     .accessibilityHidden(page.position != 0)
                     .transition(.asymmetric(
                         insertion: .move(edge: state.spaceTransitionEdge).combined(with: .opacity),
-                        removal: .move(edge: state.spaceTransitionEdge == .trailing ? .leading : .trailing)
-                            .combined(with: .opacity)
+                        removal: .opacity
                     ))
             }
         }
         .offset(x: swipe.offset)
         .clipped()
-        .animation(DS.Motion.space, value: state.currentSpace?.id)
+        // No `.animation(value:)` here: `selectSpace` runs the change inside one `withAnimation`,
+        // and a second animation source on the same change left the old page on screen after
+        // the sidebar was hidden and shown again (a stale page next to the new space's content).
     }
 
     /// The current space at position 0, plus the neighbor being swiped toward at ±1.
