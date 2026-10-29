@@ -32,6 +32,15 @@ final class TabLifecycleTests: XCTestCase {
         var isGone: Bool { autoreleasepool { value == nil } }
     }
 
+    /// Creates the tab (and so its web view) inside its own pool: WebKit and AppKit calls hand back
+    /// autoreleased references, and the test method's pool would hold them until it returns.
+    /// In the app the main run loop drains its pool every event, so this only matters here.
+    private func makeTab(in state: BrowserState, url: URL?) throws -> BrowserTab {
+        var tab: BrowserTab?
+        autoreleasepool { tab = state.newTab(url: url, select: false) }
+        return try XCTUnwrap(tab)
+    }
+
     private func track(_ tab: BrowserTab) -> WeakWebView {
         let box = WeakWebView()
         autoreleasepool { box.value = tab.webView }
@@ -74,7 +83,7 @@ final class TabLifecycleTests: XCTestCase {
 
     func testSleepingATabReleasesItsWebViewAndKeepsItsPage() throws {
         let state = makeState()
-        let tab = try XCTUnwrap(state.newTab(url: localPage, select: false))
+        let tab = try makeTab(in: state, url: localPage)
         let webView = track(tab)
         XCTAssertFalse(webView.isGone, "Waking creates the web view")
 
@@ -88,7 +97,7 @@ final class TabLifecycleTests: XCTestCase {
 
     func testAWebViewThatNeverLoadedIsReleasedToo() throws {
         let state = makeState()
-        let tab = try XCTUnwrap(state.newTab(url: nil, select: false))
+        let tab = try makeTab(in: state, url: nil)
         let webView = track(tab)
         XCTAssertFalse(webView.isGone)
 
@@ -99,7 +108,7 @@ final class TabLifecycleTests: XCTestCase {
 
     func testClosingATabReleasesItsWebView() throws {
         let state = makeState()
-        let tab = try XCTUnwrap(state.newTab(url: localPage, select: false))
+        let tab = try makeTab(in: state, url: localPage)
         let webView = track(tab)
         XCTAssertFalse(webView.isGone)
 
