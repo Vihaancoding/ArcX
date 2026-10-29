@@ -1119,7 +1119,8 @@ final class BrowserState: ObservableObject {
 
     // MARK: Spaces
 
-    func selectSpace(_ space: Space) {
+    /// `animated: false` is for a swipe that already slid the pages into place.
+    func selectSpace(_ space: Space, animated: Bool = true) {
         guard space.id != selectedSpaceID else { return }
         let from = spaces.firstIndex { $0.id == selectedSpaceID } ?? 0
         let to = spaces.firstIndex { $0 === space } ?? 0
@@ -1134,7 +1135,13 @@ final class BrowserState: ObservableObject {
         findBarVisible = false
         iconPickerTabID = nil
         renamingTabID = nil
-        selectedSpaceID = space.id
+        // One transaction for everything the space owns (pages, favorites, tint), so they move
+        // together instead of each snapping or animating on its own.
+        if animated {
+            withAnimation(DS.Motion.space) { selectedSpaceID = space.id }
+        } else {
+            selectedSpaceID = space.id
+        }
         if let tab = space.selectedTab {
             wake(tab)
             returnFromPictureInPicture(tab)

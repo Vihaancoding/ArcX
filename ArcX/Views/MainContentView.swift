@@ -134,8 +134,9 @@ struct TabPane: View {
                         .transition(.opacity)
                 }
 
-                if tab.isLoading {
-                    LoadingBar(progress: tab.progress)
+                // With the sidebar docked, the address pill shows the load instead.
+                if !state.sidebarVisible {
+                    LoadingBar(indicator: tab.loadIndicator)
                 }
             }
             .overlay(alignment: .topTrailing) {
@@ -175,21 +176,6 @@ private struct ZoomHUD: View {
         .shadow(color: DS.Palette.shadow, radius: 8, y: 2)
         .onHover { state.setZoomHUDHovered($0) }
         .onDisappear { state.setZoomHUDHovered(false) }
-    }
-}
-
-struct LoadingBar: View {
-    let progress: Double
-
-    var body: some View {
-        GeometryReader { proxy in
-            Rectangle()
-                .fill(Color.accentColor)
-                .frame(width: max(8, proxy.size.width * progress), height: 2)
-                .animation(.easeOut(duration: 0.25), value: progress)
-        }
-        .frame(height: 2)
-        .allowsHitTesting(false)
     }
 }
 

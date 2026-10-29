@@ -145,8 +145,10 @@ final class WebViewController: NSObject, WKNavigationDelegate, WKUIDelegate {
         var changed = false
         if let url = webView.url, tab.url != url { tab.url = url; changed = true }
         if let title = webView.title, !title.isEmpty, tab.title != title { tab.title = title; changed = true }
-        if tab.isLoading != webView.isLoading { tab.isLoading = webView.isLoading; changed = true }
-        if abs(tab.progress - webView.estimatedProgress) > 0.001 { tab.progress = webView.estimatedProgress }
+        var loadChanged = false
+        if tab.isLoading != webView.isLoading { tab.isLoading = webView.isLoading; changed = true; loadChanged = true }
+        if abs(tab.progress - webView.estimatedProgress) > 0.001 { tab.progress = webView.estimatedProgress; loadChanged = true }
+        if loadChanged { tab.refreshLoadIndicator() }
         if tab.canGoBack != webView.canGoBack { tab.canGoBack = webView.canGoBack }
         if tab.canGoForward != webView.canGoForward { tab.canGoForward = webView.canGoForward }
         if changed { state?.extensions.tabChanged(tab) }

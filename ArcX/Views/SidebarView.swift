@@ -19,13 +19,7 @@ struct SidebarView: View {
                     .padding(.horizontal, DS.Sidebar.gap)
                     .padding(.bottom, DS.Sidebar.gap)
             }
-            if let space = state.currentSpace {
-                // A new identity per space, so nothing (hover, drop targets, tile animations)
-                // carries over from the previous space's favorites.
-                FavoritesSection(space: space, maxHeight: DS.Sidebar.favoritesLimit(forSidebarHeight: height))
-                    .id(space.id)
-            }
-            SpaceSwipeArea(swipe: state.swipe)
+            SpaceSwipeArea(swipe: state.swipe, favoritesLimit: DS.Sidebar.favoritesLimit(forSidebarHeight: height))
             SpaceBar()
         }
         .overlay(alignment: .bottomTrailing) {
@@ -48,24 +42,28 @@ struct SidebarView: View {
     }
 }
 
-/// Hosts the space's tab list, follows the trackpad during a swipe and slides between spaces.
-/// While swiping, the neighbor space's list sits beside the current one, so the fingers drag
-/// both pages; when the swipe commits, the neighbor's page simply becomes the current one.
+/// Hosts a page per space (its favorites above its tab list), follows the trackpad during a
+/// swipe and slides between spaces. Favorites belong to the space, so they are part of the page:
+/// they slide with it, and no sibling above the page has to change height when the space does.
+/// While swiping, the neighbor's page sits beside the current one, so the fingers drag both;
+/// when the swipe commits, the neighbor's page simply becomes the current one.
 private struct SpaceSwipeArea: View {
     @EnvironmentObject private var state: BrowserState
     @ObservedObject var swipe: SpaceSwipeController
+    let favoritesLimit: CGFloat
 
     var body: some View {
         let width = swipe.pageWidth
         ZStack {
             ForEach(pages) { page in
-                SpaceTabList(space: page.space)
+                SpacePageView(space: page.space, favoritesLimit: favoritesLimit)
                     .offset(x: CGFloat(page.position) * width)
                     .allowsHitTesting(page.position == 0)
                     .accessibilityHidden(page.position != 0)
                     .transition(.asymmetric(
                         insertion: .move(edge: state.spaceTransitionEdge).combined(with: .opacity),
-                        removal: .opacity
+                        removal: .move(edge: state.spaceTransitionEdge == .trailing ? .leading : .trailing)
+                            .combined(with: .opacity)
                     ))
             }
         }
@@ -92,6 +90,20 @@ private struct SpacePage: Identifiable {
     /// 0 = current, -1 = previous (left), +1 = next (right).
     let position: Int
     var id: UUID { space.id }
+}
+
+/// One space's page: favorites, then the tab list. Keyed by space, so the page keeps its views
+/// (and the list its scroll position) when it goes from neighbor to current.
+private struct SpacePageView: View {
+    @ObservedObject var space: Space
+    let favoritesLimit: CGFloat
+
+    var body: some View {
+        VStack(spacing: 0) {
+            FavoritesSection(space: space, maxHeight: favoritesLimit)
+            SpaceTabList(space: space)
+        }
+    }
 }
 
 // MARK: - Toolbar
@@ -214,6 +226,8 @@ struct ToolbarIconButton: View {
         .buttonStyle(.plain)
         .foregroundStyle(isEnabled ? DS.Palette.textSecondary : DS.Palette.iconDisabled)
         .help(help)
+        // "Reload  ⌘R" names the control "Reload"; the shortcut stays in the tooltip.
+        .accessibilityLabel(help.components(separatedBy: "  ").first ?? help)
         .onHover { hovering = $0 }
         .animation(DS.Motion.hover, value: hovering)
     }
@@ -269,6 +283,13 @@ struct AddressField: View {
             RoundedRectangle(cornerRadius: DS.Sidebar.pillRadius, style: .continuous)
                 .fill(DS.Palette.sidebarPill)
         )
+        .overlay {
+            // The load grows inside the pill, clipped to its shape.
+            if let tab {
+                LoadProgressFill(tab: tab)
+                    .clipShape(RoundedRectangle(cornerRadius: DS.Sidebar.pillRadius, style: .continuous))
+            }
+        }
     }
 }
 
@@ -447,7 +468,7 @@ private struct FavoritesSection: View {
                 FavoritesDropZone(space: space)
                     .padding(.horizontal, DS.Sidebar.gap)
                     .padding(.bottom, DS.Sidebar.gap)
-                    .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .top)))
+                    .transition(.opacity)
             }
         }
         .animation(DS.Motion.standard, value: draggingTab)
@@ -822,10 +843,9 @@ private struct SpaceTabList: View {
         }
         .id(tab.id)
         .matchedGeometryEffect(id: tab.id, in: rows)
-        .transition(.asymmetric(
-            insertion: .opacity.combined(with: .move(edge: .top)),
-            removal: .opacity.combined(with: .scale(scale: 0.92, anchor: .leading))
-        ))
+        // Rows fade; the rows around them slide to close or open the gap (layout, not a second
+        // effect on the row itself).
+        .transition(.opacity)
     }
 }
 
@@ -925,23 +945,45 @@ private struct TidyClearRow: View {
     @ObservedObject var space: Space
     @AppStorage(BrowserState.archiveHoursKey) private var archiveHours = BrowserState.defaultArchiveHours
 
+    private let tidyHelp = "Group open tabs by site"
+
+    private func tidy() { withAnimation(DS.Motion.standard) { state.tidyTabs(in: space) } }
+    private func clear() { withAnimation(DS.Motion.standard) { state.clearUnpinnedTabs(in: space) } }
+
+    /// Labels while they fit; then the same two buttons as icons; then one menu. Each step keeps
+    /// both actions reachable and named (tooltip, accessibility label), and the row never
+    /// squeezes a label to nothing: `ViewThatFits` drops to the next form before that happens.
     var body: some View {
-        HStack(spacing: DS.Spacing.xxs) {
-            SidebarTextButton(title: "Archive", symbol: "archivebox",
-                              help: "Tabs you close or leave unused are kept here, with Restore") {
-                state.libraryRequest = .archive
-                state.libraryAnchor = .sidebar
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: DS.Spacing.xxs) {
+                Spacer(minLength: 0)
+                SidebarTextButton(title: "Tidy", symbol: "wand.and.stars", help: tidyHelp, action: tidy)
+                SidebarTextButton(title: "Clear", symbol: "xmark.circle", help: archiveHelp, action: clear)
             }
-            Spacer()
-            SidebarTextButton(title: "Tidy", symbol: "wand.and.stars", help: "Group open tabs by site") {
-                withAnimation(DS.Motion.standard) { state.tidyTabs(in: space) }
+            HStack(spacing: DS.Spacing.xxs) {
+                Spacer(minLength: 0)
+                SidebarTextButton(title: "Tidy", symbol: "wand.and.stars", iconOnly: true, help: tidyHelp, action: tidy)
+                SidebarTextButton(title: "Clear", symbol: "xmark.circle", iconOnly: true, help: archiveHelp, action: clear)
             }
-            SidebarTextButton(title: "Clear", help: archiveHelp) {
-                withAnimation(DS.Motion.standard) { state.clearUnpinnedTabs(in: space) }
+            HStack(spacing: 0) {
+                Spacer(minLength: 0)
+                Menu {
+                    Button("Tidy Tabs", action: tidy)
+                    Button("Clear Open Tabs", action: clear)
+                } label: {
+                    Image(systemName: "ellipsis")
+                        .font(.system(size: DS.Icon.inline, weight: .medium))
+                        .frame(width: 26, height: 24)
+                }
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .help("Tidy or clear open tabs")
+                .accessibilityLabel("Tab actions")
             }
         }
         .padding(.horizontal, DS.Sidebar.rowPadding - DS.Spacing.xs)
-        .frame(height: 22)
+        .frame(height: 24)
     }
 
     private var archiveHelp: String {
@@ -1112,10 +1154,9 @@ struct TabRow: View {
                 .foregroundStyle(DS.Palette.textSecondary)
                 .help(tab.isPinned ? "Close Pinned Tab" : "Close  ⌘W")
                 .transition(.opacity)
-            } else if tab.isLoading {
-                ProgressView()
-                    .controlSize(.mini)
-                    .frame(width: 18, height: 18)
+            } else if tab.loadIndicator.isVisible && !tab.loadIndicator.isFinishing && !isSelected {
+                // The selected tab's load shows in the address pill; this marks background tabs.
+                LoadArc()
             }
         }
         .padding(.horizontal, DS.Sidebar.rowPadding)

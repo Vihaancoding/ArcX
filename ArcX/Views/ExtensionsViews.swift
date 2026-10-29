@@ -35,8 +35,8 @@ struct ExtensionsButton: View {
                 SettingsLink { Label("Manage Extensions…", systemImage: "gearshape") }
             } label: {
                 Image(systemName: items.contains { !$0.badge.isEmpty } ? "puzzlepiece.extension.fill" : "puzzlepiece.extension")
-                    .font(.system(size: 13, weight: .regular))
-                    .frame(width: 28, height: 26)
+                    .font(.system(size: DS.Icon.toolbar, weight: .medium))
+                    .frame(width: DS.Sidebar.iconButton, height: DS.Sidebar.iconButton)
                     .contentShape(Rectangle())
             }
             .menuStyle(.borderlessButton)
@@ -45,6 +45,7 @@ struct ExtensionsButton: View {
             .foregroundStyle(DS.Palette.textSecondary)
             .background(ExtensionPopupAnchor(extensions: extensions))
             .help("Extensions")
+            .accessibilityLabel("Extensions")
             .id(extensions.actionsVersion)
         }
     }

@@ -17,9 +17,7 @@ struct PeekOverlay: View {
                 Rectangle().fill(DS.Palette.hairline).frame(height: 0.5)
                 ZStack(alignment: .top) {
                     WebViewRepresentable(tab: tab)
-                    if tab.isLoading {
-                        LoadingBar(progress: tab.progress)
-                    }
+                    LoadingBar(indicator: tab.loadIndicator)
                 }
                 .overlay(alignment: .topTrailing) {
                     PasswordPromptCard(tab: tab)

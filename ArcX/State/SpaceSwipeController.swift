@@ -52,7 +52,7 @@ final class SpaceSwipeController: ObservableObject {
     /// Fingers resting this long before lifting count as stopped, not as a flick.
     private let flickWindow: TimeInterval = 0.08
     /// Finishes the slide without overshoot, so the pages never show a gap.
-    private let settle = Animation.spring(response: 0.28, dampingFraction: 1)
+    private let settle = Animation.easeOut(duration: 0.24)
 
     func start() {
         guard monitor == nil else { return }
@@ -189,7 +189,7 @@ final class SpaceSwipeController: ObservableObject {
         transaction.disablesAnimations = true
         withTransaction(transaction) {
             if let state, state.spaces.contains(where: { $0 === target }) {
-                state.selectSpace(target)
+                state.selectSpace(target, animated: false)
             }
             offset = 0
         }

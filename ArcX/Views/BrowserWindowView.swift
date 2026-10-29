@@ -224,7 +224,11 @@ struct SpaceBackground: View {
             // what the background shows once the space has switched.
             let target = swipe.target
             if let space = state.currentSpace {
+                // One layer per space (keyed by id): a space change cross-fades two layers,
+                // instead of interpolating one layer's color through muddy in-between hues.
                 SpaceTint(space: space)
+                    .id(space.id)
+                    .transition(.opacity)
                     .opacity(1 - (target?.progress ?? 0))
             }
             if let target {
@@ -233,28 +237,28 @@ struct SpaceBackground: View {
                     .allowsHitTesting(false)
             }
         }
+        .animation(DS.Motion.tint, value: state.currentSpace?.id)
     }
 }
 
-/// Soft vertical gradient of the space color. Built from plain color fills (which animate)
-/// masked by fixed gradients, so switching spaces cross-fades the tint smoothly.
+/// The space's color as one eased vertical wash. It is a single gradient with no mask and no
+/// compositing filter, so it paints in one pass and cross-fades cleanly between spaces.
 struct SpaceTint: View {
     @ObservedObject var space: Space
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         let dark = colorScheme == .dark
+        let wash = DS.Tint.wash(space.color)
         ZStack {
-            Rectangle()
-                .fill(space.color.opacity(dark ? DS.Tint.topDark : DS.Tint.topLight))
-                .mask(LinearGradient(colors: [.white, .white.opacity(0)], startPoint: .top, endPoint: .bottom))
-            Rectangle()
-                .fill(space.color.opacity(dark ? DS.Tint.bottomDark : DS.Tint.bottomLight))
+            LinearGradient(stops: DS.Tint.stops(wash, top: dark ? DS.Tint.topDark : DS.Tint.topLight,
+                                                bottom: dark ? DS.Tint.bottomDark : DS.Tint.bottomLight),
+                           startPoint: .top, endPoint: .bottom)
             if dark {
-                LinearGradient(colors: [.clear, .black.opacity(DS.Tint.shadeDark)], startPoint: .top, endPoint: .bottom)
+                LinearGradient(stops: DS.Tint.stops(.black, top: 0, bottom: DS.Tint.shadeDark),
+                               startPoint: .top, endPoint: .bottom)
             }
         }
-        .saturation(DS.Tint.saturation)
         .animation(DS.Motion.tint, value: space.colorHex)
     }
 }
