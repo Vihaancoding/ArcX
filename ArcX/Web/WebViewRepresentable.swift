@@ -134,6 +134,7 @@ final class WebViewController: NSObject, WKNavigationDelegate, WKUIDelegate {
     }
 
     func detach(_ webView: WKWebView) {
+        state?.permissions.cancelPending(for: webView)
         observations.forEach { $0.invalidate() }
         observations = []
         if webView.navigationDelegate === self { webView.navigationDelegate = nil }
@@ -206,6 +207,8 @@ final class WebViewController: NSObject, WKNavigationDelegate, WKUIDelegate {
     }
 
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        // The page that asked is gone (navigation or redirect landed): drop its open prompts.
+        state?.permissions.cancelPending(for: webView)
         sync(webView)
         guard let tab, tab.webView === webView else { return }
         if tab.adoptsRedirectedPinnedURL {
@@ -303,6 +306,31 @@ final class WebViewController: NSObject, WKNavigationDelegate, WKUIDelegate {
         }
         // A page closing itself shouldn't remove a pinned tab.
         if tab.isPinned { state.unloadTab(tab) } else { state.closeTab(tab) }
+    }
+
+    /// Camera and microphone. The page's `getUserMedia` call lands here with the requesting
+    /// origin; the answer is a saved choice or the user's reply to ArcX's prompt, and then macOS's
+    /// own camera/microphone authorization. `.prompt` is never returned, so WebKit shows no second
+    /// prompt, and nothing is granted without one of those answers.
+    func webView(_ webView: WKWebView, requestMediaCapturePermissionFor origin: WKSecurityOrigin,
+                 initiatedByFrame frame: WKFrameInfo, type: WKMediaCaptureType,
+                 decisionHandler: @escaping @MainActor @Sendable (WKPermissionDecision) -> Void) {
+        let kinds: [SitePermission]
+        switch type {
+        case .camera: kinds = [.camera]
+        case .microphone: kinds = [.microphone]
+        case .cameraAndMicrophone: kinds = [.camera, .microphone]
+        @unknown default: decisionHandler(.deny); return
+        }
+        guard let state, origin.protocol == "https" || origin.host == "localhost" || origin.host == "127.0.0.1" else {
+            decisionHandler(.deny)
+            return
+        }
+        let key = SiteOrigin.key(scheme: origin.protocol, host: origin.host, port: origin.port)
+        Task { @MainActor in
+            let outcome = await state.permissions.request(kinds, webView: webView, origin: key, host: origin.host)
+            decisionHandler(outcome == .granted ? .grant : .deny)
+        }
     }
 
     func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String,

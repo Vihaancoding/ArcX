@@ -443,6 +443,10 @@ struct SiteControlsMenu: View {
                     Label("Extensions", systemImage: "puzzlepiece.extension")
                 }
             }
+            Button { state.showingSitePermissions = true } label: {
+                Label("Site Permissions…", systemImage: "hand.raised")
+            }
+            .disabled(state.siteOrigin(of: state.selectedTab) == nil)
             Button {
                 state.historySection = .history
                 openWindow(id: "history")
@@ -463,6 +467,10 @@ struct SiteControlsMenu: View {
         .fixedSize()
         .foregroundStyle(DS.Palette.textSecondary)
         .help("Site Controls")
+        .accessibilityLabel("Site Controls")
+        .popover(isPresented: $state.showingSitePermissions, arrowEdge: .bottom) {
+            if let tab = state.selectedTab { SitePermissionsView(tab: tab) }
+        }
     }
 }
 

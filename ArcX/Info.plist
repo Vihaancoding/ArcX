@@ -24,6 +24,14 @@
 	<string>public.app-category.productivity</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>15.0</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Websites you allow in ArcX can use your camera, for example for video calls. ArcX asks you each time a site first requests it.</string>
+	<key>NSLocationUsageDescription</key>
+	<string>Websites you allow in ArcX can use your location, for example to show nearby results.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Websites you allow in ArcX can use your location, for example to show nearby results.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Websites you allow in ArcX can use your microphone, for example for calls and voice recording. ArcX asks you each time a site first requests it.</string>
 	<key>NSHumanReadableCopyright</key>
 	<string>ArcX — a WebKit browser</string>
 </dict>

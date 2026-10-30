@@ -83,6 +83,11 @@ final class BrowserState: ObservableObject {
     let swipe = SpaceSwipeController()
     let extensions = ExtensionManager()
     let passwords = PasswordManager()
+    /// ArcX's saved per-site permission choices, keyed by profile and origin.
+    let sitePermissions = SitePermissionStore(persists: !UITestSupport.isActive)
+    @Published var showingSitePermissions = false
+    private(set) lazy var permissions = PermissionCoordinator(state: self)
+    private(set) lazy var permissionBridge = PermissionBridge(state: self)
     /// Browsing time, on this Mac only (see `ScreenTimeTracker` for what counts).
     let screenTime = ScreenTimeStore(persists: !UITestSupport.isActive)
     private(set) lazy var screenTimeTracker = ScreenTimeTracker(store: screenTime) { [weak self] in
@@ -427,7 +432,40 @@ final class BrowserState: ObservableObject {
         }
         extensions.configure(configuration)
         passwords.install(in: configuration.userContentController)
+        permissionBridge.install(in: configuration.userContentController)
         return configuration
+    }
+
+    // MARK: Site permissions
+
+    /// The saved answer for the selected tab's site, if the page is an http(s) page.
+    func siteOrigin(of tab: BrowserTab?) -> (key: String, profile: UUID)? {
+        guard let tab, let key = SiteOrigin.key(for: tab.url), let profile = permissions.profileID(for: tab) else { return nil }
+        return (key, profile)
+    }
+
+    /// Changes a saved site choice from the site controls. `nil` goes back to asking.
+    func setSitePermission(_ decision: SiteDecision?, _ permission: SitePermission, for tab: BrowserTab) {
+        guard let site = siteOrigin(of: tab) else { return }
+        sitePermissions.set(decision, for: permission, origin: site.key, profile: site.profile)
+        applySiteChange(permission, decision: decision, tab: tab)
+    }
+
+    func resetSitePermissions(for tab: BrowserTab) {
+        guard let site = siteOrigin(of: tab) else { return }
+        sitePermissions.resetSite(origin: site.key, profile: site.profile)
+        SitePermission.allCases.forEach { applySiteChange($0, decision: nil, tab: tab) }
+    }
+
+    /// A choice that is no longer "allow" takes effect on the live page too.
+    private func applySiteChange(_ permission: SitePermission, decision: SiteDecision?, tab: BrowserTab) {
+        guard let webView = tab.webView else { return }
+        switch permission {
+        case .camera where decision != .allow: webView.setCameraCaptureState(.none, completionHandler: {})
+        case .microphone where decision != .allow: webView.setMicrophoneCaptureState(.none, completionHandler: {})
+        case .notifications: permissionBridge.pushNotificationState(to: webView, decision: decision)
+        default: break
+        }
     }
 
     func makeWebView(configuration: WKWebViewConfiguration) -> WKWebView {
@@ -1372,6 +1410,7 @@ final class BrowserState: ObservableObject {
     func deleteProfile(_ profile: Profile) {
         guard canDeleteProfile(profile), let index = profiles.firstIndex(where: { $0 === profile }) else { return }
         removeHistory(of: profile)
+        sitePermissions.forgetProfile(profile.id)
         profiles.remove(at: index)
         let storeID = profile.id
         profile.releaseDataStore()
