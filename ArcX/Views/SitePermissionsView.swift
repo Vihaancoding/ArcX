@@ -16,7 +16,7 @@ struct SitePermissionsView: View {
                     Text(host(site.key)).font(.headline).lineLimit(1).truncationMode(.middle)
                 }
                 ForEach(SitePermission.allCases) { permission in
-                    PermissionRow(permission: permission, tab: tab, store: state.sitePermissions, site: site)
+                    PermissionRow(permission: permission, tab: tab, store: state.sitePermissions, site: site, systemRefresh: refreshToken)
                 }
                 UnavailableRow(symbol: "rectangle.on.rectangle", title: "Screen sharing",
                                note: "Not available. WebKit gives apps no way to handle screen-capture requests.")
@@ -39,7 +39,6 @@ struct SitePermissionsView: View {
         .padding(14)
         .frame(width: 330)
         .task { await SystemAccess.refreshNotifications(); refreshToken += 1 }
-        .id(refreshToken)
         .accessibilityIdentifier("site-permissions")
     }
 
@@ -56,6 +55,8 @@ private struct PermissionRow: View {
     @ObservedObject var tab: BrowserTab
     @ObservedObject var store: SitePermissionStore
     let site: (key: String, profile: UUID)
+    /// Changes when the asynchronous notification status arrives, so the row re-reads it.
+    let systemRefresh: Int
 
     private var decision: SiteDecision? {
         store.decision(permission, origin: site.key, profile: site.profile)
