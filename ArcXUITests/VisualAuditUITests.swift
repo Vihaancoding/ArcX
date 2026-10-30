@@ -18,7 +18,11 @@ final class VisualAuditUITests: XCTestCase {
         _ = element("space-Personal").waitForExistence(timeout: 20)
         pause(4)
         // Park the pointer over the page, so no tooltip or window-zoom popover gets captured.
-        app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.6)).hover()
+        // The window query can come back empty right after launch (and in full screen); wait for
+        // it, and skip the pointer parking instead of failing the audit when it never appears.
+        if app.windows.firstMatch.waitForExistence(timeout: 10) {
+            app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.6)).hover()
+        }
         pause(1)
     }
 
