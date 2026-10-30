@@ -93,7 +93,7 @@ final class ScreenShareSession: NSObject, SCStreamOutput, SCStreamDelegate {
     private let onEnd: () -> Void
     private var frameInFlight = false
     private var ended = false
-    private let context = CIContext()
+    private nonisolated let context = CIContext()
     private let queue = DispatchQueue(label: "arcx.screenshare", qos: .userInitiated)
 
     init(webView: WKWebView, onEnd: @escaping () -> Void) {
@@ -140,7 +140,7 @@ final class ScreenShareSession: NSObject, SCStreamOutput, SCStreamDelegate {
         let image = CIImage(cvPixelBuffer: pixels)
         let colorSpace = CGColorSpace(name: CGColorSpace.sRGB)!
         let options = [kCGImageDestinationLossyCompressionQuality as CIImageRepresentationOption: 0.6]
-        guard let jpeg = CIContext().jpegRepresentation(of: image, colorSpace: colorSpace, options: options) else { return }
+        guard let jpeg = context.jpegRepresentation(of: image, colorSpace: colorSpace, options: options) else { return }
         let base64 = jpeg.base64EncodedString()
         Task { @MainActor in self.push(base64) }
     }

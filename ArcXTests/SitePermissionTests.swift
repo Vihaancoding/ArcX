@@ -71,4 +71,20 @@ final class SitePermissionTests: XCTestCase {
         let decoded = try JSONDecoder().decode(SitePermissionData.self, from: JSONEncoder().encode(data))
         XCTAssertEqual(decoded, data)
     }
+
+    func testSessionAllowIsNotSavedAndDiesWithReset() {
+        let store = SitePermissionStore(persists: false)
+        let profile = UUID()
+        store.allowForSession(.clipboard, origin: "https://a.com", profile: profile)
+        XCTAssertEqual(store.decision(.clipboard, origin: "https://a.com", profile: profile), .allow)
+        XCTAssertNil(store.savedDecision(.clipboard, origin: "https://a.com", profile: profile))
+        XCTAssertTrue(store.data.decisions.isEmpty)
+        store.resetSite(origin: "https://a.com", profile: profile)
+        XCTAssertNil(store.decision(.clipboard, origin: "https://a.com", profile: profile))
+    }
+
+    func testScreenSharingIsNeverSavedAsAllowInTheControls() {
+        XCTAssertFalse(SitePermission.screenSharing.canBeSavedAsAllow)
+        XCTAssertTrue(SitePermission.clipboard.canBeSavedAsAllow)
+    }
 }
