@@ -27,6 +27,8 @@ enum SystemAccess: Equatable {
             default: return .authorized
             }
         case .notifications: return cachedNotifications
+        // The system screen picker and a user-initiated paste carry their own consent.
+        case .screenSharing, .clipboard: return .authorized
         }
     }
 
@@ -52,7 +54,7 @@ enum SystemAccess: Equatable {
         case .notifications:
             _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])
             await refreshNotifications()
-        case .location:
+        case .location, .screenSharing, .clipboard:
             break
         }
         return status(permission)
@@ -66,6 +68,8 @@ enum SystemAccess: Equatable {
         case .microphone: pane = "com.apple.preference.security?Privacy_Microphone"
         case .location: pane = "com.apple.preference.security?Privacy_LocationServices"
         case .notifications: pane = "com.apple.Notifications-Settings.extension"
+        case .screenSharing: pane = "com.apple.preference.security?Privacy_ScreenCapture"
+        case .clipboard: pane = "com.apple.preference.security"
         }
         if let url = URL(string: "x-apple.systempreferences:" + pane) { NSWorkspace.shared.open(url) }
     }
@@ -121,6 +125,7 @@ final class PermissionCoordinator {
     func cancelPending(for webView: WKWebView) {
         let id = ObjectIdentifier(webView)
         generation[id, default: 0] += 1
+        state.permissionBridge.stopScreenShare(for: webView)
         if let alert = activeAlerts[id], let parent = alert.window.sheetParent {
             parent.endSheet(alert.window, returnCode: .abortModal)
         }
@@ -154,7 +159,10 @@ final class PermissionCoordinator {
                 if remember { undecided.forEach { store.set(.deny, for: $0, origin: origin, profile: profile) } }
                 return .denied
             case .allow(let remember):
-                if remember { undecided.forEach { store.set(.allow, for: $0, origin: origin, profile: profile) } }
+                undecided.forEach {
+                    if remember { store.set(.allow, for: $0, origin: origin, profile: profile) }
+                    else { store.allowForSession($0, origin: origin, profile: profile) }
+                }
             }
         }
 
@@ -234,6 +242,12 @@ final class PermissionBridge: NSObject, WKScriptMessageHandlerWithReply, UNUserN
         UNUserNotificationCenter.current().delegate = self
     }
 
+    private(set) lazy var screenShares = ScreenShareCoordinator()
+
+    func stopScreenShare(for webView: WKWebView) {
+        screenShares.stop(for: webView)
+    }
+
     func install(in controller: WKUserContentController) {
         controller.addUserScript(WKUserScript(source: Self.shim, injectionTime: .atDocumentStart,
                                               forMainFrameOnly: false, in: .page))
@@ -267,6 +281,21 @@ final class PermissionBridge: NSObject, WKScriptMessageHandlerWithReply, UNUserN
         case "requestLocation":
             let outcome = await state.permissions.request([.location], webView: webView, origin: key, host: origin.host)
             return (outcome == .granted ? "granted" : "denied", nil)
+        case "requestClipboard":
+            let outcome = await state.permissions.request([.clipboard], webView: webView, origin: key, host: origin.host)
+            return (outcome == .granted ? "granted" : "denied", nil)
+        case "readClipboard":
+            // Re-checked here: the page cannot read the pasteboard on a stale or forged "granted".
+            guard store.decision(.clipboard, origin: key, profile: profile) == .allow else { return (nil, "denied") }
+            let board = NSPasteboard.general
+            return (["text": board.string(forType: .string) ?? "", "html": board.string(forType: .html) ?? ""], nil)
+        case "requestScreen":
+            guard store.decision(.screenSharing, origin: key, profile: profile) != .deny,
+                  webView.window != nil, secure(origin) else { return (["state": "denied"], nil) }
+            return (await screenShares.start(for: webView, host: origin.host), nil)
+        case "stopScreen":
+            stopScreenShare(for: webView)
+            return ("stopped", nil)
         case "notify":
             guard store.decision(.notifications, origin: key, profile: profile) == .allow,
                   SystemAccess.status(.notifications) == .authorized else { return (nil, nil) }
@@ -356,6 +385,48 @@ final class PermissionBridge: NSObject, WKScriptMessageHandlerWithReply, UNUserN
         }
         Object.defineProperty(window, '__arcxNotif', { value: true });
         Object.defineProperty(window, 'Notification', { value: ArcXNotification, configurable: true, writable: true });
+      }
+
+      const md = navigator.mediaDevices;
+      if (secure && md && !window.__arcxScreen) {
+        Object.defineProperty(window, '__arcxScreen', { value: true });
+        Object.defineProperty(md, 'getDisplayMedia', { configurable: true, writable: true, value: async () => {
+          const r = await ask('requestScreen');
+          if (!r || r.state !== 'granted') throw new DOMException('Permission denied', 'NotAllowedError');
+          const canvas = document.createElement('canvas'); canvas.width = r.width; canvas.height = r.height;
+          const ctx = canvas.getContext('2d');
+          const stream = canvas.captureStream(15);
+          const track = stream.getVideoTracks()[0];
+          const realStop = track.stop.bind(track);
+          let ended = false;
+          const finish = (native) => { if (ended) return; ended = true; realStop(); if (!native) ask('stopScreen').catch(() => {}); track.dispatchEvent(new Event('ended')); };
+          track.stop = () => finish(false);
+          window.__arcxScreenEnded = () => finish(true);
+          window.__arcxScreenFrame = async (b64) => {
+            if (ended) return;
+            const bytes = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
+            const bmp = await createImageBitmap(new Blob([bytes], { type: 'image/jpeg' }));
+            if (canvas.width !== bmp.width || canvas.height !== bmp.height) { canvas.width = bmp.width; canvas.height = bmp.height; }
+            ctx.drawImage(bmp, 0, 0); bmp.close();
+          };
+          return stream;
+        } });
+      }
+
+      const clip = navigator.clipboard;
+      if (secure && clip) {
+        const read = async () => {
+          if (!document.hasFocus()) throw new DOMException('Document is not focused', 'NotAllowedError');
+          if (await ask('requestClipboard') !== 'granted') throw new DOMException('Read permission denied', 'NotAllowedError');
+          return ask('readClipboard');
+        };
+        Object.defineProperty(clip, 'readText', { configurable: true, writable: true, value: async () => (await read()).text });
+        Object.defineProperty(clip, 'read', { configurable: true, writable: true, value: async () => {
+          const c = await read(); const parts = {};
+          parts['text/plain'] = new Blob([c.text], { type: 'text/plain' });
+          if (c.html) parts['text/html'] = new Blob([c.html], { type: 'text/html' });
+          return [new ClipboardItem(parts)];
+        } });
       }
 
       const geo = navigator.geolocation;

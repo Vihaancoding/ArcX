@@ -18,10 +18,6 @@ struct SitePermissionsView: View {
                 ForEach(SitePermission.allCases) { permission in
                     PermissionRow(permission: permission, tab: tab, store: state.sitePermissions, site: site, systemRefresh: refreshToken)
                 }
-                UnavailableRow(symbol: "rectangle.on.rectangle", title: "Screen sharing",
-                               note: "Not available. WebKit gives apps no way to handle screen-capture requests.")
-                UnavailableRow(symbol: "doc.on.clipboard", title: "Clipboard",
-                               note: "Managed by WebKit. Pasting from a page asks every time, and ArcX can’t change that.")
                 Divider()
                 HStack {
                     Button("Reset This Site") { state.resetSitePermissions(for: tab) }
@@ -59,7 +55,7 @@ private struct PermissionRow: View {
     let systemRefresh: Int
 
     private var decision: SiteDecision? {
-        store.decision(permission, origin: site.key, profile: site.profile)
+        store.savedDecision(permission, origin: site.key, profile: site.profile)
     }
 
     var body: some View {
@@ -73,7 +69,7 @@ private struct PermissionRow: View {
                     set: { state.setSitePermission($0, permission, for: tab) }
                 )) {
                     Text("Ask").tag(SiteDecision?.none)
-                    Text("Allow").tag(SiteDecision?.some(.allow))
+                    if permission.canBeSavedAsAllow { Text("Allow").tag(SiteDecision?.some(.allow)) }
                     Text("Block").tag(SiteDecision?.some(.deny))
                 }
                 .labelsHidden()
@@ -105,27 +101,12 @@ private struct PermissionRow: View {
         switch decision {
         case .allow: return "Allowed on this site"
         case .deny: return "Blocked on this site"
-        case nil: return "Not yet requested. ArcX will ask when the site needs it."
-        }
-    }
-}
-
-private struct UnavailableRow: View {
-    let symbol: String
-    let title: String
-    let note: String
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 3) {
-            HStack {
-                Label(title, systemImage: symbol)
-                Spacer()
-                Text("Unavailable").foregroundStyle(DS.Palette.textSecondary)
+        case nil:
+            switch permission {
+            case .screenSharing: return "Not yet requested. macOS asks what to share every time."
+            case .clipboard: return "Not yet requested. Reading what you copied needs your OK; copying from a page doesn’t."
+            default: return "Not yet requested. ArcX will ask when the site needs it."
             }
-            Text(note)
-                .font(DS.Font.secondary)
-                .foregroundStyle(DS.Palette.textSecondary)
-                .fixedSize(horizontal: false, vertical: true)
         }
     }
 }

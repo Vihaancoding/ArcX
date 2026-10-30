@@ -463,6 +463,7 @@ final class BrowserState: ObservableObject {
         switch permission {
         case .camera where decision != .allow: webView.setCameraCaptureState(.none, completionHandler: {})
         case .microphone where decision != .allow: webView.setMicrophoneCaptureState(.none, completionHandler: {})
+        case .screenSharing where decision == .deny: permissionBridge.stopScreenShare(for: webView)
         case .notifications: permissionBridge.pushNotificationState(to: webView, decision: decision)
         default: break
         }

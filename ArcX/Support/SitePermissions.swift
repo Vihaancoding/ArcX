@@ -5,7 +5,7 @@ import Foundation
 /// in `PermissionBridge`. Capabilities WebKit gives an app no hook for (screen sharing,
 /// clipboard) are deliberately not cases here, so nothing in the UI pretends to control them.
 enum SitePermission: String, Codable, CaseIterable, Identifiable {
-    case camera, microphone, location, notifications
+    case camera, microphone, location, notifications, screenSharing, clipboard
 
     var id: String { rawValue }
 
@@ -15,8 +15,13 @@ enum SitePermission: String, Codable, CaseIterable, Identifiable {
         case .microphone: return "Microphone"
         case .location: return "Location"
         case .notifications: return "Notifications"
+        case .screenSharing: return "Screen sharing"
+        case .clipboard: return "Clipboard"
         }
     }
+
+    /// Screen sharing is never remembered as "Allow": macOS’s picker asks every time.
+    var canBeSavedAsAllow: Bool { self != .screenSharing }
 
     var symbol: String {
         switch self {
@@ -24,6 +29,8 @@ enum SitePermission: String, Codable, CaseIterable, Identifiable {
         case .microphone: return "mic"
         case .location: return "location"
         case .notifications: return "bell"
+        case .screenSharing: return "rectangle.on.rectangle"
+        case .clipboard: return "doc.on.clipboard"
         }
     }
 
@@ -34,6 +41,8 @@ enum SitePermission: String, Codable, CaseIterable, Identifiable {
         case .microphone: return "use your microphone"
         case .location: return "know your location"
         case .notifications: return "send you notifications"
+        case .screenSharing: return "share your screen"
+        case .clipboard: return "read what you copied"
         }
     }
 }
@@ -79,13 +88,31 @@ final class SitePermissionStore: ObservableObject {
         data = persists ? (Persistence.load(SitePermissionData.self, from: Self.file) ?? SitePermissionData()) : SitePermissionData()
     }
 
+    /// "Allow" answered without "Remember": valid until ArcX quits, never written to disk.
+    private var sessionAllowed: Set<String> = []
+
+    private func sessionKey(_ permission: SitePermission, _ origin: String, _ profile: UUID) -> String {
+        "\(profile.uuidString)|\(origin)|\(permission.rawValue)"
+    }
+
     func decision(_ permission: SitePermission, origin: String, profile: UUID) -> SiteDecision? {
+        if let saved = data.decisions[profile.uuidString]?[origin]?[permission.rawValue] { return saved }
+        return sessionAllowed.contains(sessionKey(permission, origin, profile)) ? .allow : nil
+    }
+
+    func allowForSession(_ permission: SitePermission, origin: String, profile: UUID) {
+        sessionAllowed.insert(sessionKey(permission, origin, profile))
+    }
+
+    /// The decision that was saved on disk, ignoring session-only allows (what the controls show).
+    func savedDecision(_ permission: SitePermission, origin: String, profile: UUID) -> SiteDecision? {
         data.decisions[profile.uuidString]?[origin]?[permission.rawValue]
     }
 
     /// `nil` clears the decision (back to "ask").
     func set(_ decision: SiteDecision?, for permission: SitePermission, origin: String, profile: UUID) {
         let key = profile.uuidString
+        sessionAllowed.remove(sessionKey(permission, origin, profile))
         if let decision {
             data.decisions[key, default: [:]][origin, default: [:]][permission.rawValue] = decision
         } else {
@@ -97,12 +124,14 @@ final class SitePermissionStore: ObservableObject {
     }
 
     func resetSite(origin: String, profile: UUID) {
+        sessionAllowed = sessionAllowed.filter { !$0.hasPrefix("\(profile.uuidString)|\(origin)|") }
         data.decisions[profile.uuidString]?[origin] = nil
         save()
     }
 
     /// Called when a profile is deleted, so its decisions don't linger.
     func forgetProfile(_ profile: UUID) {
+        sessionAllowed = sessionAllowed.filter { !$0.hasPrefix(profile.uuidString) }
         data.decisions[profile.uuidString] = nil
         save()
     }
