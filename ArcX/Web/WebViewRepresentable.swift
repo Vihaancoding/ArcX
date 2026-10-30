@@ -315,6 +315,7 @@ final class WebViewController: NSObject, WKNavigationDelegate, WKUIDelegate {
     func webView(_ webView: WKWebView, requestMediaCapturePermissionFor origin: WKSecurityOrigin,
                  initiatedByFrame frame: WKFrameInfo, type: WKMediaCaptureType,
                  decisionHandler: @escaping @MainActor @Sendable (WKPermissionDecision) -> Void) {
+        permissionLog.notice("media capture requested by \(origin.protocol, privacy: .public)://\(origin.host, privacy: .public)")
         let kinds: [SitePermission]
         switch type {
         case .camera: kinds = [.camera]
@@ -323,12 +324,14 @@ final class WebViewController: NSObject, WKNavigationDelegate, WKUIDelegate {
         @unknown default: decisionHandler(.deny); return
         }
         guard let state, origin.protocol == "https" || origin.host == "localhost" || origin.host == "127.0.0.1" else {
+            permissionLog.error("media capture denied: insecure origin or no state")
             decisionHandler(.deny)
             return
         }
         let key = SiteOrigin.key(scheme: origin.protocol, host: origin.host, port: origin.port)
         Task { @MainActor in
             let outcome = await state.permissions.request(kinds, webView: webView, origin: key, host: origin.host)
+            permissionLog.notice("media capture outcome: \(String(describing: outcome), privacy: .public)")
             decisionHandler(outcome == .granted ? .grant : .deny)
         }
     }

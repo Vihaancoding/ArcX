@@ -3,6 +3,9 @@ import AVFoundation
 import CoreLocation
 import UserNotifications
 import WebKit
+import os
+
+let permissionLog = Logger(subsystem: "local.arcx.browser", category: "permissions")
 
 // MARK: - macOS (system) authorization
 
@@ -132,7 +135,11 @@ final class PermissionCoordinator {
     }
 
     func request(_ kinds: [SitePermission], webView: WKWebView, origin: String, host: String) async -> PermissionOutcome {
-        guard let tab = tab(owning: webView), let profile = profileID(for: tab) else { return .denied }
+        permissionLog.notice("request \(kinds.map(\.rawValue).joined(separator: ","), privacy: .public) from \(origin, privacy: .public)")
+        guard let tab = tab(owning: webView), let profile = profileID(for: tab) else {
+            permissionLog.error("denied: no tab/profile owns this web view")
+            return .denied
+        }
         let id = ObjectIdentifier(webView)
         let startGeneration = generation[id, default: 0]
 
@@ -150,7 +157,10 @@ final class PermissionCoordinator {
 
         let undecided = kinds.filter { store.decision($0, origin: origin, profile: profile) == nil }
         if !undecided.isEmpty {
-            guard let window = webView.window else { return .dismissed }
+            guard let window = webView.window else {
+                permissionLog.error("dismissed: web view has no window to show a prompt in")
+                return .dismissed
+            }
             let answer = await ask(undecided, host: host, window: window, key: id)
             if generation[id, default: 0] != startGeneration { return .dismissed }
             switch answer {
