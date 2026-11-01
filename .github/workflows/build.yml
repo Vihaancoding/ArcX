@@ -12,7 +12,7 @@ on:
         default: false
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   build:
@@ -86,22 +86,6 @@ jobs:
             echo "SCREENSHOT-B64 $f $(base64 -i "small/$f.jpg" | tr -d '\n')"
           done
           rm -rf small
-      - name: Publish screenshots to an evidence branch
-        # TEMPORARY (review aid, not for main): publishes UI screenshots to evidence/<branch>.
-        if: always()
-        run: |
-          fail() { echo "::error::evidence: $1"; exit 0; }
-          OUT=$(python3 scripts/publish_evidence.py screenshots evidence 2>&1) || fail "script: ${OUT: -600}"
-          cd evidence
-          git init -q
-          git checkout -q -b "evidence/${GITHUB_REF_NAME}"
-          git config user.name "ci"
-          git config user.email "ci@users.noreply.github.com"
-          echo "${GITHUB_SHA}" > COMMIT
-          git add -A
-          git commit -q -m "UI evidence for ${GITHUB_SHA}" || fail "commit"
-          PUSH=$(git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${GITHUB_REPOSITORY}.git" \
-            "evidence/${GITHUB_REF_NAME}:refs/heads/evidence/${GITHUB_REF_NAME}" 2>&1) || fail "push: ${PUSH: -600}"
       - name: Upload screenshots
         if: always()
         uses: actions/upload-artifact@v4
