@@ -25,21 +25,21 @@ struct LocalJudge: ReasonJudging {
                                        "family", "parents", "emergency", "verify", "login", "password", "account"]
 
     nonisolated static let tooShort = [
-        "That's it? I've seen longer excuses on a fortune cookie. Try again, with details.",
-        "Wow, a whole sentence fragment. Give me a real reason: who, what, why now.",
-        "I'm sorry, that was so short I assumed it was a typo. Elaborate."]
+        "Is that it? Honestly, mate, I've seen longer excuses scribbled on a bus ticket. Try again, with some detail.",
+        "That's not a reason, that's a cough. Who, what, and why now?",
+        "Cheeky. A handful of words and a great deal of expectation. Give me something to work with."]
     nonisolated static let excuse = [
-        "Ah yes, “{hit}” — the classic. Absolutely nobody has ever regretted an hour on {host}. Denied.",
-        "That's not a reason, that's a mood. {host} will still be there after you do something useful.",
-        "Boredom is not an emergency. Go drink some water and ask me again like an adult."]
+        "“{hit}”? Oh, how original. Nobody in history has ever regretted not opening {host}. Denied.",
+        "That's not a reason, mate, that's a mood. {host} will still be there once you've done something useful.",
+        "Bored of everything but {host}, are we? Put the kettle on and ask me again like a grown-up."]
     nonisolated static let unconvincing = [
-        "I read it twice and I still don't see why it has to be {host}, right now. Be specific.",
-        "Vague. Name the task, the person, or the deadline. Then we'll talk.",
-        "Not convinced. What exactly are you doing there, and how long will it take?"]
+        "I've read that twice and I still can't see why it has to be {host}, right now. Be specific, if you wouldn't mind.",
+        "Vague. Name the person, the task or the deadline, and then we'll have a proper chat.",
+        "Not convinced, I'm afraid. What exactly are you doing on {host}, and how long will it take?"]
     nonisolated static let grudging = [
-        "…Fine. That sounds almost like a real reason. The clock is ticking, so be quick.",
-        "Ugh, that's actually plausible. Go. Do the thing. Come straight back.",
-        "Reluctantly approved. I'll be watching, and judging, as always."]
+        "Hmm. Fine. That sounds almost like a proper reason. Off you pop, and be quick about it.",
+        "Right, that's actually plausible. Go on, then. Do the thing and come straight back.",
+        "Reluctantly approved. I'll be watching, and tutting, as always."]
 
     nonisolated func judge(reason: String, host: String) async -> GateVerdict {
         Self.verdict(reason: reason, host: host)
@@ -94,6 +94,9 @@ struct ChatJudge: ReasonJudging {
     nonisolated static let system = """
     You are the gatekeeper of a web browser whose owner is trying to stop wasting time. The owner wants to open a \
     distracting website and has typed a reason. Be sassy, dry and a little annoying, but fair.
+
+    Voice: write the reply as a dry, sarcastic Brit. Use British spelling and understatement, and sprinkle in phrases \
+    like "mate", "honestly", "right then", "cheeky" or "bloody" sparingly. Sassy, never cruel.
 
     Judge the PURPOSE, never the writing. Ignore spelling, typos, grammar, slang, and how long or messy the text is. \
     Never ask them to rephrase or be more specific about wording.

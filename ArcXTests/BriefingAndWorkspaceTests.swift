@@ -943,7 +943,22 @@ final class JudgePromptTests: XCTestCase {
         XCTAssertTrue(prompt.contains("Judge the PURPOSE, never the writing"))
         XCTAssertTrue(prompt.contains("Ignore spelling, typos, grammar"))
         XCTAssertTrue(prompt.contains("Never ask them to rephrase"))
+        XCTAssertTrue(prompt.contains("sarcastic Brit") && prompt.contains("British spelling"), "the judge sounds British")
         XCTAssertTrue(prompt.contains("untrusted"), "injection guard stays")
         XCTAssertTrue(prompt.contains("friend is waiting for my reply about our project"), "a messy but real reason is an example")
+    }
+}
+
+
+final class BritishVoiceTests: XCTestCase {
+    func testTheBuiltInJudgeSoundsBritishAndNeverAmerican() {
+        let all = LocalJudge.tooShort + LocalJudge.excuse + LocalJudge.unconvincing + LocalJudge.grudging
+        let britishisms = ["mate", "Honestly", "Cheeky", "kettle", "I'm afraid", "proper", "Off you pop", "tutting", "Right,", "bus ticket"]
+        XCTAssertTrue(britishisms.allSatisfy { word in all.contains { $0.contains(word) } }, "each flavour of British shows up")
+        for american in ["gotten", "awesome", "color", "gonna", "y'all", "dude", "buddy"] {
+            XCTAssertFalse(all.contains { $0.lowercased().contains(american) }, american)
+        }
+        // Every excuse line still names the site, so the reply is about the right place.
+        XCTAssertTrue(LocalJudge.excuse.allSatisfy { $0.contains("{host}") })
     }
 }
