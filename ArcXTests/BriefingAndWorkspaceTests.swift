@@ -624,8 +624,8 @@ final class ReasonJudgeTests: XCTestCase {
 
         let real = await judge.judge(reason: "I need to reply to a client message about the invoice deadline today", host: "instagram.com")
         XCTAssertTrue(real.approved)
-        XCTAssertEqual(real, await judge.judge(reason: "I need to reply to a client message about the invoice deadline today", host: "instagram.com"),
-                       "the same reason gets the same answer")
+        let again = await judge.judge(reason: "I need to reply to a client message about the invoice deadline today", host: "instagram.com")
+        XCTAssertEqual(real, again, "the same reason gets the same answer")
     }
 
     func testClaudeRequestSendsOnlyTheSiteAndTheReason() throws {
@@ -664,6 +664,7 @@ final class ReasonJudgeTests: XCTestCase {
         XCTAssertTrue(fallback.reply.contains("built-in judge"))
 
         judge.transport = { _ in Data("garbage".utf8) }
-        XCTAssertFalse(await judge.judge(reason: "x", host: "x.com").usedAI)
+        let garbage = await judge.judge(reason: "x", host: "x.com")
+        XCTAssertFalse(garbage.usedAI)
     }
 }
