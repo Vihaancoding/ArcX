@@ -39,6 +39,7 @@ final class WorkspaceFlowUITests: XCTestCase {
         // Two priorities exist, so one more fits.
         let field = element("briefing-priority-field")
         XCTAssertTrue(field.waitForExistence(timeout: 5))
+        reveal(field)
         field.click()
         field.typeText("Ship the briefing\n")
         XCTAssertTrue(textExists("Ship the briefing"))
@@ -64,6 +65,7 @@ final class WorkspaceFlowUITests: XCTestCase {
         launch()
         app.typeKey("b", modifierFlags: [.command, .shift])
         XCTAssertTrue(element("briefing").waitForExistence(timeout: 10))
+        reveal(element("briefing-start-focus"))
         element("briefing-start-focus").click()
         XCTAssertTrue(app.buttons["END FOCUS"].waitForExistence(timeout: 8), "the briefing now offers End Focus")
         XCTAssertTrue(element("focus-pill").waitForExistence(timeout: 8), "the sidebar shows Focus as active")
@@ -142,6 +144,13 @@ final class WorkspaceFlowUITests: XCTestCase {
             RunLoop.current.run(until: Date().addingTimeInterval(0.25))
         }
         return false
+    }
+
+    /// Scrolls the briefing until `target` can be clicked.
+    private func reveal(_ target: XCUIElement) {
+        for _ in 0..<8 where !target.isHittable {
+            element("briefing").scroll(byDeltaX: 0, deltaY: -300)
+        }
     }
 
     private func waitForGone(_ element: XCUIElement, timeout: TimeInterval = 8) -> Bool {

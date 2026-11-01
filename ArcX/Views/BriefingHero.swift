@@ -35,18 +35,30 @@ struct BriefingHero: View {
         }.count
         let totalPriorities = summary.openPriorities + doneToday
 
-        VStack(alignment: .leading, spacing: 20) {
-            clock
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 150, maximum: 260), spacing: 10)], alignment: .leading, spacing: 10) {
-                Tile(label: "Open tabs", value: "\(summary.openTabs)",
-                     detail: "\(mineTabs.filter { $0.webView != nil }.count) loaded · \(summary.spaces) Spaces", accent: HUD.cyan)
-                Tile(label: "To read", value: "\(summary.unreadCount)",
-                     detail: summary.unreadCount == 1 ? "saved page" : "saved pages", accent: HUD.violet)
-                Tile(label: "Priorities", value: totalPriorities == 0 ? "—" : "\(doneToday)/\(totalPriorities)",
-                     detail: totalPriorities == 0 ? "none set" : "done today", accent: HUD.green,
-                     gauge: totalPriorities == 0 ? nil : Double(doneToday) / Double(totalPriorities))
-                usageTile
-                focusTile
+        let tiles = Group {
+            Tile(label: "Open tabs", value: "\(summary.openTabs)",
+                 detail: "\(mineTabs.filter { $0.webView != nil }.count) loaded · \(summary.spaces) Spaces", accent: HUD.cyan)
+            Tile(label: "To read", value: "\(summary.unreadCount)",
+                 detail: summary.unreadCount == 1 ? "saved page" : "saved pages", accent: HUD.violet)
+            Tile(label: "Priorities", value: totalPriorities == 0 ? "—" : "\(doneToday)/\(totalPriorities)",
+                 detail: totalPriorities == 0 ? "none set" : "done today", accent: HUD.green,
+                 gauge: totalPriorities == 0 ? nil : Double(doneToday) / Double(totalPriorities))
+            usageTile
+            focusTile
+        }
+        VStack(alignment: .leading, spacing: 14) {
+            ViewThatFits(in: .horizontal) {
+                // Wide: the clock on the left, the instruments in two short rows on the right.
+                HStack(alignment: .bottom, spacing: 24) {
+                    clock
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(minimum: 150), spacing: 10), count: 3), spacing: 10) { tiles }
+                        .frame(minWidth: 500, maxWidth: 640)
+                }
+                // Narrow: stacked.
+                VStack(alignment: .leading, spacing: 16) {
+                    clock
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 150, maximum: 260), spacing: 10)], alignment: .leading, spacing: 10) { tiles }
+                }
             }
             Text(summary.lines.joined(separator: "  "))
                 .font(.system(size: 13))
@@ -68,7 +80,7 @@ struct BriefingHero: View {
             TimelineView(.periodic(from: .now, by: 1)) { context in
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(context.date, format: .dateTime.hour(.twoDigits(amPM: .omitted)).minute())
-                        .font(.system(size: 80, weight: .thin)).monospacedDigit()
+                        .font(.system(size: 64, weight: .thin)).monospacedDigit()
                         .foregroundStyle(LinearGradient(colors: [.white, HUD.cyan.opacity(0.85)], startPoint: .top, endPoint: .bottom))
                         .shadow(color: HUD.cyan.opacity(0.35), radius: 18)
                     Text(context.date, format: .dateTime.second())
