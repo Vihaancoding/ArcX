@@ -41,7 +41,8 @@ jobs:
             -destination 'platform=macOS,arch=arm64' -resultBundlePath TestResults.xcresult \
             test 2>&1 | tee test.log | grep -E "error:|Test Case|Executed|TEST (SUCCEEDED|FAILED)|XCTAssert|DROP-LOG" || true
           # Measurements and totals, readable as annotations.
-          grep -E "PERF |Executed [0-9]+ tests" test.log | sort -u | head -12 | while IFS= read -r line; do echo "::notice::${line:0:600}"; done
+          grep -E "PERF " test.log | sort -u | head -6 | while IFS= read -r line; do echo "::notice::${line:0:900}"; done
+          grep -E "Executed [0-9]+ tests" test.log | tail -1 | sed 's/^/ALL TESTS: /' | head -1 | while IFS= read -r line; do echo "::notice::${line:0:600}"; done
           if ! grep -q "TEST SUCCEEDED" test.log; then
             grep -E "error:|XCTAssert|failed" test.log | sort -u | head -30 | while IFS= read -r line; do echo "::error::${line:0:900}"; done
             exit 1
