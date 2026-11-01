@@ -137,7 +137,7 @@ private struct Tile: View {
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .glass(radius: 16, tint: accent, strength: 0.9)
+        .glass(radius: 14, tint: .white, strength: 0.6, frosted: false)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(label): \(value), \(detail)")
     }

@@ -133,7 +133,7 @@ struct HUDPanel<Content: View, Accessory: View>: View {
             content
                 .padding(16)
         }
-        .glass(radius: 18, tint: accent, strength: 1)
+        .glass(radius: 16, tint: .white, strength: 0.55, frosted: false)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(title)
     }
