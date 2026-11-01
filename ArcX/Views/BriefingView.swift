@@ -1,7 +1,7 @@
 import SwiftUI
 import AppKit
 
-/// The Morning Briefing: a full-pane HUD over the content area. Everything on it is read from this
+/// The Morning Briefing: a centered grey-glass card floating over the dimmed page. Everything on it is read from this
 /// Mac's own data (tabs, Archive, Screen Time, Focus, saved items) or from sources the user added.
 struct BriefingView: View {
     @EnvironmentObject private var state: BrowserState
@@ -14,30 +14,39 @@ struct BriefingView: View {
 
     var body: some View {
         GeometryReader { proxy in
-            let wide = proxy.size.width >= 720
+            let cardWidth = min(1000, max(520, proxy.size.width - 48))
+            let cardHeight = min(780, max(360, proxy.size.height - 48))
+            let wide = cardWidth >= 760
             ZStack {
-                HUDBackdrop()
+                // The page stays visible, dimmed; a click outside the card closes the briefing.
+                Color.black.opacity(0.45)
+                    .contentShape(Rectangle())
+                    .onTapGesture { state.hideBriefing() }
+                    .accessibilityHidden(true)
+
                 VStack(spacing: 0) {
                     BriefingStatusStrip(focus: focus, limits: limits, screenTime: screenTime)
-                    Rectangle().fill(Color.white.opacity(0.14)).frame(height: 0.75)
+                    Rectangle().fill(Color.white.opacity(0.10)).frame(height: 0.75)
                     ScrollView {
-                        VStack(alignment: .leading, spacing: 22) {
+                        VStack(alignment: .leading, spacing: 20) {
                             BriefingHero(workspace: workspace, agenda: agenda, focus: focus, limits: limits, screenTime: screenTime)
                             if wide {
-                                HStack(alignment: .top, spacing: 14) {
-                                    VStack(spacing: 14) { primaryColumn }.frame(maxWidth: .infinity)
-                                    VStack(spacing: 14) { secondaryColumn }.frame(width: min(380, max(300, proxy.size.width * 0.38)))
+                                HStack(alignment: .top, spacing: 12) {
+                                    VStack(spacing: 12) { primaryColumn }.frame(maxWidth: .infinity)
+                                    VStack(spacing: 12) { secondaryColumn }.frame(width: 320)
                                 }
                             } else {
-                                VStack(spacing: 14) { primaryColumn; secondaryColumn }
+                                VStack(spacing: 12) { primaryColumn; secondaryColumn }
                             }
                         }
-                        .frame(maxWidth: 1240)
-                        .padding(.horizontal, 24)
-                        .padding(.vertical, 18)
-                        .frame(maxWidth: .infinity)
+                        .padding(22)
                     }
                 }
+                .frame(width: cardWidth, height: cardHeight)
+                .background(Color(red: 0.07, green: 0.08, blue: 0.11).opacity(0.62))
+                .background(HUDBackdrop().opacity(0.55))
+                .glass(radius: 26, tint: .white, strength: 0.5)
+
                 // Esc closes it, wherever the keyboard focus is.
                 Button("Close Briefing") { state.hideBriefing() }
                     .keyboardShortcut(.escape, modifiers: [])
