@@ -5,6 +5,11 @@ on:
     paths:
       - "**"
   workflow_dispatch:
+    inputs:
+      ui_tests:
+        description: "Also run the UI tests (slow, ~8 min)"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -34,7 +39,19 @@ jobs:
             grep -E "error:" build.log | sort -u | head -20 | while IFS= read -r line; do echo "::error::${line:0:900}"; done
             exit 1
           fi
-      - name: UI tests (drag and drop)
+      - name: Unit tests (fast)
+        if: ${{ !inputs.ui_tests }}
+        run: |
+          set -o pipefail
+          xcodebuild -project ArcX.xcodeproj -scheme ArcX -configuration Debug \
+            -destination 'platform=macOS,arch=arm64' -only-testing:ArcXTests test 2>&1 | tee test.log | grep -E "error:|Executed|TEST (SUCCEEDED|FAILED)" || true
+          grep -E "Executed [0-9]+ tests" test.log | tail -1 | while IFS= read -r line; do echo "::notice::${line:0:600}"; done
+          if ! grep -q "TEST SUCCEEDED" test.log; then
+            grep -E "error:|XCTAssert|failed" test.log | sort -u | head -30 | while IFS= read -r line; do echo "::error::${line:0:900}"; done
+            exit 1
+          fi
+      - name: UI tests
+        if: ${{ inputs.ui_tests }}
         run: |
           set -o pipefail
           xcodebuild -project ArcX.xcodeproj -scheme ArcX -configuration Debug \
