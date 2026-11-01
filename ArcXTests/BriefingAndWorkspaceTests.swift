@@ -913,3 +913,25 @@ final class OllamaManagerTests: XCTestCase {
         XCTAssertTrue(body.contains("\"keep_alive\":0") && body.contains("\"model\":\"m\""))
     }
 }
+
+@MainActor
+final class ExternalLinkTests: XCTestCase {
+    func testOnlyWebLinksAndLocalHTMLAreAccepted() throws {
+        let session = SessionRecord(version: SessionRecord.currentVersion, spaces: [], favorites: [], sidebarVisible: true).normalized()
+        let state = BrowserState(session: session)
+        let space = try XCTUnwrap(state.currentSpace)
+        let before = space.allTabs.count
+
+        state.openExternal(URL(string: "https://example.com/page")!)
+        XCTAssertEqual(space.allTabs.count, before + 1, "a web link opens as a new tab")
+        XCTAssertEqual(space.selectedTab?.url?.host(), "example.com")
+
+        for rejected in ["ftp://example.com/x", "javascript:alert(1)", "data:text/html,hi", "mailto:a@b.c", "https:///nohost", "file:///etc/passwd", "file:///tmp/notes.txt"] {
+            state.openExternal(URL(string: rejected)!)
+        }
+        XCTAssertEqual(space.allTabs.count, before + 1, "nothing else opens a tab")
+
+        state.openExternal(URL(fileURLWithPath: "/tmp/page.html"))
+        XCTAssertEqual(space.allTabs.count, before + 2, "a local HTML file does")
+    }
+}
