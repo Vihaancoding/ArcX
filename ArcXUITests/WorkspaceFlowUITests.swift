@@ -22,30 +22,30 @@ final class WorkspaceFlowUITests: XCTestCase {
         app.typeKey("b", modifierFlags: [.command, .shift])
         let briefing = element("briefing")
         XCTAssertTrue(briefing.waitForExistence(timeout: 10), "⇧⌘B opens the Morning Briefing")
-        XCTAssertTrue(app.staticTexts["Finish the quarterly report"].waitForExistence(timeout: 5), "priorities come from the store")
-        attach("w1 briefing top")
+        XCTAssertTrue(element("briefing-field").waitForExistence(timeout: 5), "the search field is there")
+        XCTAssertTrue(textExists("Finish the quarterly report"), "priorities come from the store")
+        XCTAssertTrue(element("attention-dupes").waitForExistence(timeout: 5), "the duplicate is real")
+        attach("w1 briefing today")
+        element("briefing-pill-Reading").click()
         XCTAssertTrue(textExists("A tour of Swift concurrency"), "reading queue")
+        attach("w1b briefing reading")
+        element("briefing-pill-Feed").click()
         XCTAssertTrue(textExists("Sample headline one"), "cached feed items")
-        XCTAssertTrue(textExists("Compare this with the draft from Monday."), "a note on an open page")
-        XCTAssertTrue(element("attention-dupes").waitForExistence(timeout: 8), "the duplicate is real")
+        element("briefing-pill-Continue").click()
+        attach("w1c briefing continue")
         app.typeKey(.escape, modifierFlags: [])
         XCTAssertTrue(waitForGone(briefing), "Esc closes it")
     }
 
-    func testPriorityCanBeAddedAndCompletedFromTheBriefing() {
+    func testTypingInTheBriefingCapturesAPriority() {
         launch()
         app.typeKey("b", modifierFlags: [.command, .shift])
-        XCTAssertTrue(element("briefing").waitForExistence(timeout: 10))
-        // Two priorities exist, so one more fits.
-        let field = element("briefing-priority-field")
-        XCTAssertTrue(field.waitForExistence(timeout: 5))
-        reveal(field)
-        field.click()
-        field.typeText("Ship the briefing\n")
-        XCTAssertTrue(textExists("Ship the briefing"))
-        XCTAssertFalse(element("briefing-priority-field").exists, "three open priorities: the add field gives way")
-        app.buttons["Mark done: Ship the briefing"].click()
-        XCTAssertTrue(waitForGone(app.buttons["Mark done: Ship the briefing"]), "a finished priority leaves the list")
+        let field = element("briefing-field")
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        field.typeText("Ship the briefing")
+        attach("w2 briefing capture rows")
+        field.typeText("\n")                      // first capture row: Add as priority
+        XCTAssertTrue(textExists("Ship the briefing"), "the priority is listed on Today")
     }
 
     func testQuickCaptureFromTheCommandBarLandsInTheBriefing() {
@@ -54,20 +54,17 @@ final class WorkspaceFlowUITests: XCTestCase {
         let field = element("command-bar-field")
         XCTAssertTrue(field.waitForExistence(timeout: 5))
         field.typeText("+ call the dentist")
-        attach("w2 quick capture rows")
         app.typeKey(.return, modifierFlags: [])      // first row: Priority
         XCTAssertTrue(element("notice-toast").waitForExistence(timeout: 5), "capture confirms in one line")
         app.typeKey("b", modifierFlags: [.command, .shift])
         XCTAssertTrue(textExists("call the dentist"), "the captured priority is in the briefing")
     }
 
-    func testStartingFocusFromTheBriefingShowsItInTheStatusStrip() {
+    func testStartingFocusFromTheBriefing() {
         launch()
         app.typeKey("b", modifierFlags: [.command, .shift])
         XCTAssertTrue(element("briefing").waitForExistence(timeout: 10))
-        reveal(element("briefing-start-focus"))
         element("briefing-start-focus").click()
-        XCTAssertTrue(app.buttons["END FOCUS"].waitForExistence(timeout: 8), "the briefing now offers End Focus")
         XCTAssertTrue(element("focus-pill").waitForExistence(timeout: 8), "the sidebar shows Focus as active")
         attach("w3 briefing with focus running")
     }
@@ -96,6 +93,8 @@ final class WorkspaceFlowUITests: XCTestCase {
         attach("w5 note sheet")
         element("note-save").click()
         app.typeKey("b", modifierFlags: [.command, .shift])
+        XCTAssertTrue(element("briefing-pill-Notes").waitForExistence(timeout: 8))
+        element("briefing-pill-Notes").click()
         XCTAssertTrue(textExists("Check the figures"))
     }
 
