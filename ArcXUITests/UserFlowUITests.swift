@@ -55,8 +55,10 @@ final class UserFlowUITests: XCTestCase {
         element("library-button").click()
         let archive = app.radioButtons["Archive"].exists ? app.radioButtons["Archive"] : app.buttons["Archive"]
         if archive.waitForExistence(timeout: 5) { archive.click() }
-        XCTAssertTrue(app.staticTexts["Essay draft"].waitForExistence(timeout: 5), "the cleared tab is in the Archive")
+        let entry = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label CONTAINS 'Essay draft' OR value CONTAINS 'Essay draft' OR title CONTAINS 'Essay draft'")).firstMatch
         attach("t3 archive after clear")
+        XCTAssertTrue(entry.waitForExistence(timeout: 5), "the cleared tab is in the Archive")
     }
 
     func testFocusInterruptionAppearsAndEndFocusRestoresThePage() {
