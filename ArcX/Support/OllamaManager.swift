@@ -67,14 +67,14 @@ final class OllamaManager: ObservableObject {
     }
 
     /// Progress from one line of the download stream.
-    nonisolated static func progress(fromLine line: String) -> (fraction: Double?, text: String)? {
+    nonisolated static func progress(fromLine line: String) -> (fraction: Double?, text: String, isError: Bool)? {
         guard let json = try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any] else { return nil }
-        if let error = json["error"] as? String { return (nil, error) }
+        if let error = json["error"] as? String { return (nil, error, true) }
         let text = json["status"] as? String ?? ""
         if let total = (json["total"] as? NSNumber)?.doubleValue, total > 0, let done = (json["completed"] as? NSNumber)?.doubleValue {
-            return (min(1, done / total), text)
+            return (min(1, done / total), text, false)
         }
-        return (nil, text)
+        return (nil, text, false)
     }
 
     nonisolated static func jsonRequest(_ path: String, _ body: [String: Any]?, timeout: TimeInterval = 10) -> URLRequest {
@@ -119,9 +119,7 @@ final class OllamaManager: ObservableObject {
                 for try await line in stream {
                     guard let self, let update = Self.progress(fromLine: line) else { continue }
                     if update.text.lowercased().contains("success") { continue }
-                    if update.fraction == nil, update.text.range(of: "error", options: .caseInsensitive) != nil, !update.text.contains(" ") == false {
-                        throw URLError(.cannotParseResponse, userInfo: [NSLocalizedDescriptionKey: update.text])
-                    }
+                    if update.isError { throw URLError(.cannotParseResponse, userInfo: [NSLocalizedDescriptionKey: update.text]) }
                     self.status = .pulling(fraction: update.fraction, text: update.text)
                 }
                 guard let self else { return }
