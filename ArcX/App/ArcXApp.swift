@@ -13,6 +13,7 @@ struct ArcXApp: App {
                 .environmentObject(state.downloads)
                 .frame(minWidth: 760, minHeight: 480)
                 .onAppear { appDelegate.state = state }
+                .onOpenURL { state.openExternal($0) }
         }
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1280, height: 820)

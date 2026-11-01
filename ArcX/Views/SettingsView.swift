@@ -46,6 +46,7 @@ private struct GeneralSettingsView: View {
 
     var body: some View {
         Form {
+            DefaultBrowserSection()
             Section("Tab sleeping") {
                 Picker("Put background tabs to sleep after", selection: $sleepMinutes) {
                     ForEach(options.indices, id: \.self) { index in
@@ -460,5 +461,34 @@ struct PasswordsSettingsView: View {
                 NSPasteboard.general.clearContents()
             }
         }
+    }
+}
+
+
+/// Settings › General › Default browser: shows whether ArcX opens web links, and asks macOS to make it so.
+private struct DefaultBrowserSection: View {
+    @State private var isDefault = DefaultBrowser.isDefault
+    @State private var message: String?
+
+    var body: some View {
+        Section {
+            LabeledContent("Opens web links") {
+                Text(isDefault ? "ArcX" : "Another browser").foregroundStyle(isDefault ? .green : .secondary)
+            }
+            if !isDefault {
+                Button("Make ArcX the Default Browser") {
+                    Task {
+                        message = await DefaultBrowser.makeDefault()
+                        isDefault = DefaultBrowser.isDefault
+                    }
+                }
+                .accessibilityIdentifier("make-default-browser")
+            }
+            if let message { Text(message).font(.caption).foregroundStyle(.secondary) }
+        } header: { Text("Default browser") } footer: {
+            Text("macOS asks you to confirm. Links you click in other apps then open in ArcX as new tabs. For this to stick, keep ArcX in your Applications folder.")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+        .onAppear { isDefault = DefaultBrowser.isDefault }
     }
 }

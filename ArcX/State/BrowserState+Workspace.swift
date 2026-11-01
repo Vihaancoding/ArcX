@@ -56,6 +56,27 @@ extension BrowserState {
         screenTime.add(seconds: 47 * 60, host: "example.com", on: now)
     }
 
+    // MARK: Opening links from other apps
+
+    /// A link or HTML file sent to ArcX by macOS (clicked in Mail, a Terminal `open`, etc.). Only web
+    /// addresses and local HTML files are accepted; anything else is ignored.
+    func openExternal(_ url: URL) {
+        switch url.scheme?.lowercased() {
+        case "http", "https":
+            guard url.host() != nil else { return }
+            open(url, inNewTab: true)
+        case "file":
+            guard ["html", "htm", "xhtml"].contains(url.pathExtension.lowercased()) else { return }
+            if let tab = newTab(url: url) {
+                // A file needs read access to its folder to load its own images and styles.
+                tab.webView?.loadFileURL(url, allowingReadAccessTo: url.deletingLastPathComponent())
+            }
+        default:
+            return
+        }
+        NSApp.activate()
+    }
+
     // MARK: Notices
 
     func showNotice(_ text: String) {
