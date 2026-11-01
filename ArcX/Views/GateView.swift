@@ -131,7 +131,7 @@ struct GateView: View {
 
     private var pleadPane: some View {
         VStack(alignment: .leading, spacing: DS.Spacing.xs) {
-            Text(gate.useAI && GateKey.load() != nil
+            Text(gate.useOllama ? "Convince the judge (Llama, running on this Mac)." : gate.useAI && GateKey.load() != nil
                  ? "Convince the judge (AI). Your reason and the site name are sent to \(URL(string: gate.apiBase)?.host() ?? "the AI service")."
                  : "Convince the judge. Be specific: what, who, why now.")
                 .font(.callout).foregroundStyle(DS.Palette.textSecondary)
@@ -169,8 +169,7 @@ struct GateView: View {
         let text = reason
         judging = true
         verdict = nil
-        let (base, model) = (gate.apiBase, gate.apiModel)
-        let judge: ReasonJudging = (gate.useAI ? GateKey.load() : nil).map { ChatJudge(apiKey: $0, baseURL: base, model: model) } ?? LocalJudge()
+        let judge = gate.judge(key: GateKey.load())
         Task {
             let result = await judge.judge(reason: text, host: host)
             verdict = result

@@ -674,3 +674,45 @@ final class ReasonJudgeTests: XCTestCase {
         XCTAssertFalse(refused.usedAI)
     }
 }
+
+
+final class OllamaJudgeTests: XCTestCase {
+    func testRequestIsLocalShortAndUnloadsTheModelRightAfter() throws {
+        let request = OllamaJudge.request(model: "llama3.2:1b", host: "instagram.com", reason: "client invoice")
+        XCTAssertEqual(request.url?.host, "localhost")
+        let body = try XCTUnwrap(request.httpBody.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] })
+        XCTAssertEqual(body["keep_alive"] as? Int, 0, "the model is unloaded after each answer")
+        XCTAssertEqual(body["stream"] as? Bool, false)
+        XCTAssertEqual(body["format"] as? String, "json")
+        let options = try XCTUnwrap(body["options"] as? [String: Any])
+        XCTAssertLessThanOrEqual(options["num_predict"] as? Int ?? 999, 150, "short answers only")
+        XCTAssertLessThanOrEqual(options["num_thread"] as? Int ?? 99, 2, "a couple of cores at most")
+        XCTAssertTrue(String(decoding: request.httpBody!, as: UTF8.self).contains("client invoice"))
+    }
+
+    func testAnswerIsParsedAndAnUnreachableOllamaFallsBack() async {
+        XCTAssertEqual(OllamaJudge.parse(responseData: Data(#"{"message":{"role":"assistant","content":"{\"approved\":true,\"reply\":\"Go.\"}"}}"#.utf8))?.reply, "Go.")
+        XCTAssertNil(OllamaJudge.parse(responseData: Data("{}".utf8)))
+
+        var judge = OllamaJudge()
+        judge.transport = { _ in Data(#"{"message":{"content":"{\"approved\":false,\"reply\":\"Nope.\"}"}}"#.utf8) }
+        let ok = await judge.judge(reason: "anything at all here", host: "x.com")
+        XCTAssertEqual(ok, GateVerdict(approved: false, reply: "Nope.", usedAI: true))
+
+        judge.transport = { _ in throw URLError(.cannotConnectToHost) }
+        let down = await judge.judge(reason: "I need to reply to a client message about the invoice deadline today", host: "x.com")
+        XCTAssertTrue(down.approved); XCTAssertFalse(down.usedAI)
+        XCTAssertTrue(down.reply.contains("Ollama"))
+    }
+
+    @MainActor func testTheGatePicksTheLocalJudgeFirst() {
+        let suite = "arcx.tests.\(UUID().uuidString)"
+        let gate = SiteGate(defaults: UserDefaults(suiteName: suite)!)
+        XCTAssertTrue(gate.judge(key: nil) is LocalJudge)
+        gate.useAI = true
+        XCTAssertTrue(gate.judge(key: "k") is ChatJudge)
+        XCTAssertTrue(gate.judge(key: nil) is LocalJudge, "no key, no cloud")
+        gate.useOllama = true
+        XCTAssertTrue(gate.judge(key: "k") is OllamaJudge, "Llama on this Mac wins")
+    }
+}

@@ -121,7 +121,16 @@ private struct GateSections: View {
         }
 
         Section {
-            Toggle("Let an AI judge reasons", isOn: $gate.useAI).disabled(!hasKey)
+            Toggle("Use Llama on this Mac (Ollama)", isOn: $gate.useOllama)
+                .onChange(of: gate.useOllama) { if gate.useOllama { gate.useAI = false } }
+            TextField("Llama model", text: $gate.ollamaModel).disabled(!gate.useOllama)
+        } header: { Text("The judge") } footer: {
+            Text("Runs locally and nothing leaves your Mac. Install once: `brew install ollama`, then `ollama pull llama3.2:1b`, and keep the Ollama app running. ArcX unloads the model right after each answer, so it uses no memory or CPU between questions. While answering it still needs about 1 GB of memory and a couple of CPU cores for a few seconds, and a 1B model is not very sharp. If Ollama isn't running, the built-in judge decides.")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+
+        Section {
+            Toggle("Let a cloud AI judge reasons instead", isOn: $gate.useAI).disabled(!hasKey || gate.useOllama)
             TextField("Service address", text: $gate.apiBase)
             TextField("Model", text: $gate.apiModel)
             if hasKey {
@@ -135,7 +144,7 @@ private struct GateSections: View {
                 .disabled(key.trimmingCharacters(in: .whitespaces).isEmpty)
             }
             Button("Use Groq (free)") { gate.apiBase = ChatJudge.defaultBase; gate.apiModel = ChatJudge.defaultModel }
-        } header: { Text("The judge") } footer: {
+        } header: { Text("Cloud AI (optional)") } footer: {
             Text("By default a built-in judge decides, on this Mac, with rules and attitude. For a sharper one, get a free key at console.groq.com (no card needed), paste it here and turn this on. Then the site name and the reason you type (nothing else, no history) are sent to the service above, under its terms. Any OpenAI-style service works, such as OpenRouter, OpenAI, or Ollama at http://localhost:11434/v1 (no key needed there: enter any text as the key). If the service can't be reached, the built-in judge steps in. Model names change; if it stops working, check the service's model list.")
                 .font(.caption).foregroundStyle(.secondary)
         }

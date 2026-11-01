@@ -12,6 +12,8 @@ final class SiteGate: ObservableObject {
     nonisolated static let waitKey = "gateWaitSeconds"
     nonisolated static let unlockKey = "gateUnlockMinutes"
     nonisolated static let useAIKey = "gateUseAI"
+    nonisolated static let useOllamaKey = "gateUseOllama"
+    nonisolated static let ollamaModelKey = "gateOllamaModel"
     nonisolated static let apiBaseKey = "gateAPIBase"
     nonisolated static let apiModelKey = "gateAPIModel"
 
@@ -21,6 +23,9 @@ final class SiteGate: ObservableObject {
     @Published var unlockMinutes: Int { didSet { defaults.set(unlockMinutes, forKey: Self.unlockKey) } }
     /// Ask an AI service (with the user's own key) to judge reasons, instead of the built-in judge.
     @Published var useAI: Bool { didSet { defaults.set(useAI, forKey: Self.useAIKey) } }
+    /// Judge with Llama on this Mac through Ollama (no key, nothing leaves the Mac).
+    @Published var useOllama: Bool { didSet { defaults.set(useOllama, forKey: Self.useOllamaKey) } }
+    @Published var ollamaModel: String { didSet { defaults.set(ollamaModel, forKey: Self.ollamaModelKey) } }
     /// OpenAI-style endpoint and model; Groq's free tier by default.
     @Published var apiBase: String { didSet { defaults.set(apiBase, forKey: Self.apiBaseKey) } }
     @Published var apiModel: String { didSet { defaults.set(apiModel, forKey: Self.apiModelKey) } }
@@ -35,8 +40,17 @@ final class SiteGate: ObservableObject {
         waitSeconds = max(5, defaults.object(forKey: Self.waitKey) as? Int ?? 120)
         unlockMinutes = max(1, defaults.object(forKey: Self.unlockKey) as? Int ?? 15)
         useAI = defaults.object(forKey: Self.useAIKey) as? Bool ?? false
+        useOllama = defaults.object(forKey: Self.useOllamaKey) as? Bool ?? false
+        ollamaModel = defaults.string(forKey: Self.ollamaModelKey) ?? OllamaJudge.defaultModel
         apiBase = defaults.string(forKey: Self.apiBaseKey) ?? ChatJudge.defaultBase
         apiModel = defaults.string(forKey: Self.apiModelKey) ?? ChatJudge.defaultModel
+    }
+
+    /// The judge to ask: Llama on this Mac, else the cloud service with the saved key, else the built-in one.
+    func judge(key: String?) -> ReasonJudging {
+        if useOllama { return OllamaJudge(model: ollamaModel) }
+        if useAI, let key { return ChatJudge(apiKey: key, baseURL: apiBase, model: apiModel) }
+        return LocalJudge()
     }
 
     /// The gated domain that covers `host` (a site covers its subdomains).

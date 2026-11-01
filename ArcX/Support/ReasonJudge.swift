@@ -145,3 +145,54 @@ struct ChatJudge: ReasonJudging {
         }
     }
 }
+
+
+/// Llama on this Mac, through Ollama (a separate app that runs the model). ArcX asks for one short
+/// answer and tells Ollama to unload the model straight away (`keep_alive: 0`), so nothing stays in
+/// memory or uses the CPU between questions. While it answers it still needs a couple of cores for a
+/// few seconds, and about 1 GB of memory for the 1B model. Nothing leaves this Mac.
+struct OllamaJudge: ReasonJudging {
+    var model = OllamaJudge.defaultModel
+    var transport: (URLRequest) async throws -> Data = { request in
+        let (data, response) = try await URLSession(configuration: .ephemeral).data(for: request)
+        if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) { throw URLError(.badServerResponse) }
+        return data
+    }
+
+    nonisolated static let defaultModel = "llama3.2:1b"
+    nonisolated static let endpoint = URL(string: "http://localhost:11434/api/chat")!
+
+    nonisolated static func request(model: String, host: String, reason: String) -> URLRequest {
+        var request = URLRequest(url: endpoint)
+        request.httpMethod = "POST"
+        request.timeoutInterval = 60
+        request.setValue("application/json", forHTTPHeaderField: "content-type")
+        let body: [String: Any] = [
+            "model": model, "stream": false, "format": "json",
+            // Unload right after answering; keep the answer short and the thread count low.
+            "keep_alive": 0,
+            "options": ["num_predict": 120, "temperature": 0.8, "num_thread": 2, "num_ctx": 1024],
+            "messages": [["role": "system", "content": ChatJudge.system],
+                         ["role": "user", "content": "Site: \(host)\nReason: \(String(reason.prefix(600)))"]]
+        ]
+        request.httpBody = try? JSONSerialization.data(withJSONObject: body)
+        return request
+    }
+
+    nonisolated static func parse(responseData: Data) -> (approved: Bool, reply: String)? {
+        guard let root = try? JSONSerialization.jsonObject(with: responseData) as? [String: Any],
+              let message = root["message"] as? [String: Any], let text = message["content"] as? String else { return nil }
+        return ChatJudge.verdict(fromText: text)
+    }
+
+    func judge(reason: String, host: String) async -> GateVerdict {
+        do {
+            let data = try await transport(Self.request(model: model, host: host, reason: reason))
+            guard let parsed = Self.parse(responseData: data) else { throw URLError(.cannotParseResponse) }
+            return GateVerdict(approved: parsed.approved, reply: parsed.reply, usedAI: true)
+        } catch {
+            let local = LocalJudge.verdict(reason: reason, host: host)
+            return GateVerdict(approved: local.approved, reply: local.reply + "\n(Ollama isn't running or doesn't have that model, so the built-in judge decided.)", usedAI: false)
+        }
+    }
+}
