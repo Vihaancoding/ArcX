@@ -103,7 +103,7 @@ final class WorkspaceFlowUITests: XCTestCase {
         app.typeKey("l", modifierFlags: [.command, .option])
         XCTAssertTrue(element("developer-panel").waitForExistence(timeout: 5), "⌥⌘L opens the developer panel")
         app.typeKey("r", modifierFlags: .command)                 // reload the page to generate events
-        let finish = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'FINISH' OR value CONTAINS 'FINISH'")).firstMatch
+        let finish = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'FINISH'")).firstMatch
         let found = finish.waitForExistence(timeout: 15)
         attach("w6 navigation diagnostics")
         XCTAssertTrue(found, "the log shows the navigation finishing")
@@ -114,7 +114,7 @@ final class WorkspaceFlowUITests: XCTestCase {
         XCTAssertTrue(phone.waitForExistence(timeout: 5))
         phone.click()
         XCTAssertTrue(element("viewport-size-badge").waitForExistence(timeout: 5), "the viewport badge shows the size")
-        XCTAssertTrue((element("viewport-size-badge").label).contains("393"), element("viewport-size-badge").label)
+        XCTAssertTrue(textExists("393 × 852"), "the badge names the size")
         attach("w7 viewport phone")
         element("viewport-reset").click()
         XCTAssertTrue(waitForGone(element("viewport-size-badge")), "reset returns to normal sizing")
@@ -136,7 +136,7 @@ final class WorkspaceFlowUITests: XCTestCase {
     /// Text that may be a plain label or part of a tappable row.
     private func textExists(_ text: String, timeout: TimeInterval = 8) -> Bool {
         let deadline = Date().addingTimeInterval(timeout)
-        let predicate = NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", text, text)
+        let predicate = NSPredicate(format: "label CONTAINS %@", text)
         while Date() < deadline {
             if app.staticTexts.matching(predicate).firstMatch.exists || app.buttons.matching(predicate).firstMatch.exists
                 || app.otherElements.matching(predicate).firstMatch.exists { return true }
