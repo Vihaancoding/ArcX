@@ -25,7 +25,7 @@ struct SettingsView: View {
             DeveloperSettingsView()
                 .tabItem { Label("Developer", systemImage: "hammer") }
         }
-        .frame(width: 560, height: 560)
+        .frame(width: 780, height: 560)
     }
 }
 
