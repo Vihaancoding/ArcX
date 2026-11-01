@@ -95,7 +95,7 @@ private struct NavigationLogView: View {
             } else {
                 ScrollViewReader { proxy in
                     ScrollView {
-                        LazyVStack(alignment: .leading, spacing: 0) {
+                        VStack(alignment: .leading, spacing: 0) {
                             ForEach(events) { event in
                                 HStack(alignment: .firstTextBaseline, spacing: 10) {
                                     Text(event.time.formatted(.dateTime.hour().minute().second()))

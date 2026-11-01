@@ -29,14 +29,17 @@ extension BrowserState {
         workspace.capture(.task, text: "Book flights", profileID: profile, now: now)
         workspace.addReading(url: URL(string: "https://example.com/swift-concurrency")!, title: "A tour of Swift concurrency", profileID: profile, now: now.addingTimeInterval(-86_400))
         workspace.addReading(url: URL(string: "https://example.org/webkit")!, title: "How WebKit isolates content processes", profileID: profile, now: now.addingTimeInterval(-3_600))
-        workspace.saveNote(id: nil, url: UITestSupport.page("Tab 5"), pageTitle: "Tab 5", text: "Compare this with the draft from Monday.", profileID: profile)
+        // Notes and duplicate detection are for web pages, so these tabs use (unresolvable) http addresses.
+        let docURL = URL(string: "https://notes.invalid/doc")!
+        workspace.saveNote(id: nil, url: docURL, pageTitle: "Design doc", text: "Compare this with the draft from Monday.", profileID: profile)
         if let space = currentSpace {
             let entries = space.allTabs.prefix(3).compactMap { tab in
                 tab.url.map { SavedSession.Entry(url: $0, title: tab.displayTitle, spaceName: space.name, spaceID: space.id, pinned: tab.isPinned) }
             }
             workspace.saveSession(name: "Morning research", entries: Array(entries), profileID: profile, now: now.addingTimeInterval(-7_200))
             // A duplicate (so "needs attention" has something real) and a closed tab (so the Archive row has one).
-            _ = newTab(url: UITestSupport.page("Tab 5"), in: space, select: false)
+            if let doc = newTab(url: docURL, in: space, select: true) { doc.title = "Design doc" }
+            _ = newTab(url: URL(string: "https://notes.invalid/doc#again")!, in: space, select: false)
             if let old = newTab(url: UITestSupport.page("Old research"), in: space, select: false) {
                 old.title = "Old research"
                 closeTab(old)

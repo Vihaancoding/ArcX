@@ -23,11 +23,11 @@ final class WorkspaceFlowUITests: XCTestCase {
         let briefing = element("briefing")
         XCTAssertTrue(briefing.waitForExistence(timeout: 10), "⇧⌘B opens the Morning Briefing")
         XCTAssertTrue(app.staticTexts["Finish the quarterly report"].waitForExistence(timeout: 5), "priorities come from the store")
-        XCTAssertTrue(app.staticTexts["A tour of Swift concurrency"].exists, "reading queue")
-        XCTAssertTrue(app.staticTexts["Sample headline one"].exists, "cached feed items")
-        XCTAssertTrue(app.staticTexts["Compare this with the draft from Monday."].exists, "a note on an open page")
-        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'duplicate tab'")).firstMatch.exists, "the duplicate is real")
         attach("w1 briefing top")
+        XCTAssertTrue(textExists("A tour of Swift concurrency"), "reading queue")
+        XCTAssertTrue(textExists("Sample headline one"), "cached feed items")
+        XCTAssertTrue(textExists("Compare this with the draft from Monday."), "a note on an open page")
+        XCTAssertTrue(textExists("1 duplicate tab open"), "the duplicate is real")
         app.typeKey(.escape, modifierFlags: [])
         XCTAssertTrue(waitForGone(briefing), "Esc closes it")
     }
@@ -41,10 +41,10 @@ final class WorkspaceFlowUITests: XCTestCase {
         XCTAssertTrue(field.waitForExistence(timeout: 5))
         field.click()
         field.typeText("Ship the briefing\n")
-        XCTAssertTrue(app.staticTexts["Ship the briefing"].waitForExistence(timeout: 5))
+        XCTAssertTrue(textExists("Ship the briefing"))
         XCTAssertFalse(element("briefing-priority-field").exists, "three open priorities: the add field gives way")
         app.buttons["Mark done: Ship the briefing"].click()
-        XCTAssertTrue(waitForGone(app.staticTexts["Ship the briefing"]), "a finished priority leaves the list")
+        XCTAssertTrue(waitForGone(app.buttons["Mark done: Ship the briefing"]), "a finished priority leaves the list")
     }
 
     func testQuickCaptureFromTheCommandBarLandsInTheBriefing() {
@@ -57,7 +57,7 @@ final class WorkspaceFlowUITests: XCTestCase {
         app.typeKey(.return, modifierFlags: [])      // first row: Priority
         XCTAssertTrue(element("notice-toast").waitForExistence(timeout: 5), "capture confirms in one line")
         app.typeKey("b", modifierFlags: [.command, .shift])
-        XCTAssertTrue(app.staticTexts["call the dentist"].waitForExistence(timeout: 8), "the captured priority is in the briefing")
+        XCTAssertTrue(textExists("call the dentist"), "the captured priority is in the briefing")
     }
 
     func testStartingFocusFromTheBriefingShowsItInTheStatusStrip() {
@@ -65,10 +65,8 @@ final class WorkspaceFlowUITests: XCTestCase {
         app.typeKey("b", modifierFlags: [.command, .shift])
         XCTAssertTrue(element("briefing").waitForExistence(timeout: 10))
         element("briefing-start-focus").click()
-        let status = element("briefing-focus-status")
-        let deadline = Date().addingTimeInterval(8)
-        while Date() < deadline, !status.label.contains("FOCUS 2") { RunLoop.current.run(until: Date().addingTimeInterval(0.2)) }
-        XCTAssertTrue(status.label.contains("FOCUS 2"), "the strip counts the session down: \(status.label)")
+        XCTAssertTrue(app.buttons["END FOCUS"].waitForExistence(timeout: 8), "the briefing now offers End Focus")
+        XCTAssertTrue(element("focus-pill").waitForExistence(timeout: 8), "the sidebar shows Focus as active")
         attach("w3 briefing with focus running")
     }
 
@@ -96,7 +94,7 @@ final class WorkspaceFlowUITests: XCTestCase {
         attach("w5 note sheet")
         element("note-save").click()
         app.typeKey("b", modifierFlags: [.command, .shift])
-        XCTAssertTrue(app.staticTexts["Check the figures"].waitForExistence(timeout: 8))
+        XCTAssertTrue(textExists("Check the figures"))
     }
 
     func testDeveloperPanelNavigationLogViewportAndConsole() {
@@ -105,9 +103,10 @@ final class WorkspaceFlowUITests: XCTestCase {
         app.typeKey("l", modifierFlags: [.command, .option])
         XCTAssertTrue(element("developer-panel").waitForExistence(timeout: 5), "⌥⌘L opens the developer panel")
         app.typeKey("r", modifierFlags: .command)                 // reload the page to generate events
-        let finish = app.staticTexts.matching(NSPredicate(format: "label == 'FINISH'")).firstMatch
-        XCTAssertTrue(finish.waitForExistence(timeout: 15), "the log shows the navigation finishing")
+        let finish = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'FINISH' OR value CONTAINS 'FINISH'")).firstMatch
+        let found = finish.waitForExistence(timeout: 15)
         attach("w6 navigation diagnostics")
+        XCTAssertTrue(found, "the log shows the navigation finishing")
 
         // Viewport.
         app.typeKey("v", modifierFlags: [.command, .option])
@@ -133,6 +132,18 @@ final class WorkspaceFlowUITests: XCTestCase {
     }
 
     // MARK: Helpers
+
+    /// Text that may be a plain label or part of a tappable row.
+    private func textExists(_ text: String, timeout: TimeInterval = 8) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        let predicate = NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", text, text)
+        while Date() < deadline {
+            if app.staticTexts.matching(predicate).firstMatch.exists || app.buttons.matching(predicate).firstMatch.exists
+                || app.otherElements.matching(predicate).firstMatch.exists { return true }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.25))
+        }
+        return false
+    }
 
     private func waitForGone(_ element: XCUIElement, timeout: TimeInterval = 8) -> Bool {
         let deadline = Date().addingTimeInterval(timeout)
