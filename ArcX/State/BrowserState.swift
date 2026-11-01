@@ -6,6 +6,8 @@ import UniformTypeIdentifiers
 enum CommandBarScope {
     case all
     case spaces
+    /// Search the open tabs of every Space in this profile.
+    case tabs
 }
 
 struct ClosedTab {
@@ -43,6 +45,9 @@ final class BrowserState: ObservableObject {
 
     /// Direction the sidebar slides when switching spaces.
     @Published private(set) var spaceTransitionEdge: Edge = .trailing
+    /// True when the last space change should animate in the sidebar (false after a swipe, which
+    /// has already slid the pages into place).
+    private(set) var animatesSpaceChange = false
     @Published private(set) var archivedTabs: [ArchivedTab] = []
     @Published var spaceSheet: SpaceSheet?
 
@@ -80,6 +85,44 @@ final class BrowserState: ObservableObject {
     let swipe = SpaceSwipeController()
     let extensions = ExtensionManager()
     let passwords = PasswordManager()
+    /// Focus and limits settings. UI tests use a throwaway suite so they never touch real preferences.
+    nonisolated static let preferences: UserDefaults = {
+        guard UITestSupport.isActive, let suite = UserDefaults(suiteName: "local.arcx.uitest") else { return .standard }
+        suite.removePersistentDomain(forName: "local.arcx.uitest")
+        return suite
+    }()
+    let focus = FocusMode(defaults: BrowserState.preferences)
+    let limits = UsageLimits(defaults: BrowserState.preferences)
+    /// ArcX's saved per-site permission choices, keyed by profile and origin.
+    let sitePermissions = SitePermissionStore(persists: !UITestSupport.isActive)
+    @Published var showingSitePermissions = false
+
+    // Morning Briefing, notes, capture and developer tools (see BrowserState+Workspace.swift).
+    let briefing = BriefingSettings(defaults: BrowserState.preferences)
+    private(set) lazy var workspace = WorkspaceStore(
+        fileURL: persists ? Persistence.directory.appendingPathComponent("workspace.json") : nil)
+    let feeds = FeedService()
+    let agenda = DayAgenda()
+    let diagnostics = NavigationDiagnostics()
+    @Published var briefingVisible = false
+    @Published var devPanel: DevPanelTab?
+    @Published var viewport: ViewportSize?
+    @Published var noteDraft: NoteDraft?
+    @Published var sessionNameDraft: String?
+    /// A one-line confirmation shown for a moment ("Saved to Reading Queue").
+    @Published var notice: String?
+    var noticeTask: Task<Void, Never>?
+    /// UI tests only: the PerfProbe summary, read through the accessibility tree.
+    @Published private(set) var perfSummary = ""
+    @Published private(set) var tidyFeedback: String?
+    private var tidyFeedbackTask: Task<Void, Never>?
+    private(set) lazy var permissions = PermissionCoordinator(state: self)
+    private(set) lazy var permissionBridge = PermissionBridge(state: self)
+    /// Browsing time, on this Mac only (see `ScreenTimeTracker` for what counts).
+    let screenTime = ScreenTimeStore(persists: !UITestSupport.isActive)
+    private(set) lazy var screenTimeTracker = ScreenTimeTracker(store: screenTime) { [weak self] in
+        self?.screenTimeContext() ?? ScreenTimeTracker.Context()
+    }
 
     private var saveWorkItem: DispatchWorkItem?
     private var historyDirty = false
@@ -196,6 +239,11 @@ final class BrowserState: ObservableObject {
         extensions.start()
         if let tab = selectedTab { wake(tab) }
         sleepManager.start()
+        screenTimeTracker.onGoalReached = { total in
+            Task { @MainActor in ScreenTimeReminder.post(total: total) }
+        }
+        screenTimeTracker.start()
+        launchBriefingIfDue()
         swipe.start()
         startDragEndMonitor()
         Task {
@@ -241,6 +289,9 @@ final class BrowserState: ObservableObject {
         switch UITestSupport.scenario {
         case "stress": seedStress(); return
         case "favorites": seedFavorites(); return
+        case "switching": seedSwitching(); return
+        case "focus": seedFocus(); return
+        case "briefing": seedStress(); seedBriefingData(); return
         default: break
         }
         let defaultProfile = Profile(name: "Default")
@@ -277,6 +328,23 @@ final class BrowserState: ObservableObject {
     /// Realistic load for the UI audit: eight spaces (one with a very long name, one with an
     /// emoji icon), 24 favorites with emoji, symbols, long names and unreachable sites, four
     /// pinned tabs, 55 Today tabs with long titles, and archived tabs.
+    /// Two Spaces that each have a selected tab, so a switch has a page to show (and, the first time,
+    /// a sleeping tab to wake). Used by the Space-switch timing test.
+    private func seedSwitching() {
+        seedStress()
+        if let school = spaces.first(where: { $0.name == "School" }), let first = school.tabs.first {
+            school.selectedTabID = first.id
+        }
+    }
+
+    /// A Focus session that is already on, with the selected tab on a site from its list.
+    private func seedFocus() {
+        seedStress()
+        spaces.first?.selectedTab?.url = URL(string: "https://distraction.example/feed")
+        focus.addDomain("distraction.example")
+        focus.start(minutes: nil)
+    }
+
     private func seedStress() {
         let profile = Profile(name: "Default")
         profiles = [profile]
@@ -342,6 +410,42 @@ final class BrowserState: ObservableObject {
         for tab in space.tabs.prefix(8) where tab.id != space.selectedTabID { wake(tab) }
     }
 
+    /// What the Screen Time tracker needs to know right now.
+    private func screenTimeContext() -> ScreenTimeTracker.Context {
+        var context = ScreenTimeTracker.Context()
+        context.appIsActive = NSApp.isActive && !NSApp.isHidden
+        context.windowIsVisible = NSApp.windows.contains {
+            $0.isVisible && $0.canBecomeMain && $0.occlusionState.contains(.visible)
+        }
+        context.idleSeconds = CGEventSource.secondsSinceLastEventType(.combinedSessionState,
+                                                                      eventType: CGEventType(rawValue: ~0) ?? .null)
+        focus.expireIfNeeded()
+        // A page hidden behind the interruption screen isn't being used, so it doesn't count.
+        let shown = peekTab ?? selectedTab
+        context.page = pageBlock(for: shown) == nil ? shown?.url : nil
+        return context
+    }
+
+    /// Focus or a reached limit replaces the page with an interruption screen. Pure: safe to call
+    /// from a view body.
+    func pageBlock(for tab: BrowserTab?, now: Date = Date()) -> PageBlock? {
+        guard let url = tab?.url, let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https",
+              let host = url.siteHost else { return nil }
+        if focus.isBlocked(host: host, at: now) { return .focus(host: host) }
+        if case .reached(let scope) = limits.verdict(host: host, store: screenTime, now: now) { return .limit(scope) }
+        return nil
+    }
+
+    func startFocus(minutes: Int?) {
+        focus.start(minutes: minutes)
+        screenTimeTracker.refresh()
+    }
+
+    func endFocus() {
+        focus.end()
+        screenTimeTracker.refresh()
+    }
+
     func scheduleSave() {
         guard persists else { return }
         saveWorkItem?.cancel()
@@ -402,14 +506,53 @@ final class BrowserState: ObservableObject {
         }
         extensions.configure(configuration)
         passwords.install(in: configuration.userContentController)
+        permissionBridge.install(in: configuration.userContentController)
         return configuration
+    }
+
+    // MARK: Site permissions
+
+    /// The saved answer for the selected tab's site, if the page is an http(s) page.
+    func siteOrigin(of tab: BrowserTab?) -> (key: String, profile: UUID)? {
+        guard let tab, let key = SiteOrigin.key(for: tab.url), let profile = permissions.profileID(for: tab) else { return nil }
+        return (key, profile)
+    }
+
+    /// Changes a saved site choice from the site controls. `nil` goes back to asking.
+    func setSitePermission(_ decision: SiteDecision?, _ permission: SitePermission, for tab: BrowserTab) {
+        guard let site = siteOrigin(of: tab) else { return }
+        sitePermissions.set(decision, for: permission, origin: site.key, profile: site.profile)
+        applySiteChange(permission, decision: decision, tab: tab)
+    }
+
+    func resetSitePermissions(for tab: BrowserTab) {
+        guard let site = siteOrigin(of: tab) else { return }
+        sitePermissions.resetSite(origin: site.key, profile: site.profile)
+        SitePermission.allCases.forEach { applySiteChange($0, decision: nil, tab: tab) }
+    }
+
+    /// A choice that is no longer "allow" takes effect on the live page too.
+    private func applySiteChange(_ permission: SitePermission, decision: SiteDecision?, tab: BrowserTab) {
+        guard let webView = tab.webView else { return }
+        switch permission {
+        case .camera where decision != .allow: webView.setCameraCaptureState(.none, completionHandler: {})
+        case .microphone where decision != .allow: webView.setMicrophoneCaptureState(.none, completionHandler: {})
+        case .screenSharing where decision == .deny: permissionBridge.stopScreenShare(for: webView)
+        case .notifications: permissionBridge.pushNotificationState(to: webView, decision: decision)
+        default: break
+        }
     }
 
     func makeWebView(configuration: WKWebViewConfiguration) -> WKWebView {
         let webView = BrowserWebView(frame: .zero, configuration: configuration)
         webView.allowsBackForwardNavigationGestures = true
         webView.allowsMagnification = true
-        webView.isInspectable = true
+        webView.isInspectable = briefing.developerMode
+        webView.developerActions = DeveloperMenu(isEnabled: { [weak self] in self?.briefing.developerMode ?? false },
+                                                 perform: { [weak self, weak webView] action in
+            guard let self, let webView else { return }
+            self.perform(action, webView: webView)
+        })
         return webView
     }
 
@@ -529,6 +672,7 @@ final class BrowserState: ObservableObject {
     // MARK: Tabs
 
     func select(_ tab: BrowserTab) {
+        defer { screenTimeTracker.refresh() }
         guard let space = owner(of: tab) else { return }
         let previous = selectedTab
         let previousSplit = splitTab
@@ -618,8 +762,10 @@ final class BrowserState: ObservableObject {
     }
 
     /// Removes the tab, pinned or not. ⇧⌘T brings it back to the same place.
-    func closeTab(_ tab: BrowserTab) {
+    func closeTab(_ tab: BrowserTab, reason: ClosedReason = .closed) {
+        defer { screenTimeTracker.refresh() }
         guard let space = space(containing: tab) else { return }
+        recordClosed(tab, in: space, reason: reason)
         let wasSelected = space.selectedTabID == tab.id
         if splitTabID == tab.id { splitTabID = nil }
         if iconPickerTabID == tab.id { iconPickerTabID = nil }
@@ -649,6 +795,7 @@ final class BrowserState: ObservableObject {
     /// Frees a pinned tab's web view but keeps it pinned (Arc's ⌘W on a pinned tab). Like Arc,
     /// a tab that wandered off its pinned URL goes back there, so it reopens where it was pinned.
     func unloadTab(_ tab: BrowserTab) {
+        defer { screenTimeTracker.refresh() }
         guard let space = space(containing: tab) else { return }
         let wasSelected = space.selectedTabID == tab.id
         if splitTabID == tab.id { splitTabID = nil }
@@ -679,6 +826,7 @@ final class BrowserState: ObservableObject {
     func clearUnpinnedTabs(in space: Space) {
         let selectedWasUnpinned = space.tabs.contains { $0.id == space.selectedTabID }
         for (index, tab) in space.tabs.enumerated() {
+            recordClosed(tab, in: space, reason: .cleared)
             closedTabs.append(ClosedTab(record: tab.record, spaceID: space.id, index: index))
             if splitTabID == tab.id { splitTabID = nil }
             tab.detachWebView()
@@ -692,6 +840,11 @@ final class BrowserState: ObservableObject {
 
     func reopenClosedTab() {
         guard let closed = closedTabs.popLast() else { return }
+        // Undoing the close takes the tab back out of the Archive, so it isn't listed twice.
+        if archivedTabs.contains(where: { $0.tabID == closed.record.id }) {
+            archivedTabs.removeAll { $0.tabID == closed.record.id }
+            archiveDirty = true
+        }
         guard let space = spaces.first(where: { $0.id == closed.spaceID }) ?? currentSpace else { return }
         let tab = BrowserTab(record: closed.record, pinned: closed.pinned)
         if closed.pinned {
@@ -1119,26 +1272,42 @@ final class BrowserState: ObservableObject {
 
     // MARK: Spaces
 
-    func selectSpace(_ space: Space) {
+    /// `animated: false` is for a swipe that already slid the pages into place.
+    func selectSpace(_ space: Space, animated: Bool = true) {
         guard space.id != selectedSpaceID else { return }
+        PerfProbe.resetSwitchMarks()
+        PerfProbe.beginSwitch(to: space.name)
+        PerfProbe.measure("selectSpace") { performSelectSpace(space, animated: animated) }
+        if UITestSupport.isActive { perfSummary = PerfProbe.summary }
+    }
+
+    private func performSelectSpace(_ space: Space, animated: Bool) {
+        defer { screenTimeTracker.refresh() }
         let from = spaces.firstIndex { $0.id == selectedSpaceID } ?? 0
         let to = spaces.firstIndex { $0 === space } ?? 0
         spaceTransitionEdge = to >= from ? .trailing : .leading
         let hidden = [selectedTab, splitTab].compactMap { $0 }
         if let previous = selectedTab {
             previous.lastActive = Date()
-            captureSnapshot(of: previous)
+            PerfProbe.measure("snapshotLeavingTab") { captureSnapshot(of: previous) }
         }
         closePeek()
         splitTabID = nil
         findBarVisible = false
         iconPickerTabID = nil
         renamingTabID = nil
+        // The sidebar's page slides in (or not, for a swipe that already moved it) and the tint
+        // fades; both read this flag. Nothing is inserted or removed through a transition: the
+        // page is simply the current space's, so it can never be left showing the old one.
+        animatesSpaceChange = animated
         selectedSpaceID = space.id
         if let tab = space.selectedTab {
-            wake(tab)
-            returnFromPictureInPicture(tab)
-            extensions.tabActivated(tab, previous: hidden.first)
+            let asleep = tab.webView == nil
+            if asleep { PerfProbe.measure("wakeDestinationTab") { wake(tab) } } else { wake(tab) }
+            PerfProbe.measure("pictureInPictureAndExtensions") {
+                returnFromPictureInPicture(tab)
+                extensions.tabActivated(tab, previous: hidden.first)
+            }
         }
         hidden.forEach(autoEnterPictureInPicture)
         scheduleSave()
@@ -1180,12 +1349,7 @@ final class BrowserState: ObservableObject {
                 !isVisible(tab) && tab.activeDownloads == 0 && now.timeIntervalSince(tab.lastActive) >= limit
             }
             for tab in stale {
-                if let url = tab.url {
-                    archivedTabs.append(ArchivedTab(title: tab.displayTitle, url: url, faviconURL: tab.faviconURL,
-                                                    spaceName: space.name, archivedAt: now,
-                                                    customIcon: tab.customIcon, customIconColor: tab.customIconColor,
-                                                    customTitle: tab.customTitle))
-                }
+                recordClosed(tab, in: space, reason: .inactive, at: now)
                 if space.selectedTabID == tab.id { space.selectedTabID = nil }
                 tab.detachWebView()
                 space.tabs.removeAll { $0 === tab }
@@ -1193,7 +1357,6 @@ final class BrowserState: ObservableObject {
                 changed = true
             }
         }
-        if archivedTabs.count > 2000 { archivedTabs.removeFirst(archivedTabs.count - 2000) }
         if changed {
             archiveDirty = true
             scheduleSave()
@@ -1202,25 +1365,38 @@ final class BrowserState: ObservableObject {
 
     /// Moves a tab (pinned or not) to History › Archived and closes it.
     func archiveTab(_ tab: BrowserTab) {
-        guard let space = space(containing: tab) else { return }
-        if let url = tab.url {
-            archivedTabs.append(ArchivedTab(title: tab.displayTitle, url: url, faviconURL: tab.faviconURL,
-                                            spaceName: space.name, archivedAt: Date(),
-                                            customIcon: tab.customIcon, customIconColor: tab.customIconColor,
-                                            customTitle: tab.customTitle))
-            if archivedTabs.count > 2000 { archivedTabs.removeFirst(archivedTabs.count - 2000) }
-            archiveDirty = true
-        }
-        closeTab(tab)
+        closeTab(tab, reason: .archived)
     }
 
+    /// The one place a closed tab becomes an Archive entry. Re-closing a tab replaces its earlier
+    /// entry (keyed by tab id), so archive → restore → close never lists it twice. Blank tabs
+    /// (no page, or about:blank) aren't worth recovering, and Favorites are bookmarks, never tabs, so they
+    /// never come through here.
+    func recordClosed(_ tab: BrowserTab, in space: Space, reason: ClosedReason, at date: Date = Date()) {
+        guard let url = tab.url, let scheme = url.scheme?.lowercased(), scheme != "about" else { return }
+        archivedTabs.removeAll { $0.tabID == tab.id }
+        archivedTabs.append(ArchivedTab(title: tab.displayTitle, url: url, faviconURL: tab.faviconURL,
+                                        spaceName: space.name, archivedAt: date,
+                                        customIcon: tab.customIcon, customIconColor: tab.customIconColor,
+                                        customTitle: tab.customTitle, tabID: tab.id, spaceID: space.id,
+                                        reason: reason, wasPinned: tab.isPinned))
+        if archivedTabs.count > 2000 { archivedTabs.removeFirst(archivedTabs.count - 2000) }
+        archiveDirty = true
+        scheduleSave()
+    }
+
+    /// Reopens a closed tab in the Space it came from (the current Space if that Space is gone),
+    /// and re-pins it if it was pinned.
     func restoreArchived(_ item: ArchivedTab) {
         archivedTabs.removeAll { $0.id == item.id }
         archiveDirty = true
-        let tab = newTab(url: item.url)
-        tab?.customIcon = item.customIcon
-        tab?.customIconColor = item.customIconColor
-        tab?.customTitle = item.customTitle
+        let target = spaces.first { $0.id == item.spaceID } ?? currentSpace
+        if let tab = newTab(url: item.url, in: target) {
+            tab.customIcon = item.customIcon
+            tab.customIconColor = item.customIconColor
+            tab.customTitle = item.customTitle
+            if item.wasPinned == true, !tab.isPinned { togglePin(tab) }
+        }
         scheduleSave()
     }
 
@@ -1243,8 +1419,44 @@ final class BrowserState: ObservableObject {
         }
     }
 
-    /// Groups the space's open tabs by site, keeping first-seen order. Pinned tabs are untouched.
-    func tidyTabs(in space: Space) {
+    /// What Tidy did, for the feedback line under the button.
+    struct TidyResult: Equatable {
+        var archived = 0
+        var regrouped = false
+        var message: String {
+            switch (archived, regrouped) {
+            case (0, false): return "Already tidy"
+            case (0, true): return "Grouped tabs by site"
+            case (let n, false): return "Archived \(n) duplicate tab\(n == 1 ? "" : "s")"
+            case (let n, true): return "Archived \(n) duplicate\(n == 1 ? "" : "s"), grouped by site"
+            }
+        }
+    }
+
+    /// Tidy, for one Space only: duplicate Today tabs (same page) are archived, keeping the
+    /// selected one (else the first), then what is left is grouped by site. Pinned tabs, Favorites,
+    /// the selected/split tab and tabs with downloads running are never closed; History is untouched.
+    @discardableResult
+    func tidyTabs(in space: Space) -> TidyResult {
+        var result = TidyResult()
+        var keeperByPage: [String: BrowserTab] = [:]
+        for tab in space.tabs {
+            guard let key = Self.pageKey(tab.url) else { continue }
+            if let kept = keeperByPage[key] {
+                if tab.id == space.selectedTabID { keeperByPage[key] = tab; _ = kept }
+            } else {
+                keeperByPage[key] = tab
+            }
+        }
+        let duplicates = space.tabs.filter { tab in
+            guard let key = Self.pageKey(tab.url), let keeper = keeperByPage[key], keeper !== tab else { return false }
+            return tab.id != splitTabID && tab.activeDownloads == 0
+        }
+        for tab in duplicates {
+            closeTab(tab, reason: .tidied)
+            result.archived += 1
+        }
+
         var order: [String] = []
         var groups: [String: [BrowserTab]] = [:]
         for tab in space.tabs {
@@ -1252,8 +1464,31 @@ final class BrowserState: ObservableObject {
             if groups[key] == nil { order.append(key) }
             groups[key, default: []].append(tab)
         }
-        space.tabs = order.flatMap { groups[$0] ?? [] }
+        let regrouped = order.flatMap { groups[$0] ?? [] }
+        if regrouped.map(\.id) != space.tabs.map(\.id) {
+            space.tabs = regrouped
+            result.regrouped = true
+        }
         scheduleSave()
+        return result
+    }
+
+    /// A page's identity for duplicate detection: the URL without its fragment.
+    nonisolated static func pageKey(_ url: URL?) -> String? {
+        guard let url, var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return nil }
+        parts.fragment = nil
+        return parts.string
+    }
+
+    /// Tidy from the sidebar button: runs it and shows what happened for a moment.
+    func tidyAndReport(in space: Space) {
+        tidyFeedback = tidyTabs(in: space).message
+        tidyFeedbackTask?.cancel()
+        tidyFeedbackTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(2.5))
+            guard !Task.isCancelled else { return }
+            self?.tidyFeedback = nil
+        }
     }
 
     @discardableResult
@@ -1338,6 +1573,7 @@ final class BrowserState: ObservableObject {
     func deleteProfile(_ profile: Profile) {
         guard canDeleteProfile(profile), let index = profiles.firstIndex(where: { $0 === profile }) else { return }
         removeHistory(of: profile)
+        sitePermissions.forgetProfile(profile.id)
         profiles.remove(at: index)
         let storeID = profile.id
         profile.releaseDataStore()
@@ -1424,16 +1660,29 @@ final class BrowserState: ObservableObject {
         scheduleSave()
     }
 
-    func showCommandBar(newTab: Bool, scope: CommandBarScope = .all) {
+    func showCommandBar(newTab: Bool, scope: CommandBarScope = .all, text: String? = nil) {
         commandBarScope = scope
         commandBarOpensNewTab = newTab || selectedTab == nil
-        commandBarInitialText = (commandBarOpensNewTab || scope == .spaces) ? "" : (selectedTab?.url?.absoluteString ?? "")
+        commandBarInitialText = text ?? ((commandBarOpensNewTab || scope != .all) ? "" : (selectedTab?.url?.absoluteString ?? ""))
         commandBarToken = UUID()
         commandBarVisible = true
     }
 
+    /// ⌘T: opens the bar for a new tab, or closes it if it is already open.
+    func toggleCommandBar() {
+        if commandBarVisible { hideCommandBar() } else { showCommandBar(newTab: true) }
+    }
+
     func hideCommandBar() {
+        guard commandBarVisible else { return }
         commandBarVisible = false
+        // Esc / ⌘T hands the keyboard back to the page.
+        if let webView = selectedTab?.webView {
+            Task { @MainActor [weak webView] in
+                guard let webView, let window = webView.window else { return }
+                window.makeFirstResponder(webView)
+            }
+        }
     }
 
     func copyCurrentLink() {
@@ -1623,6 +1872,7 @@ final class BrowserState: ObservableObject {
 
     /// Opens `url` in a Peek using the website data of the opener's space's profile.
     func openPeek(_ url: URL, from opener: BrowserTab?) {
+        defer { screenTimeTracker.refresh() }
         guard let space = opener.flatMap({ self.owner(of: $0) }) ?? peekSpace ?? currentSpace else { return }
         let webView = makeWebView(configuration: makeConfiguration(for: profile(for: space)))
         showPeek(webView, url: url, space: space)
@@ -1652,6 +1902,7 @@ final class BrowserState: ObservableObject {
     }
 
     func closePeek() {
+        defer { screenTimeTracker.refresh() }
         guard let tab = peekTab else { return }
         withAnimation(DS.Motion.quick) { peekTab = nil }
         peekSpaceID = nil

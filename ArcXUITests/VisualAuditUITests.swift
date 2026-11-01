@@ -18,7 +18,11 @@ final class VisualAuditUITests: XCTestCase {
         _ = element("space-Personal").waitForExistence(timeout: 20)
         pause(4)
         // Park the pointer over the page, so no tooltip or window-zoom popover gets captured.
-        app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.6)).hover()
+        // The window query can come back empty right after launch (and in full screen); wait for
+        // it, and skip the pointer parking instead of failing the audit when it never appears.
+        if app.windows.firstMatch.waitForExistence(timeout: 10) {
+            app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.6)).hover()
+        }
         pause(1)
     }
 
@@ -72,6 +76,78 @@ final class VisualAuditUITests: XCTestCase {
         tree.name = "97 favorites scenario tree"
         tree.lifetime = .keepAlways
         add(tree)
+    }
+
+    // MARK: Other surfaces
+
+    func testSettingsWindow() {
+        launch(size: "1100x760")
+        app.typeKey(",", modifierFlags: .command)
+        pause(2)
+        shotScreen("a0 settings general")
+        for tab in ["Profiles", "Privacy", "Extensions", "Import", "Passwords", "Screen Time"] {
+            let button = app.toolbars.buttons[tab].exists ? app.toolbars.buttons[tab] : app.buttons[tab]
+            if button.exists { button.click(); pause(1.2) }
+            shotScreen("a1 settings \(tab.lowercased())")
+        }
+    }
+
+    func testHistoryWindow() {
+        launch(size: "1100x760")
+        app.typeKey("y", modifierFlags: .command)
+        pause(2)
+        shotScreen("b0 history")
+        for section in ["Bookmarks", "Archived"] {
+            if app.radioButtons[section].exists { app.radioButtons[section].click() } else if app.buttons[section].exists { app.buttons[section].click() }
+            pause(1)
+            shotScreen("b1 history \(section.lowercased())")
+        }
+    }
+
+    func testSpaceEditorSheet() {
+        launch(size: "1100x760")
+        app.menuBars.menuBarItems["Spaces"].click()
+        if app.menuItems["New Space…"].waitForExistence(timeout: 3) { app.menuItems["New Space…"].click() }
+        pause(1.5)
+        shot("c0 new space sheet")
+    }
+
+    func testContextMenuAndHover() {
+        launch(size: "1280x800")
+        let row = element("today-tab-Tab 7")
+        if row.exists {
+            row.hover()
+            pause(1)
+            shot("d0 row hover with close button")
+            row.rightClick()
+            pause(1)
+            shotScreen("d1 tab context menu")
+        }
+    }
+
+    func testFindBar() {
+        launch(size: "1280x800")
+        app.typeKey("f", modifierFlags: .command)
+        pause(1)
+        app.typeText("tab")
+        pause(1)
+        shot("e0 find bar")
+    }
+
+    func testErrorPage() {
+        launch(size: "1280x800")
+        app.typeKey("l", modifierFlags: .command)
+        pause(1)
+        app.typeText("https://site-0.invalid/\n")
+        pause(8)
+        shot("f0 failed page")
+    }
+
+    func testStartPageAndEmptySpace() {
+        launch(size: "1280x800")
+        element("space-Travel").click()
+        pause(1.5)
+        shot("g0 empty space with start page")
     }
 
     // MARK: States

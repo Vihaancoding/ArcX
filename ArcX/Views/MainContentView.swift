@@ -17,7 +17,26 @@ struct MainContentView: View {
             } else {
                 StartPageView()
             }
+            if let panel = state.devPanel, state.briefing.developerMode {
+                DeveloperPanel(diagnostics: state.diagnostics, selected: panel)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
         }
+        .overlay {
+            if state.briefingVisible {
+                BriefingView(workspace: state.workspace, feeds: state.feeds, agenda: state.agenda,
+                             focus: state.focus, limits: state.limits, screenTime: state.screenTime)
+                    .transition(.opacity)
+            }
+        }
+        .overlay(alignment: .bottom) {
+            if let notice = state.notice {
+                NoticeToast(text: notice)
+                    .padding(.bottom, DS.Spacing.xl)
+                    .transition(.opacity.combined(with: .offset(y: 6)))
+            }
+        }
+        .animation(DS.Motion.quick, value: state.notice)
         .overlay(alignment: .topTrailing) {
             if state.zoomHUDVisible, let tab = state.selectedTab {
                 ZoomHUD(tab: tab)
@@ -34,10 +53,6 @@ struct MainContentView: View {
         }
         .background(DS.Palette.content)
         .clipShape(RoundedRectangle(cornerRadius: DS.Radius.panel, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: DS.Radius.panel, style: .continuous)
-                .strokeBorder(DS.Palette.hairline, lineWidth: 0.5)
-        )
         .shadow(color: DS.Palette.shadow, radius: 3, y: 1)
         .animation(DS.Motion.quick, value: state.findBarVisible)
         .animation(DS.Motion.surface, value: state.peekTab?.id)
@@ -122,7 +137,11 @@ struct TabPane: View {
             }
 
             ZStack(alignment: .top) {
-                WebViewRepresentable(tab: tab)
+                if let viewport = state.viewport, isFocused, state.briefing.developerMode {
+                    ViewportHost(tab: tab, size: viewport)
+                } else {
+                    WebViewRepresentable(tab: tab)
+                }
 
                 if let snapshot = tab.snapshot, tab.showSnapshotOverlay || tab.webView == nil {
                     Image(nsImage: snapshot)
@@ -134,17 +153,22 @@ struct TabPane: View {
                         .transition(.opacity)
                 }
 
-                if tab.isLoading {
-                    LoadingBar(progress: tab.progress)
+                // With the sidebar docked, the address pill shows the load instead.
+                if !state.sidebarVisible {
+                    LoadingBar(indicator: tab.loadIndicator)
                 }
             }
             .overlay(alignment: .topTrailing) {
                 PasswordPromptCard(tab: tab)
             }
+            .overlay { InterruptionOverlay(tab: tab) }
             .animation(.easeOut(duration: 0.2), value: tab.showSnapshotOverlay)
             .animation(DS.Motion.quick, value: tab.passwordPrompt?.id)
         }
-        .onAppear { state.wake(tab) }
+        .onAppear {
+            PerfProbe.sinceSwitch("switchToTabPaneAppeared")
+            state.wake(tab)
+        }
     }
 }
 
@@ -171,25 +195,10 @@ private struct ZoomHUD: View {
         .padding(.horizontal, DS.Spacing.sm)
         .frame(height: 32)
         .background(.regularMaterial, in: Capsule())
-        .overlay(Capsule().strokeBorder(DS.Palette.hairline, lineWidth: 0.5))
+        .overlay(Capsule().strokeBorder(DS.Palette.hairline, lineWidth: DS.Border.hairline))
         .shadow(color: DS.Palette.shadow, radius: 8, y: 2)
         .onHover { state.setZoomHUDHovered($0) }
         .onDisappear { state.setZoomHUDHovered(false) }
-    }
-}
-
-struct LoadingBar: View {
-    let progress: Double
-
-    var body: some View {
-        GeometryReader { proxy in
-            Rectangle()
-                .fill(Color.accentColor)
-                .frame(width: max(8, proxy.size.width * progress), height: 2)
-                .animation(.easeOut(duration: 0.25), value: progress)
-        }
-        .frame(height: 2)
-        .allowsHitTesting(false)
     }
 }
 

@@ -48,10 +48,34 @@ struct StartPageView: View {
                 // Centered while it fits; scrolls instead of clipping with many spaces.
                 ViewThatFits(in: .horizontal) {
                     spaceChips
-                    ScrollView(.horizontal, showsIndicators: false) { spaceChips }
+                    ScrollViewReader { proxy in
+                        ScrollView(.horizontal, showsIndicators: false) { spaceChips }
+                            .horizontalEdgeFade(16)
+                            .onAppear {
+                                if let id = state.currentSpace?.id { proxy.scrollTo(id, anchor: .center) }
+                            }
+                    }
                 }
                 .frame(maxWidth: 520)
                 .padding(.top, DS.Spacing.lg)
+            }
+
+            if state.briefing.enabled {
+                Button {
+                    state.showBriefing()
+                } label: {
+                    Label("Morning Briefing", systemImage: "scope")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(DS.Palette.textSecondary)
+                        .padding(.horizontal, DS.Spacing.sm)
+                        .frame(height: 28)
+                        .background(Capsule().fill(DS.Palette.fill))
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .padding(.top, DS.Spacing.md)
+                .help("Your day at a glance  ⇧⌘B")
+                .accessibilityIdentifier("start-briefing")
             }
 
             Spacer(minLength: DS.Spacing.xxl)
@@ -68,6 +92,7 @@ struct StartPageView: View {
         HStack(spacing: DS.Spacing.xs) {
             ForEach(state.spaces) { space in
                 SpaceChip(space: space, isCurrent: space.id == state.currentSpace?.id)
+                    .id(space.id)
             }
         }
     }

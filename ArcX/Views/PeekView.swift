@@ -17,25 +17,17 @@ struct PeekOverlay: View {
                 Rectangle().fill(DS.Palette.hairline).frame(height: 0.5)
                 ZStack(alignment: .top) {
                     WebViewRepresentable(tab: tab)
-                    if tab.isLoading {
-                        LoadingBar(progress: tab.progress)
-                    }
+                    LoadingBar(indicator: tab.loadIndicator)
                 }
                 .overlay(alignment: .topTrailing) {
                     PasswordPromptCard(tab: tab)
                 }
             }
-            .background(DS.Palette.content)
-            .clipShape(RoundedRectangle(cornerRadius: DS.Radius.floating, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: DS.Radius.floating, style: .continuous)
-                    .strokeBorder(DS.Palette.hairline, lineWidth: 0.5)
-            )
-            .shadow(color: DS.Palette.shadow, radius: 28, y: 12)
+            .floatingSurface(fill: DS.Palette.content, shadowRadius: 28)
             .padding(.horizontal, DS.Spacing.xxxl)
             .padding(.vertical, DS.Spacing.xl)
         }
-        .transition(.opacity.combined(with: .scale(scale: 0.96)))
+        .transition(.opacity)
     }
 
     private var header: some View {

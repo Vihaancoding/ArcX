@@ -1,0 +1,474 @@
+import XCTest
+import EventKit
+@testable import ArcX
+
+@MainActor
+final class WorkspaceStoreTests: XCTestCase {
+    private let profile = UUID()
+    private let other = UUID()
+    private let t0 = Date(timeIntervalSince1970: 1_800_000_000)
+
+    private func url(_ s: String) -> URL { URL(string: s)! }
+
+    // MARK: Page identity
+
+    func testPageIdentityIgnoresFragmentWwwSchemeSlashAndTracking() {
+        let a = PageIdentity.key(url("https://www.Example.com/post/?utm_source=x&id=7#top"))
+        let b = PageIdentity.key(url("http://example.com/post?id=7"))
+        XCTAssertEqual(a, b)
+        XCTAssertNotEqual(a, PageIdentity.key(url("https://example.com/post?id=8")))
+        XCTAssertEqual(PageIdentity.key(url("https://example.com/")), PageIdentity.key(url("https://example.com")))
+        XCTAssertNil(PageIdentity.key(url("data:text/html,hi")))
+        XCTAssertNil(PageIdentity.key(url("about:blank")))
+        XCTAssertNil(PageIdentity.key(nil))
+    }
+
+    // MARK: Reading queue
+
+    func testReadingQueueDedupesSearchesAndCompletes() {
+        let store = WorkspaceStore(fileURL: nil)
+        let first = store.addReading(url: url("https://example.com/a"), title: "Alpha", profileID: profile, now: t0)
+        let again = store.addReading(url: url("https://www.example.com/a#x"), title: "Alpha again", profileID: profile, now: t0)
+        XCTAssertEqual(first?.id, again?.id, "the same page isn't queued twice")
+        store.addReading(url: url("https://example.org/b"), title: "Beta", profileID: profile, now: t0.addingTimeInterval(10))
+        store.addReading(url: url("https://example.com/a"), title: "Other profile", profileID: other, now: t0)
+        XCTAssertNil(store.addReading(url: url("about:blank"), title: "x", profileID: profile), "only web pages")
+
+        XCTAssertEqual(store.readingQueue(profileID: profile).map(\.title), ["Beta", "Alpha"], "newest first")
+        XCTAssertEqual(store.readingQueue(profileID: profile, query: "alp").map(\.title), ["Alpha"])
+        XCTAssertEqual(store.readingQueue(profileID: profile, query: "example.org").map(\.title), ["Beta"], "searches addresses too")
+        XCTAssertEqual(store.readingQueue(profileID: other).count, 1, "profiles are separate")
+
+        store.setCompleted(first!, true, now: t0.addingTimeInterval(20))
+        XCTAssertEqual(store.readingQueue(profileID: profile).map(\.title), ["Beta", "Alpha"])
+        XCTAssertTrue(store.readingQueue(profileID: profile).last!.isCompleted, "completed items go last")
+        store.removeReading(first!)
+        XCTAssertEqual(store.readingQueue(profileID: profile).map(\.title), ["Beta"])
+    }
+
+    // MARK: Notes
+
+    func testNotesAttachToNormalizedPageAndStaySeparatePerProfile() {
+        let store = WorkspaceStore(fileURL: nil)
+        let note = store.saveNote(id: nil, url: url("https://example.com/doc?utm_campaign=x"), pageTitle: "Doc", text: " first ",
+                                  profileID: profile, now: t0)
+        XCTAssertEqual(note?.text, "first")
+        XCTAssertEqual(store.notes(forPage: url("http://www.example.com/doc/#intro"), profileID: profile).count, 1)
+        XCTAssertTrue(store.notes(forPage: url("https://example.com/doc"), profileID: other).isEmpty)
+
+        store.saveNote(id: note!.id, url: note!.url, pageTitle: "Doc", text: "edited", profileID: profile, now: t0.addingTimeInterval(5))
+        XCTAssertEqual(store.notes(forPage: note!.url, profileID: profile).first?.text, "edited")
+        XCTAssertEqual(store.searchNotes("EDIT", profileID: profile).count, 1)
+        XCTAssertTrue(store.searchNotes("edit", profileID: other).isEmpty)
+
+        store.saveNote(id: note!.id, url: note!.url, pageTitle: "Doc", text: "   ", profileID: profile)
+        XCTAssertTrue(store.notes(forPage: note!.url, profileID: profile).isEmpty, "an emptied note is deleted")
+        XCTAssertNil(store.saveNote(id: nil, url: url("data:text/html,x"), pageTitle: "", text: "n", profileID: profile))
+    }
+
+    // MARK: Captures and priorities
+
+    func testPrioritiesAreAtMostThreeOldestFirstAndDoneOnesLeave() {
+        let store = WorkspaceStore(fileURL: nil)
+        for (index, text) in ["one", "two", "three", "four"].enumerated() {
+            store.capture(.priority, text: text, profileID: profile, now: t0.addingTimeInterval(Double(index)))
+        }
+        store.capture(.task, text: "a task", profileID: profile, now: t0)
+        XCTAssertEqual(store.priorities(profileID: profile).map(\.text), ["one", "two", "three"])
+        store.setDone(store.priorities(profileID: profile)[0], true)
+        XCTAssertEqual(store.priorities(profileID: profile).map(\.text), ["two", "three", "four"])
+        XCTAssertEqual(store.openTasks(profileID: profile).count, 1)
+        XCTAssertTrue(store.priorities(profileID: other).isEmpty)
+        XCTAssertNil(store.capture(.note, text: "   ", profileID: profile), "empty captures are refused")
+        XCTAssertEqual(store.captures(profileID: profile, query: "TASK").count, 1, "captures are searchable")
+    }
+
+    // MARK: Sessions and feeds
+
+    func testSessionsRequireANameAndTabs() {
+        let store = WorkspaceStore(fileURL: nil)
+        let entry = SavedSession.Entry(url: url("https://example.com"), title: "Ex", spaceName: "Personal", spaceID: nil, pinned: false)
+        XCTAssertNil(store.saveSession(name: "  ", entries: [entry], profileID: profile))
+        XCTAssertNil(store.saveSession(name: "Empty", entries: [], profileID: profile))
+        let saved = store.saveSession(name: "Research", entries: [entry], profileID: profile)
+        XCTAssertEqual(store.sessions(profileID: profile).map(\.name), ["Research"])
+        XCTAssertTrue(store.sessions(profileID: other).isEmpty)
+        store.deleteSession(saved!)
+        XCTAssertTrue(store.sessions(profileID: profile).isEmpty)
+    }
+
+    func testFeedsAcceptOnlyNewWebAddressesAndKeepStaleItemsOnFailure() {
+        let store = WorkspaceStore(fileURL: nil)
+        XCTAssertNil(store.addFeed(url("file:///etc/passwd")))
+        XCTAssertNil(store.addFeed(url("ftp://example.com/feed")))
+        let feed = store.addFeed(url("https://example.com/feed.xml"))
+        XCTAssertNotNil(feed)
+        XCTAssertNil(store.addFeed(url("https://example.com/feed.xml")), "no duplicates")
+        let item = FeedItem(id: "1", title: "Hello", link: url("https://example.com/1"), published: t0, feedID: feed!.id, source: "Ex")
+        store.updateFeed(feed!, title: "Example", cache: FeedCacheEntry(items: [item], fetchedAt: t0, error: nil))
+        XCTAssertEqual(store.data.feeds.first?.displayName, "Example")
+        XCTAssertEqual(store.feedItems().map(\.title), ["Hello"])
+        store.removeFeed(feed!)
+        XCTAssertTrue(store.feedItems().isEmpty)
+        XCTAssertNil(store.cache(for: feed!))
+    }
+
+    // MARK: Persistence
+
+    func testEverythingSurvivesARestart() throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("workspace-\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: file) }
+        let store = WorkspaceStore(fileURL: file)
+        store.addReading(url: url("https://example.com/a"), title: "Alpha", profileID: profile, now: t0)
+        store.saveNote(id: nil, url: url("https://example.com/a"), pageTitle: "Alpha", text: "remember", profileID: profile, now: t0)
+        store.capture(.priority, text: "ship it", profileID: profile, now: t0)
+        store.saveSession(name: "S", entries: [.init(url: url("https://example.com"), title: "E", spaceName: "P", spaceID: nil, pinned: true)],
+                          profileID: profile, now: t0)
+        let feed = try XCTUnwrap(store.addFeed(url("https://example.com/feed")))
+        store.updateFeed(feed, title: "Feed", cache: FeedCacheEntry(items: [], fetchedAt: t0, error: "boom"))
+        store.flush()
+
+        let reopened = WorkspaceStore(fileURL: file)
+        XCTAssertEqual(reopened.readingQueue(profileID: profile).map(\.title), ["Alpha"])
+        XCTAssertEqual(reopened.notes(forPage: url("https://example.com/a"), profileID: profile).map(\.text), ["remember"])
+        XCTAssertEqual(reopened.priorities(profileID: profile).map(\.text), ["ship it"])
+        XCTAssertEqual(reopened.sessions(profileID: profile).first?.entries.first?.pinned, true)
+        XCTAssertEqual(reopened.cache(for: feed)?.error, "boom")
+        XCTAssertEqual(reopened.data.feeds.first?.displayName, "Feed")
+    }
+
+    func testACorruptFileStartsEmptyInsteadOfCrashing() throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("workspace-\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: file) }
+        try Data("not json".utf8).write(to: file)
+        XCTAssertEqual(WorkspaceStore(fileURL: file).data, WorkspaceData())
+    }
+}
+
+final class FeedParserTests: XCTestCase {
+    func testRSSWithCDATAEntitiesAndRFC822Dates() throws {
+        let xml = """
+        <?xml version="1.0"?><rss version="2.0"><channel><title>Example News</title>
+        <item><title><![CDATA[Hello &amp; <b>world</b>]]></title><link>https://example.com/1</link>
+        <guid>g1</guid><pubDate>Tue, 10 Jun 2025 14:30:00 +0000</pubDate></item>
+        <item><title>No date</title><link>https://example.com/2</link></item>
+        <item><title>Bad link</title><link>javascript:alert(1)</link></item>
+        </channel></rss>
+        """
+        let feed = try XCTUnwrap(FeedParser.parse(Data(xml.utf8)))
+        XCTAssertEqual(feed.title, "Example News")
+        XCTAssertEqual(feed.items.count, 2, "non-web links are dropped")
+        XCTAssertEqual(feed.items[0].title, "Hello & world")
+        XCTAssertEqual(feed.items[0].id, "g1")
+        XCTAssertEqual(feed.items[0].date, Date(timeIntervalSince1970: 1_749_565_800))
+        XCTAssertNil(feed.items[1].date, "a missing date stays missing")
+    }
+
+    func testAtomPrefersTheAlternateLink() throws {
+        let xml = """
+        <feed xmlns="http://www.w3.org/2005/Atom"><title>Blog</title>
+        <entry><title>Post</title><id>tag:1</id>
+        <link rel="self" href="https://example.com/self"/><link rel="alternate" href="https://example.com/post"/>
+        <updated>2025-06-10T14:30:00Z</updated></entry></feed>
+        """
+        let feed = try XCTUnwrap(FeedParser.parse(Data(xml.utf8)))
+        XCTAssertEqual(feed.items.first?.link.absoluteString, "https://example.com/post")
+        XCTAssertEqual(feed.items.first?.date, Date(timeIntervalSince1970: 1_749_565_800))
+        XCTAssertEqual(feed.title, "Blog")
+    }
+
+    func testNonFeedsAreRejected() {
+        XCTAssertNil(FeedParser.parse(Data("<html><body>hi</body></html>".utf8)))
+        XCTAssertNil(FeedParser.parse(Data("garbage".utf8)))
+        XCTAssertNil(FeedParser.parse(Data()))
+    }
+}
+
+@MainActor
+final class FeedServiceTests: XCTestCase {
+    private let t0 = Date(timeIntervalSince1970: 1_800_000_000)
+
+    func testRefreshRules() {
+        XCTAssertTrue(FeedService.isDue(nil, force: false, now: t0))
+        let fresh = FeedCacheEntry(items: [], fetchedAt: t0, error: nil)
+        XCTAssertFalse(FeedService.isDue(fresh, force: false, now: t0.addingTimeInterval(29 * 60)))
+        XCTAssertTrue(FeedService.isDue(fresh, force: false, now: t0.addingTimeInterval(31 * 60)))
+        XCTAssertFalse(FeedService.isDue(fresh, force: true, now: t0.addingTimeInterval(30)), "manual refresh waits a minute")
+        XCTAssertTrue(FeedService.isDue(fresh, force: true, now: t0.addingTimeInterval(61)))
+    }
+
+    func testFailedRefreshKeepsTheLastGoodItemsAndSaysWhy() async throws {
+        let store = WorkspaceStore(fileURL: nil)
+        let service = FeedService()
+        var calls = 0
+        service.fetch = { _ in
+            calls += 1
+            if calls == 1 {
+                return Data("<rss><channel><title>T</title><item><title>One</title><link>https://example.com/1</link></item></channel></rss>".utf8)
+            }
+            throw FeedService.FetchError.http(503)
+        }
+        let feed = try XCTUnwrap(store.addFeed(URL(string: "https://example.com/feed")!))
+
+        service.refresh(feed, store: store)
+        try await waitUntil { store.cache(for: feed)?.items.count == 1 }
+        XCTAssertEqual(store.data.feeds.first?.displayName, "T")
+        XCTAssertNil(store.cache(for: feed)?.error)
+
+        service.refresh(feed, store: store)
+        try await waitUntil { store.cache(for: feed)?.error != nil }
+        XCTAssertEqual(store.cache(for: feed)?.items.count, 1, "a failed refresh keeps the last good items")
+        XCTAssertEqual(store.cache(for: feed)?.error, "The server answered 503.")
+        XCTAssertTrue(service.loading.isEmpty)
+    }
+
+    func testAPageThatIsNotAFeedIsReportedNotInvented() async throws {
+        let store = WorkspaceStore(fileURL: nil)
+        let service = FeedService()
+        service.fetch = { _ in Data("<html>nope</html>".utf8) }
+        let feed = try XCTUnwrap(store.addFeed(URL(string: "https://example.com/page")!))
+        service.refresh(feed, store: store)
+        try await waitUntil { store.cache(for: feed) != nil }
+        XCTAssertTrue(store.cache(for: feed)?.items.isEmpty ?? false)
+        XCTAssertEqual(store.cache(for: feed)?.error, "That address isn't an RSS or Atom feed.")
+    }
+
+    private func waitUntil(_ condition: () -> Bool) async throws {
+        for _ in 0..<100 {
+            if condition() { return }
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        XCTFail("timed out")
+    }
+}
+
+@MainActor
+final class BriefingLogicTests: XCTestCase {
+    private func defaults() -> UserDefaults {
+        let suite = "arcx.tests.\(UUID().uuidString)"
+        let d = UserDefaults(suiteName: suite)!
+        d.removePersistentDomain(forName: suite)
+        return d
+    }
+
+    func testDailyShowFiresOnceAPerDayOnlyWhenEnabledAndAskedFor() {
+        let settings = BriefingSettings(defaults: defaults())
+        let morning = Date(timeIntervalSince1970: 1_800_000_000)
+        XCTAssertFalse(settings.takeDailyShow(now: morning), "auto-show is off by default")
+        settings.autoShow = true
+        XCTAssertTrue(settings.takeDailyShow(now: morning))
+        XCTAssertFalse(settings.takeDailyShow(now: morning.addingTimeInterval(3600)), "once per day")
+        XCTAssertTrue(settings.takeDailyShow(now: morning.addingTimeInterval(86_400)), "again the next day")
+        settings.enabled = false
+        XCTAssertFalse(settings.takeDailyShow(now: morning.addingTimeInterval(2 * 86_400)), "disabled means never")
+    }
+
+    func testSettingsPersist() {
+        let d = defaults()
+        let a = BriefingSettings(defaults: d)
+        XCTAssertTrue(a.enabled)
+        XCTAssertFalse(a.calendarOn, "day sources start off")
+        XCTAssertFalse(a.remindersOn)
+        a.enabled = false; a.autoShow = true; a.calendarOn = true; a.developerMode = false
+        let b = BriefingSettings(defaults: d)
+        XCTAssertFalse(b.enabled); XCTAssertTrue(b.autoShow); XCTAssertTrue(b.calendarOn); XCTAssertFalse(b.developerMode)
+    }
+
+    func testSummaryOnlySaysWhatIsTrue() {
+        var summary = BriefingSummary()
+        XCTAssertEqual(summary.lines, ["No tabs are open."])
+        summary = BriefingSummary(openTabs: 12, spaces: 3, openPriorities: 1, unreadCount: 2, openTasks: 0,
+                                  duplicateTabs: 3, focusActive: true, eventsToday: nil)
+        XCTAssertEqual(summary.lines, ["12 tabs open across 3 Spaces.", "1 priority to work on.",
+                                       "2 pages waiting in your Reading Queue.", "3 duplicate tabs can be closed.", "Focus is on."])
+        XCTAssertFalse(summary.lines.joined().contains("calendar"), "no calendar line without calendar data")
+        summary.eventsToday = 0
+        XCTAssertTrue(summary.lines.contains("Nothing on your calendar today."))
+    }
+
+    func testDaySourcesNeverReadWithoutConsent() {
+        XCTAssertEqual(DayAgenda.phase(enabled: false, status: .fullAccess), .off)
+        XCTAssertEqual(DayAgenda.phase(enabled: true, status: .notDetermined), .needsAccess)
+        XCTAssertEqual(DayAgenda.phase(enabled: true, status: .denied), .denied)
+        XCTAssertEqual(DayAgenda.phase(enabled: true, status: .fullAccess), .loading)
+    }
+
+    func testFocusProgress() {
+        let focus = FocusMode(defaults: defaults())
+        let t0 = Date(timeIntervalSince1970: 1_800_000_000)
+        XCTAssertNil(focus.progress(at: t0))
+        focus.start(minutes: 10, now: t0)
+        XCTAssertEqual(focus.progress(at: t0.addingTimeInterval(150)) ?? -1, 0.25, accuracy: 0.001)
+        focus.start(minutes: nil, now: t0)
+        XCTAssertNil(focus.progress(at: t0), "an open-ended session has no progress")
+        focus.end()
+        XCTAssertNil(focus.startedAt)
+    }
+}
+
+@MainActor
+final class TabToolsAndSessionTests: XCTestCase {
+    private func makeState() -> BrowserState {
+        let session = SessionRecord(version: SessionRecord.currentVersion, spaces: [], favorites: [],
+                                    sidebarVisible: true).normalized()
+        return BrowserState(session: session)
+    }
+
+    private func url(_ s: String) -> URL { URL(string: s)! }
+
+    func testSearchSpansSpacesButNotProfiles() throws {
+        let state = makeState()
+        let home = try XCTUnwrap(state.currentSpace)
+        let workProfile = state.addProfile(name: "Work")
+        let work = Space(name: "Work", colorHex: Space.palette[0], icon: "bolt", profileID: workProfile.id)
+        state.spaces.append(work)
+
+        let mine = try XCTUnwrap(state.newTab(url: url("https://swift.org/docs"), select: false))
+        mine.title = "Swift Docs"
+        let secondSpace = Space(name: "Second", colorHex: Space.palette[1], icon: "leaf", profileID: home.profileID)
+        state.spaces.append(secondSpace)
+        let other = try XCTUnwrap(state.newTab(url: url("https://swift.org/blog"), in: secondSpace, select: false))
+        other.title = "Swift Blog"
+        let hidden = BrowserTab(url: url("https://swift.org/work"), title: "Swift Work")
+        work.tabs.append(hidden)
+
+        let hits = TabTools.search("swift", in: state.spaces, profileID: home.profileID)
+        XCTAssertEqual(Set(hits.map(\.tab.id)), [mine.id, other.id], "both Spaces of this profile, never the other profile")
+        XCTAssertEqual(hits.first { $0.tab === other }?.space.name, "Second")
+        XCTAssertEqual(TabTools.search("swift docs", in: state.spaces, profileID: home.profileID).map(\.tab.id), [mine.id], "every word must match")
+        XCTAssertTrue(TabTools.search("nomatch", in: state.spaces, profileID: home.profileID).isEmpty)
+    }
+
+    func testDuplicatesKeepSelectedThenPinnedAndNeverOfferPinnedOrProtected() throws {
+        let state = makeState()
+        let space = try XCTUnwrap(state.currentSpace)
+        let a1 = try XCTUnwrap(state.newTab(url: url("https://example.com/a"), select: false))
+        let a2 = try XCTUnwrap(state.newTab(url: url("https://www.example.com/a#frag"), select: false))
+        let a3 = try XCTUnwrap(state.newTab(url: url("http://example.com/a/?utm_source=x"), select: false))
+        _ = try XCTUnwrap(state.newTab(url: url("https://example.com/b"), select: false))
+
+        var groups = TabTools.duplicateGroups(in: state.spaces, profileID: space.profileID, selected: a2)
+        XCTAssertEqual(groups.count, 1, "only /a is duplicated")
+        XCTAssertTrue(groups[0].keep === a2, "the tab you are on stays")
+        XCTAssertEqual(Set(groups[0].extras.map(\.id)), [a1.id, a3.id])
+
+        groups = TabTools.duplicateGroups(in: state.spaces, profileID: space.profileID, selected: nil, protecting: [a1.id])
+        XCTAssertFalse(groups[0].extras.contains { $0.id == a1.id }, "a protected tab (split partner) is never offered")
+
+        state.togglePin(a3)
+        groups = TabTools.duplicateGroups(in: state.spaces, profileID: space.profileID, selected: nil)
+        XCTAssertTrue(groups[0].keep.isPinned, "a pinned copy is the one kept")
+        XCTAssertFalse(groups[0].extras.contains { $0.isPinned })
+    }
+
+    func testClosingDuplicatesGoesThroughTheArchive() throws {
+        let state = makeState()
+        let space = try XCTUnwrap(state.currentSpace)
+        let keep = try XCTUnwrap(state.newTab(url: url("https://example.com/a"), select: true))
+        let dupe = try XCTUnwrap(state.newTab(url: url("https://example.com/a"), select: false))
+        let groups = state.duplicateTabGroups()
+        XCTAssertEqual(groups.count, 1)
+        state.closeDuplicates(groups)
+        XCTAssertTrue(space.allTabs.contains { $0 === keep })
+        XCTAssertFalse(space.allTabs.contains { $0 === dupe })
+        XCTAssertEqual(state.archivedTabs.last?.tabID, dupe.id, "closed duplicates stay recoverable")
+        XCTAssertTrue(state.duplicateTabGroups().isEmpty)
+    }
+
+    func testRestoringASessionAddsTabsWithoutReplacingAnything() throws {
+        let state = makeState()
+        let space = try XCTUnwrap(state.currentSpace)
+        let open = try XCTUnwrap(state.newTab(url: url("https://example.com/a"), select: true))
+        let before = space.allTabs.map(\.id)
+        let session = SavedSession(name: "Research", savedAt: Date(), profileID: space.profileID, entries: [
+            .init(url: url("https://example.com/a"), title: "A", spaceName: space.name, spaceID: space.id, pinned: false),
+            .init(url: url("https://example.com/b"), title: "B", spaceName: space.name, spaceID: space.id, pinned: false),
+            .init(url: url("https://example.com/c"), title: "C", spaceName: space.name, spaceID: space.id, pinned: true)
+        ])
+        let result = state.restoreSession(session)
+        XCTAssertEqual(result.opened, 2)
+        XCTAssertEqual(result.skipped, 1, "the page that is already open is skipped")
+        XCTAssertTrue(before.allSatisfy { id in space.allTabs.contains { $0.id == id } }, "nothing was closed or replaced")
+        XCTAssertTrue(space.selectedTab === open, "the tab you were on is still selected")
+        XCTAssertEqual(space.allTabs.filter { PageIdentity.key($0.url) == PageIdentity.key(url("https://example.com/b")) }.count, 1)
+        let order = space.tabs.compactMap { $0.url?.lastPathComponent }
+        XCTAssertEqual(Array(order.prefix(2)), ["b", "c"], "restored in the saved order")
+
+        let again = state.restoreSession(session)
+        XCTAssertEqual(again.opened, 0, "restoring twice doesn't pile up duplicates")
+
+        let all = state.restoreSession(session, skipOpen: false)
+        XCTAssertEqual(all.opened, 3, "the user can choose to reopen everything")
+    }
+
+    func testSessionFromAnotherProfileIsNotRestoredHere() throws {
+        let state = makeState()
+        let session = SavedSession(name: "Elsewhere", savedAt: Date(), profileID: UUID(), entries: [
+            .init(url: url("https://example.com/z"), title: "Z", spaceName: "X", spaceID: nil, pinned: false)
+        ])
+        XCTAssertEqual(state.restoreSession(session).opened, 0)
+    }
+
+    func testSavingASessionCapturesOnlyWebPages() throws {
+        let state = makeState()
+        let space = try XCTUnwrap(state.currentSpace)
+        _ = state.newTab(url: url("https://example.com/a"), select: false)
+        _ = state.newTab(url: nil, select: false)
+        XCTAssertTrue(state.saveSession(named: "Mine"))
+        let saved = try XCTUnwrap(state.workspace.sessions(profileID: space.profileID).first)
+        XCTAssertEqual(saved.entries.count, 1)
+        XCTAssertFalse(state.saveSession(named: "  "))
+    }
+}
+
+@MainActor
+final class DeveloperToolsTests: XCTestCase {
+    func testDiagnosticsRecordTimingKeepOnlyRecentEventsAndCanBePaused() {
+        let diagnostics = NavigationDiagnostics()
+        let tab = BrowserTab(url: URL(string: "https://example.com"), title: "Ex")
+        let t0 = Date(timeIntervalSince1970: 1_800_000_000)
+        diagnostics.started(tab, url: tab.url, now: t0)
+        diagnostics.redirected(tab, to: URL(string: "https://example.com/home"), now: t0.addingTimeInterval(0.05))
+        diagnostics.committed(tab, url: tab.url, now: t0.addingTimeInterval(0.12))
+        diagnostics.finished(tab, url: tab.url, now: t0.addingTimeInterval(1.5))
+        XCTAssertEqual(diagnostics.events.map(\.kind), [.started, .redirect, .committed, .finished])
+        XCTAssertTrue(diagnostics.events[2].detail.contains("120 ms"), diagnostics.events[2].detail)
+        XCTAssertTrue(diagnostics.events[3].detail.contains("1.50 s"), diagnostics.events[3].detail)
+
+        diagnostics.failed(tab, error: NSError(domain: NSURLErrorDomain, code: NSURLErrorTimedOut,
+                                               userInfo: [NSLocalizedDescriptionKey: "The request timed out."]), provisional: true)
+        XCTAssertTrue(diagnostics.events.last!.detail.contains("timed out"))
+        diagnostics.processTerminated(tab)
+        XCTAssertEqual(diagnostics.events.last?.kind, .terminated)
+
+        for _ in 0..<(NavigationDiagnostics.capacity + 50) { diagnostics.lifecycle(tab, "x") }
+        XCTAssertEqual(diagnostics.events.count, NavigationDiagnostics.capacity)
+
+        diagnostics.clear()
+        diagnostics.isRecording = false
+        diagnostics.started(tab, url: nil)
+        XCTAssertTrue(diagnostics.events.isEmpty, "nothing is recorded while Developer Mode is off")
+    }
+
+    func testViewportPresetsAreSaneAndDistinct() {
+        let presets = ViewportSize.presets
+        XCTAssertEqual(Set(presets.map(\.label)).count, presets.count)
+        XCTAssertTrue(presets.allSatisfy { ViewportSize.limits.contains($0.width) && ViewportSize.limits.contains($0.height) })
+        XCTAssertEqual(ViewportSize(width: 393, height: 852, name: "Phone").label, "393 × 852")
+    }
+
+    func testPageSourceComesFromTheArchivesMainResource() throws {
+        let html = "<html><body>héllo</body></html>"
+        let archive: [String: Any] = ["WebMainResource": ["WebResourceData": Data(html.utf8), "WebResourceURL": "https://e.com"]]
+        let data = try PropertyListSerialization.data(fromPropertyList: archive, format: .binary, options: 0)
+        XCTAssertEqual(PageSource.mainResource(fromArchive: data), html)
+        XCTAssertNil(PageSource.mainResource(fromArchive: Data("nope".utf8)))
+    }
+
+    func testEveryDeveloperActionHasATitleAndSymbol() {
+        for action in DevAction.allCases {
+            XCTAssertFalse(action.title.isEmpty)
+            XCTAssertNotNil(NSImage(systemSymbolName: action.symbol, accessibilityDescription: nil), action.symbol)
+        }
+    }
+}

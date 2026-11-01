@@ -42,6 +42,7 @@ final class WebViewContainer: NSView {
             webView.bottomAnchor.constraint(equalTo: bottomAnchor)
         ])
         hosted = webView
+        PerfProbe.sinceSwitch("switchToPageAttached")
         Task { @MainActor [weak webView] in
             guard let webView, let window = webView.window else { return }
             if !(window.firstResponder is NSTextView) {
@@ -51,14 +52,24 @@ final class WebViewContainer: NSView {
     }
 }
 
+/// What the page's context menu needs from the browser for its Developer submenu.
+struct DeveloperMenu {
+    let isEnabled: () -> Bool
+    let perform: (DevAction) -> Void
+}
+
 /// The browser's WKWebView. Adds "Open Link in Peek" to the link context menu, and since
 /// ArcX opens new windows as tabs, labels WebKit's "Open Link in New Window" accordingly.
 final class BrowserWebView: WKWebView {
     /// Set while WebKit opens the link chosen with "Open Link in Peek".
     private var peekRequestedAt: Date?
 
+    /// Set by the browser; adds the Developer submenu to the page's context menu in Developer Mode.
+    var developerActions: DeveloperMenu?
+
     override func willOpenMenu(_ menu: NSMenu, with event: NSEvent) {
         super.willOpenMenu(menu, with: event)
+        addDeveloperItems(to: menu)
         guard let index = menu.items.firstIndex(where: { $0.identifier?.rawValue == "WKMenuItemIdentifierOpenLinkInNewWindow" }) else {
             return
         }
@@ -68,6 +79,38 @@ final class BrowserWebView: WKWebView {
         peek.target = self
         peek.representedObject = newWindow
         menu.insertItem(peek, at: index + 1)
+    }
+
+    private func addDeveloperItems(to menu: NSMenu) {
+        guard let developerActions, developerActions.isEnabled() else { return }
+        let hasPage = url.flatMap { PageIdentity.key($0) } != nil
+        let submenu = NSMenu(title: "Developer")
+        for action in DevAction.allCases {
+            // Hide what cannot apply: page actions need a web page, site data needs a host.
+            switch action {
+            case .diagnostics: break
+            case .clearSiteData where !hasPage: continue
+            case _ where !hasPage: continue
+            default: break
+            }
+            let item = NSMenuItem(title: action.title, action: #selector(runDeveloperAction(_:)), keyEquivalent: "")
+            item.target = self
+            item.tag = action.rawValue
+            item.image = NSImage(systemSymbolName: action.symbol, accessibilityDescription: nil)
+            submenu.addItem(item)
+            if [.inspect, .hardReload, .copyTitleAndURL, .openInSplit].contains(action) { submenu.addItem(.separator()) }
+        }
+        guard submenu.numberOfItems > 0 else { return }
+        let root = NSMenuItem(title: "Developer", action: nil, keyEquivalent: "")
+        root.submenu = submenu
+        root.image = NSImage(systemSymbolName: "hammer", accessibilityDescription: nil)
+        menu.addItem(.separator())
+        menu.addItem(root)
+    }
+
+    @objc private func runDeveloperAction(_ sender: NSMenuItem) {
+        guard let action = DevAction(rawValue: sender.tag) else { return }
+        developerActions?.perform(action)
     }
 
     /// Runs WebKit's own "open in new window" action (which knows the clicked link) and marks
@@ -109,6 +152,7 @@ final class WebViewController: NSObject, WKNavigationDelegate, WKUIDelegate {
     }
 
     func attach(_ webView: WKWebView) {
+        if let tab { state?.diagnostics.lifecycle(tab, "Web view created") }
         webView.navigationDelegate = self
         webView.uiDelegate = self
         observations = [
@@ -134,6 +178,8 @@ final class WebViewController: NSObject, WKNavigationDelegate, WKUIDelegate {
     }
 
     func detach(_ webView: WKWebView) {
+        if let tab { state?.diagnostics.lifecycle(tab, "Web view released (tab slept or closed)") }
+        state?.permissions.cancelPending(for: webView)
         observations.forEach { $0.invalidate() }
         observations = []
         if webView.navigationDelegate === self { webView.navigationDelegate = nil }
@@ -145,11 +191,16 @@ final class WebViewController: NSObject, WKNavigationDelegate, WKUIDelegate {
         var changed = false
         if let url = webView.url, tab.url != url { tab.url = url; changed = true }
         if let title = webView.title, !title.isEmpty, tab.title != title { tab.title = title; changed = true }
-        if tab.isLoading != webView.isLoading { tab.isLoading = webView.isLoading; changed = true }
-        if abs(tab.progress - webView.estimatedProgress) > 0.001 { tab.progress = webView.estimatedProgress }
+        var loadChanged = false
+        if tab.isLoading != webView.isLoading { tab.isLoading = webView.isLoading; changed = true; loadChanged = true }
+        if abs(tab.progress - webView.estimatedProgress) > 0.001 { tab.progress = webView.estimatedProgress; loadChanged = true }
+        if loadChanged { tab.refreshLoadIndicator() }
         if tab.canGoBack != webView.canGoBack { tab.canGoBack = webView.canGoBack }
         if tab.canGoForward != webView.canGoForward { tab.canGoForward = webView.canGoForward }
-        if changed { state?.extensions.tabChanged(tab) }
+        if changed {
+            state?.extensions.tabChanged(tab)
+            state?.screenTimeTracker.refresh()
+        }
     }
 
     // MARK: WKNavigationDelegate
@@ -200,7 +251,18 @@ final class WebViewController: NSObject, WKNavigationDelegate, WKUIDelegate {
         state?.downloads.begin(download, tab: tab)
     }
 
+    func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+        if let tab, tab.webView === webView { state?.diagnostics.started(tab, url: webView.url) }
+    }
+
+    func webView(_ webView: WKWebView, didReceiveServerRedirectForProvisionalNavigation navigation: WKNavigation!) {
+        if let tab, tab.webView === webView { state?.diagnostics.redirected(tab, to: webView.url) }
+    }
+
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        if let tab, tab.webView === webView { state?.diagnostics.committed(tab, url: webView.url) }
+        // The page that asked is gone (navigation or redirect landed): drop its open prompts.
+        state?.permissions.cancelPending(for: webView)
         sync(webView)
         guard let tab, tab.webView === webView else { return }
         if tab.adoptsRedirectedPinnedURL {
@@ -211,6 +273,7 @@ final class WebViewController: NSObject, WKNavigationDelegate, WKUIDelegate {
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        if let tab, tab.webView === webView { state?.diagnostics.finished(tab, url: webView.url) }
         sync(webView)
         guard let tab, let state, tab.webView === webView else { return }
         tab.showSnapshotOverlay = false
@@ -241,11 +304,13 @@ final class WebViewController: NSObject, WKNavigationDelegate, WKUIDelegate {
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        if let tab { state?.diagnostics.processTerminated(tab) }
         // The WebContent process crashed or was killed under memory pressure: reload.
         webView.reload()
     }
 
     private func handle(_ error: Error, in webView: WKWebView, provisional: Bool) {
+        if let tab, (error as NSError).code != NSURLErrorCancelled { state?.diagnostics.failed(tab, error: error, provisional: provisional) }
         sync(webView)
         tab?.showSnapshotOverlay = false
         let nsError = error as NSError
@@ -298,6 +363,34 @@ final class WebViewController: NSObject, WKNavigationDelegate, WKUIDelegate {
         }
         // A page closing itself shouldn't remove a pinned tab.
         if tab.isPinned { state.unloadTab(tab) } else { state.closeTab(tab) }
+    }
+
+    /// Camera and microphone. The page's `getUserMedia` call lands here with the requesting
+    /// origin; the answer is a saved choice or the user's reply to ArcX's prompt, and then macOS's
+    /// own camera/microphone authorization. `.prompt` is never returned, so WebKit shows no second
+    /// prompt, and nothing is granted without one of those answers.
+    func webView(_ webView: WKWebView, requestMediaCapturePermissionFor origin: WKSecurityOrigin,
+                 initiatedByFrame frame: WKFrameInfo, type: WKMediaCaptureType,
+                 decisionHandler: @escaping @MainActor @Sendable (WKPermissionDecision) -> Void) {
+        permissionLog.notice("media capture requested by \(origin.protocol, privacy: .public)://\(origin.host, privacy: .public)")
+        let kinds: [SitePermission]
+        switch type {
+        case .camera: kinds = [.camera]
+        case .microphone: kinds = [.microphone]
+        case .cameraAndMicrophone: kinds = [.camera, .microphone]
+        @unknown default: decisionHandler(.deny); return
+        }
+        guard let state, origin.protocol == "https" || origin.host == "localhost" || origin.host == "127.0.0.1" else {
+            permissionLog.error("media capture denied: insecure origin or no state")
+            decisionHandler(.deny)
+            return
+        }
+        let key = SiteOrigin.key(scheme: origin.protocol, host: origin.host, port: origin.port)
+        Task { @MainActor in
+            let outcome = await state.permissions.request(kinds, webView: webView, origin: key, host: origin.host)
+            permissionLog.notice("media capture outcome: \(String(describing: outcome), privacy: .public)")
+            decisionHandler(outcome == .granted ? .grant : .deny)
+        }
     }
 
     func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String,
@@ -374,10 +467,12 @@ enum ErrorPage {
         <html><head><meta charset="utf-8"><meta name="color-scheme" content="light dark">
         <title>Can’t open page</title>
         <style>
-        body { font: 15px -apple-system, sans-serif; display: flex; align-items: center; justify-content: center; height: 85vh; color: GrayText; }
-        main { max-width: 480px; text-align: center; }
-        h1 { font-size: 22px; color: CanvasText; font-weight: 600; }
-        a { color: #7C5CFF; }
+        :root { --secondary: #5f5f66; --accent: #5b3fd6; }
+        @media (prefers-color-scheme: dark) { :root { --secondary: #a3a3ab; --accent: #a99bff; } }
+        body { font: 15px -apple-system, sans-serif; display: flex; align-items: center; justify-content: center; height: 85vh; color: var(--secondary); }
+        main { max-width: 480px; text-align: center; line-height: 1.45; }
+        h1 { font-size: 22px; color: CanvasText; font-weight: 600; margin-bottom: 8px; }
+        a { color: var(--accent); font-weight: 500; }
         code { font-size: 12px; word-break: break-all; }
         </style></head>
         <body><main>
