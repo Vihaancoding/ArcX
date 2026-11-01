@@ -130,7 +130,7 @@ final class PermissionCoordinator {
         generation[id, default: 0] += 1
         state.permissionBridge.stopScreenShare(for: webView)
         if let alert = activeAlerts[id], let parent = alert.window.sheetParent {
-            parent.endSheet(alert.window, returnCode: .abortModal)
+            parent.endSheet(alert.window, returnCode: .abort)
         }
     }
 
