@@ -1,8 +1,48 @@
 import SwiftUI
 import AppKit
 
-/// The Morning Briefing: a centered grey-glass card floating over the dimmed page. Everything on it is read from this
-/// Mac's own data (tabs, Archive, Screen Time, Focus, saved items) or from sources the user added.
+// MARK: - Model
+
+private enum BTab: String, CaseIterable, Identifiable {
+    case today = "Today", resume = "Continue", reading = "Reading", feed = "Feed", notes = "Notes", day = "Day"
+    var id: String { rawValue }
+}
+
+private struct BAction: Identifiable {
+    let id = UUID()
+    let symbol: String
+    let label: String
+    let run: () -> Void
+}
+
+private struct BRow: Identifiable {
+    enum Icon {
+        case symbol(String, Color)
+        case tab(BrowserTab)
+        case page(url: URL, favicon: URL?, title: String, custom: String?, customColor: String?)
+        case space(Space)
+    }
+    let id: String
+    var icon: Icon
+    var title: String
+    var subtitle: String?
+    var trailing: String?
+    var badge: String?
+    var actions: [BAction] = []
+    var run: (() -> Void)?
+}
+
+private struct BSection: Identifiable {
+    let id: String
+    var title: String?
+    var rows: [BRow]
+}
+
+// MARK: - View
+
+/// The Morning Briefing: a launcher-style card. A field that searches and captures, a row of
+/// category pills, and a list of rows. Everything shown is read from this Mac (tabs, Archive,
+/// Screen Time, Focus, saved items) or from sources the user added.
 struct BriefingView: View {
     @EnvironmentObject private var state: BrowserState
     @ObservedObject var workspace: WorkspaceStore
@@ -12,471 +52,484 @@ struct BriefingView: View {
     @ObservedObject var limits: UsageLimits
     @ObservedObject var screenTime: ScreenTimeStore
 
+    @State private var query = ""
+    @State private var tab: BTab = .today
+    @State private var highlighted = 0
+    @FocusState private var focused: Bool
+
     var body: some View {
         GeometryReader { proxy in
-            let cardWidth = min(1000, max(520, proxy.size.width - 48))
-            let cardHeight = min(780, max(360, proxy.size.height - 48))
-            let wide = cardWidth >= 760
+            let width = min(680, max(420, proxy.size.width - 48))
+            let height = min(600, max(320, proxy.size.height - 48))
             ZStack {
-                // The page stays visible, dimmed; a click outside the card closes the briefing.
                 Color.black.opacity(0.18)
                     .contentShape(Rectangle())
                     .onTapGesture { state.hideBriefing() }
                     .accessibilityHidden(true)
 
                 VStack(spacing: 0) {
-                    BriefingStatusStrip(focus: focus, limits: limits, screenTime: screenTime)
-                    Rectangle().fill(Color.primary.opacity(0.10)).frame(height: 0.75)
-                    ScrollView {
-                        VStack(alignment: .leading, spacing: 20) {
-                            BriefingHero(workspace: workspace, agenda: agenda, focus: focus, limits: limits, screenTime: screenTime)
-                            if wide {
-                                HStack(alignment: .top, spacing: 12) {
-                                    VStack(spacing: 12) { primaryColumn }.frame(maxWidth: .infinity)
-                                    VStack(spacing: 12) { secondaryColumn }.frame(width: 320)
-                                }
-                            } else {
-                                VStack(spacing: 12) { primaryColumn; secondaryColumn }
-                            }
-                        }
-                        .padding(22)
+                    field
+                    pills
+                    Divider().opacity(0.5).padding(.horizontal, 20)
+                    TimelineView(.periodic(from: .now, by: focus.isActive() ? 1 : 3600)) { context in
+                        list(now: context.date)
                     }
                 }
-                .frame(width: cardWidth, height: cardHeight)
-                .background(Color.white.opacity(0.10))
-                .glass(radius: 30, tint: .white, strength: 1.2)
+                .frame(width: width, height: height)
+                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 32, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 32, style: .continuous).strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.75))
+                .shadow(color: .black.opacity(0.28), radius: 40, y: 18)
 
-                // Esc closes it, wherever the keyboard focus is.
                 Button("Close Briefing") { state.hideBriefing() }
                     .keyboardShortcut(.escape, modifiers: [])
-                    .frame(width: 0, height: 0)
-                    .opacity(0)
-                    .accessibilityHidden(true)
+                    .frame(width: 0, height: 0).opacity(0).accessibilityHidden(true)
             }
         }
+        .onAppear { focused = true }
+        .onChange(of: query) { highlighted = 0 }
+        .onChange(of: tab) { highlighted = 0 }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Morning Briefing")
         .accessibilityIdentifier("briefing")
     }
 
-    @ViewBuilder private var primaryColumn: some View {
-        BriefingMainPanel(workspace: workspace, agenda: agenda, focus: focus, limits: limits, screenTime: screenTime)
-        ContinuePanel(workspace: workspace)
-        if state.briefing.showFeed {
-            FeedPanel(workspace: workspace, feeds: feeds)
-        }
-    }
+    // MARK: Field and pills
 
-    @ViewBuilder private var secondaryColumn: some View {
-        FocusPanel(workspace: workspace, focus: focus, limits: limits, screenTime: screenTime)
-        ReadingQueuePanel(workspace: workspace)
-        DayPanel(agenda: agenda)
-        NotesPanel(workspace: workspace)
-    }
-}
-
-// MARK: - Status strip
-
-private struct BriefingStatusStrip: View {
-    @EnvironmentObject private var state: BrowserState
-    @ObservedObject var focus: FocusMode
-    @ObservedObject var limits: UsageLimits
-    @ObservedObject var screenTime: ScreenTimeStore
-
-    var body: some View {
-        HStack(spacing: 18) {
-            HStack(spacing: 8) {
-                StatusDot(color: HUD.cyan)
-                Text("ARCX").font(HUD.micro(11)).tracking(2).foregroundStyle(HUD.text)
-                Text("MORNING BRIEFING").font(HUD.micro(10)).tracking(1.4).foregroundStyle(HUD.textFaint)
-            }
-            Spacer(minLength: 8)
-            ViewThatFits(in: .horizontal) {
-                items(compact: false)
-                items(compact: true)
-            }
-            Button {
-                state.hideBriefing()
-            } label: {
-                Image(systemName: "xmark").font(.system(size: 11, weight: .semibold))
-                    .frame(width: 24, height: 24)
-                    .contentShape(Rectangle())
+    private var field: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "magnifyingglass").font(.system(size: 22, weight: .regular)).foregroundStyle(.secondary)
+            TextField("\(HUDFormat.greeting(hour: Calendar.current.component(.hour, from: Date()))) — search or capture", text: $query)
+                .textFieldStyle(.plain)
+                .font(.system(size: 24, weight: .light))
+                .focused($focused)
+                .onSubmit { activate() }
+                .onKeyPress(.downArrow) { move(1); return .handled }
+                .onKeyPress(.upArrow) { move(-1); return .handled }
+                .accessibilityIdentifier("briefing-field")
+            Text(Date(), format: .dateTime.hour().minute())
+                .font(.system(size: 13, weight: .medium)).monospacedDigit().foregroundStyle(.secondary)
+            Button { state.hideBriefing() } label: {
+                Image(systemName: "xmark.circle.fill").font(.system(size: 18)).foregroundStyle(.tertiary)
             }
             .buttonStyle(.plain)
-            .foregroundStyle(HUD.textDim)
             .help("Close  Esc")
             .accessibilityLabel("Close Morning Briefing")
         }
+        .padding(.horizontal, 22)
+        .frame(height: 70)
+    }
+
+    private var pills: some View {
+        HStack(spacing: 8) {
+            ForEach(BTab.allCases) { item in
+                let selected = item == tab && query.isEmpty
+                Button { tab = item; query = "" } label: {
+                    Text(item.rawValue)
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(selected ? Color.black.opacity(0.82) : Color.primary.opacity(0.62))
+                        .frame(maxWidth: .infinity).frame(height: 32)
+                        .background(Capsule().fill(selected ? Color.white.opacity(0.88) : Color.white.opacity(0.22)))
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(selected ? .isSelected : [])
+                .accessibilityIdentifier("briefing-pill-\(item.rawValue)")
+            }
+        }
         .padding(.horizontal, 20)
-        .frame(height: 44)
-        .background(.ultraThinMaterial)
+        .padding(.bottom, 14)
     }
 
-    private func items(compact: Bool) -> some View {
-        HStack(spacing: 18) {
-            if !compact, let space = state.currentSpace {
-                HStack(spacing: 6) {
-                    Circle().fill(space.color).frame(width: 7, height: 7)
-                    Text(space.name.uppercased()).font(HUD.micro(10.5)).tracking(0.8).foregroundStyle(HUD.textDim)
-                }
-                .accessibilityElement(children: .combine)
-                .accessibilityLabel("Space \(space.name)")
-            }
-            focusIndicator
-            if !compact { usageIndicator }
-            if !compact { browserIndicator }
-        }
-    }
+    // MARK: List
 
-    private var focusIndicator: some View {
-        HStack(spacing: 6) {
-            StatusDot(color: focus.isActive() ? HUD.cyan : HUD.textFaint, pulsing: focus.isActive())
-            if focus.isActive() {
-                if focus.endsAt != nil {
-                    TimelineView(.periodic(from: .now, by: 1)) { context in
-                        Text("FOCUS " + HUDFormat.duration(focus.remaining(at: context.date) ?? 0))
-                            .font(HUD.micro(10.5)).monospacedDigit().foregroundStyle(HUD.cyan)
+    private func list(now: Date) -> some View {
+        let sections = self.sections(now: now)
+        let flat = sections.flatMap(\.rows)
+        return ScrollViewReader { proxy in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 2) {
+                    if flat.isEmpty {
+                        Text(query.isEmpty ? "Nothing here yet." : "No results for “\(query)”.")
+                            .font(.system(size: 14)).foregroundStyle(.secondary)
+                            .padding(.horizontal, 22).padding(.vertical, 24)
                     }
-                } else {
-                    Text("FOCUS ON").font(HUD.micro(10.5)).foregroundStyle(HUD.cyan)
-                }
-            } else {
-                Text("FOCUS OFF").font(HUD.micro(10.5)).foregroundStyle(HUD.textFaint)
-            }
-        }
-        .accessibilityElement(children: .combine)
-        .accessibilityIdentifier("briefing-focus-status")
-    }
-
-    @ViewBuilder private var usageIndicator: some View {
-        let tracking = UserDefaults.standard.object(forKey: ScreenTimeStore.enabledKey) as? Bool ?? true
-        if tracking {
-            let used = screenTime.total(on: Date())
-            HStack(spacing: 6) {
-                Text("TODAY " + ScreenTimeStore.format(used)).font(HUD.micro(10.5)).foregroundStyle(HUD.textDim)
-                if limits.enabled, limits.dailyMinutes > 0 {
-                    let left = TimeInterval(limits.dailyMinutes) * 60 - used
-                    Text(left > 0 ? "· \(ScreenTimeStore.format(left)) LEFT" : "· LIMIT REACHED")
-                        .font(HUD.micro(10.5)).foregroundStyle(left > 0 ? HUD.textDim : HUD.amber)
-                }
-            }
-            .accessibilityElement(children: .combine)
-        } else {
-            Text("TIME TRACKING OFF").font(HUD.micro(10.5)).foregroundStyle(HUD.textFaint)
-        }
-    }
-
-    private var browserIndicator: some View {
-        let tabs = state.allTabs
-        let live = tabs.filter { $0.webView != nil }.count
-        return Text("\(tabs.count) TABS · \(live) LIVE").font(HUD.micro(10.5)).foregroundStyle(HUD.textFaint)
-            .help("Open tabs, and how many currently hold a loaded page")
-    }
-}
-
-// MARK: - Main panel
-
-private struct BriefingMainPanel: View {
-    @EnvironmentObject private var state: BrowserState
-    @ObservedObject var workspace: WorkspaceStore
-    @ObservedObject var agenda: DayAgenda
-    @ObservedObject var focus: FocusMode
-    @ObservedObject var limits: UsageLimits
-    @ObservedObject var screenTime: ScreenTimeStore
-    @State private var newPriority = ""
-
-    private var summary: BriefingSummary {
-        let profile = state.currentProfileID
-        var value = BriefingSummary()
-        let mine = state.spaces.filter { $0.profileID == profile }
-        value.openTabs = mine.reduce(0) { $0 + $1.allTabs.count }
-        value.spaces = mine.count
-        value.openPriorities = workspace.priorities(profileID: profile, limit: 99).count
-        value.unreadCount = workspace.readingQueue(profileID: profile).filter { !$0.isCompleted }.count
-        value.openTasks = workspace.openTasks(profileID: profile).count
-        value.duplicateTabs = state.duplicateTabGroups().reduce(0) { $0 + $1.extras.count }
-        value.focusActive = focus.isActive()
-        if case .ready = agenda.phases[.calendar] { value.eventsToday = agenda.entries[.calendar]?.count }
-        return value
-    }
-
-    var body: some View {
-        HUDPanel(code: "01", title: "Today") {
-            VStack(alignment: .leading, spacing: 18) {
-                priorities
-                attention
-                HStack(spacing: 8) {
-                    if focus.isActive() {
-                        Button("END FOCUS") { state.endFocus() }.buttonStyle(HUDButtonStyle(tint: HUD.amber))
-                    } else {
-                        Button("BEGIN FOCUS · 25 MIN") { state.startFocus(minutes: 25) }
-                            .buttonStyle(HUDButtonStyle(prominent: true))
-                            .accessibilityIdentifier("briefing-start-focus")
-                        Button("50 MIN") { state.startFocus(minutes: 50) }.buttonStyle(HUDButtonStyle())
-                    }
-                }
-            }
-        }
-    }
-
-    private var priorities: some View {
-        let open = workspace.priorities(profileID: state.currentProfileID)
-        return VStack(alignment: .leading, spacing: 8) {
-            Text("Today's priorities").font(.system(size: 11.5, weight: .medium)).foregroundStyle(HUD.textDim)
-            if open.isEmpty {
-                HUDNote(symbol: "flag", text: "No priorities yet. Add up to three things that matter today.")
-            }
-            ForEach(open) { item in
-                HStack(spacing: 10) {
-                    Button { workspace.setDone(item, true) } label: {
-                        Image(systemName: "circle").font(.system(size: 14)).foregroundStyle(HUD.cyan)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Mark done: \(item.text)")
-                    Text(item.text).font(.system(size: 14)).foregroundStyle(HUD.text).lineLimit(2)
-                    Spacer(minLength: 0)
-                    Button { workspace.removeCapture(item) } label: {
-                        Image(systemName: "xmark").font(.system(size: 9, weight: .semibold)).foregroundStyle(HUD.textFaint)
-                    }
-                    .buttonStyle(.plain)
-                    .help("Remove")
-                    .accessibilityLabel("Remove priority")
-                }
-            }
-            if open.count < 3 {
-                HStack(spacing: 8) {
-                    Image(systemName: "plus").font(.system(size: 10)).foregroundStyle(HUD.textFaint)
-                    TextField("Add a priority", text: $newPriority)
-                        .textFieldStyle(.plain).font(.system(size: 13)).foregroundStyle(HUD.text)
-                        .onSubmit {
-                            state.quickCapture(.priority, text: newPriority)
-                            newPriority = ""
+                    ForEach(sections) { section in
+                        if let title = section.title {
+                            Text(title).font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary)
+                                .padding(.horizontal, 22).padding(.top, 10).padding(.bottom, 4)
                         }
-                        .accessibilityIdentifier("briefing-priority-field")
+                        ForEach(section.rows) { row in
+                            let index = flat.firstIndex { $0.id == row.id } ?? 0
+                            RowView(row: row, highlighted: index == highlighted)
+                                .id(row.id)
+                                .onTapGesture { highlighted = index; row.run?() }
+                                .onHover { if $0 { highlighted = index } }
+                        }
+                    }
                 }
-                .padding(.horizontal, 10).frame(height: 30)
-                .glassField()
-            } else {
-                Text("THREE OPEN · FINISH ONE TO ADD ANOTHER").font(HUD.micro(9)).foregroundStyle(HUD.textFaint)
+                .padding(.horizontal, 10).padding(.vertical, 8)
             }
+            .onChange(of: highlighted) {
+                if flat.indices.contains(highlighted) { proxy.scrollTo(flat[highlighted].id) }
+            }
+        }
+        .onKeyPress(.return) { activate(); return .handled }
+        .accessibilityIdentifier("briefing-list")
+    }
+
+    private func move(_ delta: Int) {
+        let count = sections(now: Date()).flatMap(\.rows).count
+        guard count > 0 else { return }
+        highlighted = (highlighted + delta + count) % count
+    }
+
+    private func activate() {
+        let flat = sections(now: Date()).flatMap(\.rows)
+        guard flat.indices.contains(highlighted) else { return }
+        flat[highlighted].run?()
+    }
+
+    // MARK: Content
+
+    private var profile: UUID? { state.currentProfileID }
+
+    private func close(_ work: @escaping () -> Void) -> () -> Void {
+        { state.hideBriefing(); work() }
+    }
+
+    private func sections(now: Date) -> [BSection] {
+        let needle = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !needle.isEmpty { return searchSections(needle) }
+        switch tab {
+        case .today: return todaySections(now: now)
+        case .resume: return resumeSections()
+        case .reading: return readingSections(query: "")
+        case .feed: return feedSections()
+        case .notes: return noteSections(query: "")
+        case .day: return daySections()
         }
     }
 
-    private struct Attention: Identifiable {
-        let id: String
-        let text: String
-        var action: String?
-        var run: (() -> Void)?
-    }
+    // Today: focus, priorities, what needs attention, and the day's numbers.
+    private func todaySections(now: Date) -> [BSection] {
+        var result: [BSection] = []
 
-    private var attentionItems: [Attention] {
-        var items: [Attention] = []
+        var focusRows: [BRow] = []
+        if focus.isActive() {
+            let left = focus.remaining(at: now).map { HUDFormat.duration($0) + " left" } ?? "until you end it"
+            focusRows.append(BRow(id: "focus-end", icon: .symbol("scope", HUD.cyan), title: "Focus is on", subtitle: left,
+                                  badge: "End", run: { state.endFocus() }))
+        } else {
+            focusRows.append(BRow(id: "briefing-start-focus", icon: .symbol("scope", HUD.cyan), title: "Start Focus",
+                                  subtitle: "25 minutes · your listed sites are held back", badge: "Run", run: { state.startFocus(minutes: 25) }))
+            focusRows.append(BRow(id: "focus-50", icon: .symbol("scope", HUD.cyan), title: "Start Focus",
+                                  subtitle: "50 minutes", badge: "Run", run: { state.startFocus(minutes: 50) }))
+        }
+        result.append(BSection(id: "focus", title: nil, rows: focusRows))
+
+        let priorities = workspace.priorities(profileID: profile)
+        var priorityRows = priorities.map { item in
+            BRow(id: "prio-\(item.id)", icon: .symbol("flag.fill", HUD.cyan), title: item.text, subtitle: "Priority",
+                 actions: [BAction(symbol: "checkmark.circle", label: "Mark done: \(item.text)") { workspace.setDone(item, true) },
+                           BAction(symbol: "xmark", label: "Remove priority") { workspace.removeCapture(item) }],
+                 run: { workspace.setDone(item, true) })
+        }
+        if priorityRows.isEmpty {
+            priorityRows = [BRow(id: "prio-empty", icon: .symbol("flag", .secondary), title: "No priorities yet",
+                                 subtitle: "Type one above and choose “Add as priority”")]
+        }
+        result.append(BSection(id: "priorities", title: "Today's priorities", rows: priorityRows))
+
+        var attention: [BRow] = []
         let extras = state.duplicateTabGroups().reduce(0) { $0 + $1.extras.count }
         if extras > 0 {
-            items.append(Attention(id: "dupes", text: "\(extras) duplicate tab\(extras == 1 ? "" : "s") open",
-                                   action: "REVIEW", run: { state.confirmCloseDuplicates() }))
+            attention.append(BRow(id: "attention-dupes", icon: .symbol("exclamationmark.triangle.fill", HUD.amber),
+                                  title: "\(extras) duplicate tab\(extras == 1 ? "" : "s") open", subtitle: "Review before closing",
+                                  badge: "Review", run: { state.confirmCloseDuplicates() }))
         }
         switch limits.verdict(host: nil, store: screenTime) {
         case .approaching(let remaining, _):
-            items.append(Attention(id: "limit", text: "Close to today's browsing limit: \(ScreenTimeStore.format(remaining)) left"))
+            attention.append(BRow(id: "attention-limit", icon: .symbol("hourglass", HUD.amber), title: "Close to today's browsing limit",
+                                  subtitle: "\(ScreenTimeStore.format(remaining)) left"))
         case .reached:
-            items.append(Attention(id: "limit", text: "Today's browsing limit is reached"))
+            attention.append(BRow(id: "attention-limit", icon: .symbol("hourglass", HUD.amber), title: "Today's browsing limit is reached"))
         case .ok: break
         }
         for feed in workspace.data.feeds {
             if let error = workspace.cache(for: feed)?.error {
-                items.append(Attention(id: "feed-\(feed.id)", text: "\(feed.displayName): \(error)"))
+                attention.append(BRow(id: "attention-feed-\(feed.id)", icon: .symbol("dot.radiowaves.left.and.right", HUD.amber),
+                                      title: feed.displayName, subtitle: error))
             }
         }
-        for source in DayAgenda.Source.allCases {
-            if agenda.phases[source] == .denied {
-                items.append(Attention(id: "agenda-\(source.rawValue)", text: "\(source.rawValue) access is turned off in System Settings"))
+        if !attention.isEmpty { result.append(BSection(id: "attention", title: "Needs attention", rows: attention)) }
+
+        let mine = state.spaces.filter { $0.profileID == profile }
+        let tabCount = mine.reduce(0) { $0 + $1.allTabs.count }
+        let loaded = mine.flatMap(\.allTabs).filter { $0.webView != nil }.count
+        var numbers: [BRow] = [
+            BRow(id: "n-tabs", icon: .symbol("square.stack", HUD.cyan), title: "\(tabCount) tab\(tabCount == 1 ? "" : "s") open",
+                 subtitle: "\(mine.count) Space\(mine.count == 1 ? "" : "s") · \(loaded) loaded", run: { tab = .resume })
+        ]
+        let unread = workspace.readingQueue(profileID: profile).filter { !$0.isCompleted }.count
+        numbers.append(BRow(id: "n-read", icon: .symbol("book", HUD.cyan), title: "\(unread) saved to read",
+                            subtitle: "Reading queue", run: { tab = .reading }))
+        let tracking = UserDefaults.standard.object(forKey: ScreenTimeStore.enabledKey) as? Bool ?? true
+        if tracking {
+            let used = screenTime.total(on: now)
+            var detail = "No daily limit"
+            if limits.enabled, limits.dailyMinutes > 0 {
+                let allowance = TimeInterval(limits.dailyMinutes) * 60
+                detail = used < allowance ? "\(ScreenTimeStore.format(allowance - used)) left of \(ScreenTimeStore.format(allowance))" : "Limit reached"
             }
+            numbers.append(BRow(id: "n-time", icon: .symbol("clock", HUD.cyan), title: "\(ScreenTimeStore.format(used)) browsing today", subtitle: detail))
         }
-        return items
+        if case .ready = agenda.phases[.calendar], let events = agenda.entries[.calendar], !events.isEmpty {
+            numbers.append(BRow(id: "n-cal", icon: .symbol("calendar", HUD.cyan), title: "\(events.count) event\(events.count == 1 ? "" : "s") today",
+                                subtitle: events.first.map { $0.title }, run: { tab = .day }))
+        }
+        result.append(BSection(id: "numbers", title: "Today", rows: numbers))
+        return result
     }
 
-    private var attention: some View {
-        let items = attentionItems
-        return VStack(alignment: .leading, spacing: 8) {
-            Text("Needs attention").font(.system(size: 11.5, weight: .medium)).foregroundStyle(HUD.textDim)
-            if items.isEmpty {
-                HUDNote(symbol: "checkmark.circle", text: "Nothing needs attention.", color: HUD.green)
-            }
-            ForEach(items) { item in
-                HStack(spacing: 10) {
-                    Rectangle().fill(HUD.amber).frame(width: 2, height: 16)
-                    Text(item.text).font(.system(size: 13)).foregroundStyle(HUD.text).lineLimit(2)
-                    Spacer(minLength: 8)
-                    if let action = item.action, let run = item.run {
-                        Button(action, action: run).buttonStyle(HUDButtonStyle(tint: HUD.amber))
-                    }
-                }
-                .accessibilityElement(children: .contain)
-                .accessibilityIdentifier("attention-\(item.id)")
-            }
-        }
-    }
-}
-
-// MARK: - Continue where you left off
-
-private struct ContinuePanel: View {
-    @EnvironmentObject private var state: BrowserState
-    @Environment(\.openWindow) private var openWindow
-    @ObservedObject var workspace: WorkspaceStore
-
-    var body: some View {
-        let profile = state.currentProfileID
-        let hits = TabTools.search("", in: state.spaces, profileID: profile, limit: 6)
-        let archived = state.archivedTabs.prefix(5)
-        let sessions = workspace.sessions(profileID: profile)
-
-        HUDPanel(code: "02", title: "Continue", accent: HUD.violet) {
-            Button("SAVE SPACE AS SESSION") { state.sessionNameDraft = state.currentSpace?.name ?? "" }
-                .buttonStyle(HUDButtonStyle(tint: HUD.violet))
-                .disabled(state.currentSpace == nil)
-        } content: {
-            VStack(alignment: .leading, spacing: 16) {
-                spaces
-                section("Recent tabs") {
-                    if hits.isEmpty { HUDNote(text: "No tabs are open in this profile.") }
-                    ForEach(hits) { hit in
-                        BriefingRow(action: {
-                            state.hideBriefing()
-                            withAnimation(DS.Motion.quick) { state.select(hit.tab) }
-                        }, label: "Switch to \(hit.tab.displayTitle)") {
-                            TabIconView(tab: hit.tab, size: 16)
-                        } title: {
-                            Text(hit.tab.displayTitle)
-                        } detail: {
-                            HUDTag(text: "Open", color: HUD.cyan)
-                            Text(hit.space.name).font(HUD.micro(10)).foregroundStyle(HUD.textFaint)
-                            Text(HUDFormat.relative(hit.tab.lastActive)).font(HUD.micro(10)).foregroundStyle(HUD.textFaint)
-                        }
-                    }
-                }
-                section("Closed — from the Archive") {
-                    if archived.isEmpty { HUDNote(text: "Nothing archived yet. Tabs you close are kept here.") }
-                    ForEach(archived) { item in
-                        BriefingRow(action: {
-                            state.hideBriefing()
-                            state.restoreArchived(item)
-                        }, label: "Reopen \(item.title)") {
-                            TabIconView(customIcon: item.customIcon, customIconColor: item.customIconColor,
-                                        faviconURL: item.faviconURL, pageURL: item.url, size: 16, fallbackText: item.title)
-                        } title: {
-                            Text(item.customTitle ?? item.title)
-                        } detail: {
-                            HUDTag(text: "Archived", color: HUD.violet)
-                            Text(item.spaceName).font(HUD.micro(10)).foregroundStyle(HUD.textFaint)
-                            Text(HUDFormat.relative(item.archivedAt)).font(HUD.micro(10)).foregroundStyle(HUD.textFaint)
-                        }
-                    }
-                    if !state.archivedTabs.isEmpty {
-                        Button("OPEN ARCHIVE") {
-                            state.historySection = .archived
-                            openWindow(id: "history")
-                        }
-                        .buttonStyle(HUDButtonStyle(tint: HUD.violet))
-                    }
-                }
-                section("Saved sessions") {
-                    if sessions.isEmpty {
-                        HUDNote(text: "No saved sessions. Save the tabs of a Space to reopen them together later.")
-                    }
-                    ForEach(sessions) { session in
-                        HStack(spacing: 10) {
-                            Image(systemName: "square.stack.3d.up").font(.system(size: 12)).foregroundStyle(HUD.violet)
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text(session.name).font(.system(size: 13)).foregroundStyle(HUD.text)
-                                Text("\(session.entries.count) TABS · \(HUDFormat.relative(session.savedAt).uppercased())")
-                                    .font(HUD.micro(9.5)).foregroundStyle(HUD.textFaint)
-                            }
-                            Spacer(minLength: 8)
-                            Button("RESTORE") { state.hideBriefing(); state.restoreSession(session) }
-                                .buttonStyle(HUDButtonStyle(tint: HUD.violet))
-                                .help("Opens the tabs again. Tabs that are already open are skipped; nothing is closed.")
-                            Button { workspace.deleteSession(session) } label: {
-                                Image(systemName: "trash").font(.system(size: 10)).foregroundStyle(HUD.textFaint)
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel("Delete session \(session.name)")
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    private var spaces: some View {
-        let ranked = state.spaces.sorted {
+    // Continue: recent Spaces, open tabs, Archive, saved sessions.
+    private func resumeSections() -> [BSection] {
+        var result: [BSection] = []
+        let ranked = state.spaces.filter { $0.profileID == profile }.sorted {
             ($0.allTabs.map(\.lastActive).max() ?? .distantPast) > ($1.allTabs.map(\.lastActive).max() ?? .distantPast)
-        }.prefix(5)
-        return section("Recent Spaces") {
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 8) { ForEach(Array(ranked)) { spaceChip($0) } }
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) { ForEach(Array(ranked)) { spaceChip($0) } }
+        }.prefix(4)
+        result.append(BSection(id: "spaces", title: "Spaces", rows: ranked.map { space in
+            BRow(id: "space-\(space.id)", icon: .space(space), title: space.name,
+                 subtitle: "\(space.allTabs.count) tabs" + (space.id == state.currentSpace?.id ? " · current" : ""),
+                 run: close { state.selectSpace(space) })
+        }))
+        let hits = TabTools.search("", in: state.spaces, profileID: profile, limit: 6)
+        result.append(BSection(id: "tabs", title: "Open tabs", rows: hits.map(tabRow)))
+        let archived = state.archivedTabs.prefix(5)
+        result.append(BSection(id: "archive", title: "Closed", rows: archived.map(archiveRow)))
+        var sessionRows = workspace.sessions(profileID: profile).map { session in
+            BRow(id: "session-\(session.id)", icon: .symbol("square.stack.3d.up", HUD.violet), title: session.name,
+                 subtitle: "\(session.entries.count) tabs · saved session", trailing: HUDFormat.relative(session.savedAt), badge: "Restore",
+                 actions: [BAction(symbol: "trash", label: "Delete session \(session.name)") { workspace.deleteSession(session) }],
+                 run: close { state.restoreSession(session) })
+        }
+        sessionRows.append(BRow(id: "session-new", icon: .symbol("plus", .secondary), title: "Save this Space as a session…",
+                                subtitle: "Reopen its tabs together later", run: { state.sessionNameDraft = state.currentSpace?.name ?? "" }))
+        result.append(BSection(id: "sessions", title: "Saved sessions", rows: sessionRows))
+        return result.filter { !$0.rows.isEmpty }
+    }
+
+    private func readingSections(query: String) -> [BSection] {
+        var rows: [BRow] = []
+        if let page = state.selectedTab?.url, PageIdentity.key(page) != nil {
+            rows.append(BRow(id: "read-current", icon: .symbol("plus.circle", HUD.cyan), title: "Save the current page",
+                             subtitle: state.selectedTab?.displayTitle, badge: "Save", run: { state.saveCurrentPageToReadingQueue() }))
+        }
+        let items = workspace.readingQueue(profileID: profile, query: query)
+        rows += items.prefix(20).map { item in
+            BRow(id: "read-\(item.id)", icon: .symbol(item.isCompleted ? "checkmark.circle.fill" : "book", item.isCompleted ? HUD.green : HUD.cyan),
+                 title: item.title, subtitle: item.source + (item.isCompleted ? " · read" : ""),
+                 trailing: HUDFormat.relative(item.savedAt),
+                 actions: [BAction(symbol: item.isCompleted ? "arrow.uturn.backward" : "checkmark.circle",
+                                   label: item.isCompleted ? "Mark unread: \(item.title)" : "Mark read: \(item.title)") { workspace.setCompleted(item, !item.isCompleted) },
+                           BAction(symbol: "trash", label: "Remove \(item.title)") { workspace.removeReading(item) }],
+                 run: close { state.openSaved(item.url) })
+        }
+        if items.isEmpty && query.isEmpty {
+            rows.append(BRow(id: "read-empty", icon: .symbol("book", .secondary), title: "Nothing saved",
+                             subtitle: "Pages you save on purpose appear here. Paste a URL above to add one."))
+        }
+        return [BSection(id: "reading", title: nil, rows: rows)]
+    }
+
+    private func feedSections() -> [BSection] {
+        var result: [BSection] = []
+        let sources = workspace.data.feeds
+        var items = workspace.feedItems(limit: 20).map { item in
+            BRow(id: "feed-\(item.feedID)-\(item.id)", icon: .symbol("newspaper", HUD.cyan), title: item.title,
+                 subtitle: item.source, trailing: item.published.map { HUDFormat.relative($0) },
+                 actions: [BAction(symbol: "bookmark", label: "Save to Reading Queue: \(item.title)") { state.saveToReadingQueue(item.link, title: item.title) },
+                           BAction(symbol: "arrow.up.forward.app", label: "Open in current tab") { state.hideBriefing(); state.open(item.link, inNewTab: false) }],
+                 run: close { state.open(item.link, inNewTab: true) })
+        }
+        if sources.isEmpty {
+            items = [BRow(id: "feed-none", icon: .symbol("dot.radiowaves.left.and.right", .secondary), title: "No feeds yet",
+                          subtitle: "Paste an RSS or Atom address above and choose “Add feed”. ArcX only contacts feeds you add.")]
+        } else if items.isEmpty {
+            items = [BRow(id: "feed-wait", icon: .symbol("hourglass", .secondary),
+                          title: feeds.loading.isEmpty ? "No articles yet" : "Loading articles…", subtitle: nil)]
+        }
+        result.append(BSection(id: "articles", title: nil, rows: items))
+        var manage: [BRow] = sources.map { feed in
+            BRow(id: "source-\(feed.id)", icon: .symbol("link", .secondary), title: feed.displayName, subtitle: feed.url.absoluteString,
+                 actions: [BAction(symbol: "minus.circle", label: "Remove feed \(feed.displayName)") { workspace.removeFeed(feed) }])
+        }
+        if !sources.isEmpty {
+            manage.append(BRow(id: "feed-refresh", icon: .symbol("arrow.clockwise", HUD.cyan), title: "Refresh now",
+                               subtitle: "Feeds are also refreshed when this opens and their data is over 30 minutes old",
+                               badge: "Run", run: { state.refreshBriefingData(force: true) }))
+        }
+        if !manage.isEmpty { result.append(BSection(id: "sources", title: "Your feeds", rows: manage)) }
+        return result
+    }
+
+    private func noteSections(query: String) -> [BSection] {
+        var rows: [BRow] = []
+        if PageIdentity.key(state.selectedTab?.url) != nil {
+            rows.append(BRow(id: "note-new", icon: .symbol("note.text.badge.plus", HUD.cyan), title: "Add a note to this page",
+                             subtitle: state.selectedTab?.displayTitle, badge: "Add", run: close { state.beginNote() }))
+        }
+        rows += workspace.searchNotes(query, profileID: profile, limit: 20).map { note in
+            BRow(id: "note-\(note.id)", icon: .symbol("note.text", HUD.violet), title: note.text.split(separator: "\n").first.map(String.init) ?? note.text,
+                 subtitle: note.pageTitle, trailing: HUDFormat.relative(note.updatedAt),
+                 actions: [BAction(symbol: "pencil", label: "Edit note") { state.editNote(note) },
+                           BAction(symbol: "trash", label: "Delete note") { workspace.deleteNote(note) }],
+                 run: close { state.openSaved(note.url) })
+        }
+        return [BSection(id: "notes", title: nil, rows: rows)]
+    }
+
+    private func daySections() -> [BSection] {
+        var result: [BSection] = []
+        for source in DayAgenda.Source.allCases {
+            let on = source == .calendar ? state.briefing.calendarOn : state.briefing.remindersOn
+            let phase = agenda.phases[source] ?? .off
+            var rows: [BRow] = []
+            let status: String
+            switch phase {
+            case .off: status = "Off · reads nothing"
+            case .needsAccess: status = "Needs your permission"
+            case .denied: status = "Access is off in System Settings › Privacy & Security"
+            case .loading: status = "Loading…"
+            case .failed(let message): status = message
+            case .ready: status = (agenda.entries[source] ?? []).isEmpty ? (source == .calendar ? "No events today" : "No reminders due today") : "From \(source.rawValue) on this Mac"
+            }
+            rows.append(BRow(id: "day-\(source.rawValue)", icon: .symbol(source.symbol, HUD.violet),
+                             title: source.rawValue, subtitle: status, badge: on ? "On" : "Turn on",
+                             run: { state.setAgendaSource(source, on: !on) }))
+            if case .ready = phase {
+                rows += (agenda.entries[source] ?? []).map { entry in
+                    BRow(id: "day-\(source.rawValue)-\(entry.id)", icon: .symbol(source.symbol, .secondary), title: entry.title,
+                         subtitle: entry.list.isEmpty ? nil : entry.list,
+                         trailing: entry.allDay ? "All day" : entry.start?.formatted(date: .omitted, time: .shortened))
                 }
             }
+            result.append(BSection(id: "day-\(source.rawValue)", title: nil, rows: rows))
         }
+        return result
     }
 
-    private func spaceChip(_ space: Space) -> some View {
-        let current = space.id == state.currentSpace?.id
-        return Button {
-            state.hideBriefing()
-            state.selectSpace(space)
-        } label: {
-            HStack(spacing: 6) {
-                SpaceIconView(icon: space.icon, color: space.color, size: 12)
-                Text(space.name).font(.system(size: 12)).foregroundStyle(HUD.text)
-                Text("\(space.allTabs.count)").font(HUD.micro(10)).foregroundStyle(HUD.textFaint)
-            }
-            .padding(.horizontal, 10).frame(height: 28)
-            .background(Capsule().fill(current ? HUD.cyan.opacity(0.18) : Color.primary.opacity(0.06)))
-            .overlay(Capsule().strokeBorder(current ? HUD.cyan.opacity(0.7) : Color.primary.opacity(0.18), lineWidth: 0.75))
-            .contentShape(Rectangle())
+    // Search across everything, plus capture of whatever was typed.
+    private func searchSections(_ text: String) -> [BSection] {
+        var result: [BSection] = []
+        var capture: [BRow] = []
+        if let url = URLParser.url(from: text), PageIdentity.key(url) != nil {
+            capture.append(BRow(id: "cap-read", icon: .symbol("book", HUD.cyan), title: "Save to Reading Queue",
+                                subtitle: url.absoluteString, badge: "Save", run: { state.saveToReadingQueue(url, title: "") ; query = "" }))
+            capture.append(BRow(id: "cap-feed", icon: .symbol("dot.radiowaves.left.and.right", HUD.cyan), title: "Add as a feed",
+                                subtitle: url.absoluteString, badge: "Add", run: {
+                if let feed = workspace.addFeed(url) { feeds.refresh(feed, store: workspace); state.showNotice("Feed added") } else { state.showNotice("That feed is already added") }
+                query = ""
+            }))
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel("Space \(space.name), \(space.allTabs.count) tabs" + (current ? ", current" : ""))
+        capture.append(BRow(id: "cap-priority", icon: .symbol("flag.fill", HUD.cyan), title: "Add as priority", subtitle: text, badge: "Add",
+                            run: { state.quickCapture(.priority, text: text); query = ""; tab = .today }))
+        capture.append(BRow(id: "cap-task", icon: .symbol("checkmark.circle", HUD.cyan), title: "Add as task", subtitle: text, run: { state.quickCapture(.task, text: text); query = "" }))
+        capture.append(BRow(id: "cap-note", icon: .symbol("note.text", HUD.cyan), title: "Save as note", subtitle: text, run: { state.quickCapture(.note, text: text); query = "" }))
+
+        let hits = TabTools.search(text, in: state.spaces, profileID: profile, limit: 5)
+        result.append(BSection(id: "s-tabs", title: "Open tabs", rows: hits.map(tabRow)))
+        let needle = text.lowercased()
+        let archived = state.archivedTabs.filter { $0.title.lowercased().contains(needle) || $0.url.absoluteString.lowercased().contains(needle) }.prefix(4)
+        result.append(BSection(id: "s-archive", title: "Closed", rows: archived.map(archiveRow)))
+        result += readingSections(query: text).map { BSection(id: "s-" + $0.id, title: "Reading Queue", rows: $0.rows.filter { !$0.id.hasPrefix("read-current") && !$0.id.hasPrefix("read-empty") }) }
+        result += noteSections(query: text).map { BSection(id: "s-" + $0.id, title: "Notes", rows: $0.rows.filter { $0.id != "note-new" }) }
+        let feedHits = workspace.feedItems(limit: 60).filter { $0.title.lowercased().contains(needle) }.prefix(4)
+        result.append(BSection(id: "s-feed", title: "Feed", rows: feedHits.map { item in
+            BRow(id: "sf-\(item.id)", icon: .symbol("newspaper", HUD.cyan), title: item.title, subtitle: item.source,
+                 trailing: item.published.map { HUDFormat.relative($0) }, run: close { state.open(item.link, inNewTab: true) })
+        }))
+        let captured = workspace.captures(profileID: profile, query: text).filter { $0.kind != .link }.prefix(4)
+        result.append(BSection(id: "s-cap", title: "Captured", rows: captured.map { item in
+            BRow(id: "sc-\(item.id)", icon: .symbol(item.kind.symbol, HUD.cyan), title: item.text, subtitle: item.kind.label)
+        }))
+        result.append(BSection(id: "s-new", title: "Capture “\(text)”", rows: capture))
+        return result.filter { !$0.rows.isEmpty }
     }
 
-    private func section<Body: View>(_ title: String, @ViewBuilder _ body: () -> Body) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(title.uppercased()).font(.system(size: 11.5, weight: .medium)).foregroundStyle(HUD.textDim)
-            body()
-        }
+    private func tabRow(_ hit: TabHit) -> BRow {
+        BRow(id: "tab-\(hit.tab.id)", icon: .tab(hit.tab), title: hit.tab.displayTitle,
+             subtitle: hit.space.name + (hit.tab.isPinned ? " · Pinned" : "") + " · Open",
+             trailing: HUDFormat.relative(hit.tab.lastActive), run: close { withAnimation(DS.Motion.quick) { state.select(hit.tab) } })
+    }
+
+    private func archiveRow(_ item: ArchivedTab) -> BRow {
+        BRow(id: "arch-\(item.id)", icon: .page(url: item.url, favicon: item.faviconURL, title: item.title, custom: item.customIcon, customColor: item.customIconColor),
+             title: item.customTitle ?? item.title, subtitle: item.spaceName + " · Closed", trailing: HUDFormat.relative(item.archivedAt),
+             badge: "Reopen", run: close { state.restoreArchived(item) })
     }
 }
 
-/// One selectable line of a module: icon, title, small metadata.
-struct BriefingRow<Leading: View, Title: View, Detail: View>: View {
-    let action: () -> Void
-    let label: String
-    @ViewBuilder var leading: Leading
-    @ViewBuilder var title: Title
-    @ViewBuilder var detail: Detail
-    @State private var hovering = false
+// MARK: - Row
+
+private struct RowView: View {
+    let row: BRow
+    let highlighted: Bool
 
     var body: some View {
-        HStack(spacing: 10) {
-            leading.frame(width: 18, height: 18)
-            title.font(.system(size: 13)).foregroundStyle(HUD.text).lineLimit(1).truncationMode(.tail)
-                .layoutPriority(1)
+        HStack(spacing: 12) {
+            icon.frame(width: 38, height: 38)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(row.title).font(.system(size: 15, weight: .medium)).lineLimit(1).truncationMode(.tail)
+                if let subtitle = row.subtitle {
+                    Text(subtitle).font(.system(size: 12.5)).foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail)
+                }
+            }
             Spacer(minLength: 8)
-            detail
+            if highlighted {
+                ForEach(row.actions) { action in
+                    Button(action: action.run) {
+                        Image(systemName: action.symbol).font(.system(size: 13, weight: .medium))
+                            .frame(width: 28, height: 28).contentShape(Circle())
+                    }
+                    .buttonStyle(.plain).foregroundStyle(.secondary)
+                    .help(action.label)
+                    .accessibilityLabel(action.label)
+                }
+            }
+            if let trailing = row.trailing {
+                Text(trailing).font(.system(size: 12.5)).foregroundStyle(.tertiary).lineLimit(1)
+            }
+            if let badge = row.badge, highlighted || row.trailing == nil {
+                Text(badge).font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(Color.black.opacity(0.78))
+                    .padding(.horizontal, 10).frame(height: 24)
+                    .background(Capsule().fill(Color.white.opacity(0.85)))
+            }
         }
-        .padding(.horizontal, 8)
-        .frame(height: 30)
-        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(hovering ? Color.primary.opacity(0.08) : Color.clear))
+        .padding(.horizontal, 12).padding(.vertical, 7)
+        .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(highlighted ? Color.primary.opacity(0.10) : Color.clear))
         .contentShape(Rectangle())
-        .onTapGesture(perform: action)
-        .onHover { hovering = $0 }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel(label)
-        .accessibilityAddTraits(.isButton)
-        .accessibilityAction(.default, action)
+        .accessibilityLabel(row.title + (row.subtitle.map { ", " + $0 } ?? ""))
+        .accessibilityAddTraits(row.run == nil ? [] : .isButton)
+        .accessibilityIdentifier(row.id)
+        .accessibilityAction(.default) { row.run?() }
+    }
+
+    @ViewBuilder private var icon: some View {
+        switch row.icon {
+        case .symbol(let name, let color):
+            RoundedRectangle(cornerRadius: 10, style: .continuous).fill(color.opacity(0.16))
+                .overlay(Image(systemName: name).font(.system(size: 16, weight: .medium)).foregroundStyle(color))
+        case .tab(let tab):
+            RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.primary.opacity(0.07))
+                .overlay(TabIconView(tab: tab, size: 20))
+        case .page(let url, let favicon, let title, let custom, let customColor):
+            RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.primary.opacity(0.07))
+                .overlay(TabIconView(customIcon: custom, customIconColor: customColor, faviconURL: favicon, pageURL: url, size: 20, fallbackText: title))
+        case .space(let space):
+            RoundedRectangle(cornerRadius: 10, style: .continuous).fill(space.color.opacity(0.18))
+                .overlay(SpaceIconView(icon: space.icon, color: space.color, size: 16))
+        }
     }
 }
