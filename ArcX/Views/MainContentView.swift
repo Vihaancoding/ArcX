@@ -34,10 +34,6 @@ struct MainContentView: View {
         }
         .background(DS.Palette.content)
         .clipShape(RoundedRectangle(cornerRadius: DS.Radius.panel, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: DS.Radius.panel, style: .continuous)
-                .strokeBorder(DS.Palette.hairline, lineWidth: DS.Border.hairline)
-        )
         .shadow(color: DS.Palette.shadow, radius: 3, y: 1)
         .animation(DS.Motion.quick, value: state.findBarVisible)
         .animation(DS.Motion.surface, value: state.peekTab?.id)

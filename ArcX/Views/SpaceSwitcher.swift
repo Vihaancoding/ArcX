@@ -411,7 +411,7 @@ struct LibraryView: View {
                     Button("Clear Finished") { downloads.clearInactive() }
                         .disabled(downloads.items.allSatisfy { $0.isActive })
                 case .archive:
-                    Text("\(state.archivedTabs.count) archived")
+                    Text("\(state.archivedTabs.count) closed tabs")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -456,8 +456,8 @@ struct LibraryView: View {
     @ViewBuilder
     private var archiveList: some View {
         if recentArchive.isEmpty {
-            EmptyStateView(symbol: "archivebox", title: "Nothing archived",
-                           message: "Today tabs you haven’t used for a while move here instead of closing. Pinned tabs never do.")
+            EmptyStateView(symbol: "archivebox", title: "No closed tabs",
+                           message: "Tabs you close, tidy, clear or leave unused for a while are kept here so you can reopen them. Favorites are not tabs and never appear.")
         } else {
             ScrollView {
                 LazyVStack(spacing: 0) {
@@ -490,7 +490,7 @@ private struct ArchiveRow: View {
                         .foregroundStyle(DS.Palette.textPrimary)
                         .lineLimit(1)
                         .truncationMode(.tail)
-                    Text("\(item.spaceName) · \(item.archivedAt.formatted(.relative(presentation: .named)))")
+                    Text("\(item.reason?.label ?? "Archived") · \(item.spaceName) · \(item.archivedAt.formatted(.relative(presentation: .named)))")
                         .font(DS.Font.secondary)
                         .foregroundStyle(DS.Palette.textSecondary)
                         .lineLimit(1)

@@ -975,15 +975,31 @@ private struct TidyClearRow: View {
     @ObservedObject var space: Space
     @AppStorage(BrowserState.archiveHoursKey) private var archiveHours = BrowserState.defaultArchiveHours
 
-    private let tidyHelp = "Group open tabs by site"
+    private let tidyHelp = "Archive duplicate tabs and group the rest by site"
 
-    private func tidy() { withAnimation(DS.Motion.standard) { state.tidyTabs(in: space) } }
+    private func tidy() { withAnimation(DS.Motion.standard) { state.tidyAndReport(in: space) } }
     private func clear() { withAnimation(DS.Motion.standard) { state.clearUnpinnedTabs(in: space) } }
 
     /// Labels while they fit; then the same two buttons as icons; then one menu. Each step keeps
     /// both actions reachable and named (tooltip, accessibility label), and the row never
     /// squeezes a label to nothing: `ViewThatFits` drops to the next form before that happens.
     var body: some View {
+        VStack(alignment: .trailing, spacing: 2) {
+            row
+            if let message = state.tidyFeedback {
+                Text(message)
+                    .font(DS.Font.sidebarSecondary)
+                    .foregroundStyle(DS.Palette.textTertiary)
+                    .lineLimit(1)
+                    .padding(.horizontal, DS.Sidebar.rowPadding)
+                    .transition(.opacity)
+                    .accessibilityIdentifier("tidy-feedback")
+            }
+        }
+        .animation(DS.Motion.quick, value: state.tidyFeedback)
+    }
+
+    private var row: some View {
         ViewThatFits(in: .horizontal) {
             HStack(spacing: DS.Spacing.xxs) {
                 Spacer(minLength: 0)

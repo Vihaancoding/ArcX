@@ -86,6 +86,8 @@ final class BrowserState: ObservableObject {
     /// ArcX's saved per-site permission choices, keyed by profile and origin.
     let sitePermissions = SitePermissionStore(persists: !UITestSupport.isActive)
     @Published var showingSitePermissions = false
+    @Published private(set) var tidyFeedback: String?
+    private var tidyFeedbackTask: Task<Void, Never>?
     private(set) lazy var permissions = PermissionCoordinator(state: self)
     private(set) lazy var permissionBridge = PermissionBridge(state: self)
     /// Browsing time, on this Mac only (see `ScreenTimeTracker` for what counts).
@@ -683,9 +685,10 @@ final class BrowserState: ObservableObject {
     }
 
     /// Removes the tab, pinned or not. ⇧⌘T brings it back to the same place.
-    func closeTab(_ tab: BrowserTab) {
+    func closeTab(_ tab: BrowserTab, reason: ClosedReason = .closed) {
         defer { screenTimeTracker.refresh() }
         guard let space = space(containing: tab) else { return }
+        recordClosed(tab, in: space, reason: reason)
         let wasSelected = space.selectedTabID == tab.id
         if splitTabID == tab.id { splitTabID = nil }
         if iconPickerTabID == tab.id { iconPickerTabID = nil }
@@ -746,6 +749,7 @@ final class BrowserState: ObservableObject {
     func clearUnpinnedTabs(in space: Space) {
         let selectedWasUnpinned = space.tabs.contains { $0.id == space.selectedTabID }
         for (index, tab) in space.tabs.enumerated() {
+            recordClosed(tab, in: space, reason: .cleared)
             closedTabs.append(ClosedTab(record: tab.record, spaceID: space.id, index: index))
             if splitTabID == tab.id { splitTabID = nil }
             tab.detachWebView()
@@ -759,6 +763,11 @@ final class BrowserState: ObservableObject {
 
     func reopenClosedTab() {
         guard let closed = closedTabs.popLast() else { return }
+        // Undoing the close takes the tab back out of the Archive, so it isn't listed twice.
+        if archivedTabs.contains(where: { $0.tabID == closed.record.id }) {
+            archivedTabs.removeAll { $0.tabID == closed.record.id }
+            archiveDirty = true
+        }
         guard let space = spaces.first(where: { $0.id == closed.spaceID }) ?? currentSpace else { return }
         let tab = BrowserTab(record: closed.record, pinned: closed.pinned)
         if closed.pinned {
@@ -1253,12 +1262,7 @@ final class BrowserState: ObservableObject {
                 !isVisible(tab) && tab.activeDownloads == 0 && now.timeIntervalSince(tab.lastActive) >= limit
             }
             for tab in stale {
-                if let url = tab.url {
-                    archivedTabs.append(ArchivedTab(title: tab.displayTitle, url: url, faviconURL: tab.faviconURL,
-                                                    spaceName: space.name, archivedAt: now,
-                                                    customIcon: tab.customIcon, customIconColor: tab.customIconColor,
-                                                    customTitle: tab.customTitle))
-                }
+                recordClosed(tab, in: space, reason: .inactive, at: now)
                 if space.selectedTabID == tab.id { space.selectedTabID = nil }
                 tab.detachWebView()
                 space.tabs.removeAll { $0 === tab }
@@ -1266,7 +1270,6 @@ final class BrowserState: ObservableObject {
                 changed = true
             }
         }
-        if archivedTabs.count > 2000 { archivedTabs.removeFirst(archivedTabs.count - 2000) }
         if changed {
             archiveDirty = true
             scheduleSave()
@@ -1275,25 +1278,38 @@ final class BrowserState: ObservableObject {
 
     /// Moves a tab (pinned or not) to History › Archived and closes it.
     func archiveTab(_ tab: BrowserTab) {
-        guard let space = space(containing: tab) else { return }
-        if let url = tab.url {
-            archivedTabs.append(ArchivedTab(title: tab.displayTitle, url: url, faviconURL: tab.faviconURL,
-                                            spaceName: space.name, archivedAt: Date(),
-                                            customIcon: tab.customIcon, customIconColor: tab.customIconColor,
-                                            customTitle: tab.customTitle))
-            if archivedTabs.count > 2000 { archivedTabs.removeFirst(archivedTabs.count - 2000) }
-            archiveDirty = true
-        }
-        closeTab(tab)
+        closeTab(tab, reason: .archived)
     }
 
+    /// The one place a closed tab becomes an Archive entry. Re-closing a tab replaces its earlier
+    /// entry (keyed by tab id), so archive → restore → close never lists it twice. Blank and
+    /// non-web tabs aren't worth recovering, and Favorites are bookmarks, never tabs, so they
+    /// never come through here.
+    func recordClosed(_ tab: BrowserTab, in space: Space, reason: ClosedReason, at date: Date = Date()) {
+        guard let url = tab.url, let scheme = url.scheme, scheme == "http" || scheme == "https" else { return }
+        archivedTabs.removeAll { $0.tabID == tab.id }
+        archivedTabs.append(ArchivedTab(title: tab.displayTitle, url: url, faviconURL: tab.faviconURL,
+                                        spaceName: space.name, archivedAt: date,
+                                        customIcon: tab.customIcon, customIconColor: tab.customIconColor,
+                                        customTitle: tab.customTitle, tabID: tab.id, spaceID: space.id,
+                                        reason: reason, wasPinned: tab.isPinned))
+        if archivedTabs.count > 2000 { archivedTabs.removeFirst(archivedTabs.count - 2000) }
+        archiveDirty = true
+        scheduleSave()
+    }
+
+    /// Reopens a closed tab in the Space it came from (the current Space if that Space is gone),
+    /// and re-pins it if it was pinned.
     func restoreArchived(_ item: ArchivedTab) {
         archivedTabs.removeAll { $0.id == item.id }
         archiveDirty = true
-        let tab = newTab(url: item.url)
-        tab?.customIcon = item.customIcon
-        tab?.customIconColor = item.customIconColor
-        tab?.customTitle = item.customTitle
+        let target = spaces.first { $0.id == item.spaceID } ?? currentSpace
+        if let tab = newTab(url: item.url, in: target) {
+            tab.customIcon = item.customIcon
+            tab.customIconColor = item.customIconColor
+            tab.customTitle = item.customTitle
+            if item.wasPinned == true, !tab.isPinned { togglePin(tab) }
+        }
         scheduleSave()
     }
 
@@ -1316,8 +1332,44 @@ final class BrowserState: ObservableObject {
         }
     }
 
-    /// Groups the space's open tabs by site, keeping first-seen order. Pinned tabs are untouched.
-    func tidyTabs(in space: Space) {
+    /// What Tidy did, for the feedback line under the button.
+    struct TidyResult: Equatable {
+        var archived = 0
+        var regrouped = false
+        var message: String {
+            switch (archived, regrouped) {
+            case (0, false): return "Already tidy"
+            case (0, true): return "Grouped tabs by site"
+            case (let n, false): return "Archived \(n) duplicate tab\(n == 1 ? "" : "s")"
+            case (let n, true): return "Archived \(n) duplicate\(n == 1 ? "" : "s"), grouped by site"
+            }
+        }
+    }
+
+    /// Tidy, for one Space only: duplicate Today tabs (same page) are archived, keeping the
+    /// selected one (else the first), then what is left is grouped by site. Pinned tabs, Favorites,
+    /// the selected/split tab and tabs with downloads running are never closed; History is untouched.
+    @discardableResult
+    func tidyTabs(in space: Space) -> TidyResult {
+        var result = TidyResult()
+        var keeperByPage: [String: BrowserTab] = [:]
+        for tab in space.tabs {
+            guard let key = Self.pageKey(tab.url) else { continue }
+            if let kept = keeperByPage[key] {
+                if tab.id == space.selectedTabID { keeperByPage[key] = tab; _ = kept }
+            } else {
+                keeperByPage[key] = tab
+            }
+        }
+        let duplicates = space.tabs.filter { tab in
+            guard let key = Self.pageKey(tab.url), let keeper = keeperByPage[key], keeper !== tab else { return false }
+            return tab.id != splitTabID && tab.activeDownloads == 0
+        }
+        for tab in duplicates {
+            closeTab(tab, reason: .tidied)
+            result.archived += 1
+        }
+
         var order: [String] = []
         var groups: [String: [BrowserTab]] = [:]
         for tab in space.tabs {
@@ -1325,8 +1377,31 @@ final class BrowserState: ObservableObject {
             if groups[key] == nil { order.append(key) }
             groups[key, default: []].append(tab)
         }
-        space.tabs = order.flatMap { groups[$0] ?? [] }
+        let regrouped = order.flatMap { groups[$0] ?? [] }
+        if regrouped.map(\.id) != space.tabs.map(\.id) {
+            space.tabs = regrouped
+            result.regrouped = true
+        }
         scheduleSave()
+        return result
+    }
+
+    /// A page's identity for duplicate detection: the URL without its fragment.
+    nonisolated static func pageKey(_ url: URL?) -> String? {
+        guard let url, var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return nil }
+        parts.fragment = nil
+        return parts.string
+    }
+
+    /// Tidy from the sidebar button: runs it and shows what happened for a moment.
+    func tidyAndReport(in space: Space) {
+        tidyFeedback = tidyTabs(in: space).message
+        tidyFeedbackTask?.cancel()
+        tidyFeedbackTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(2.5))
+            guard !Task.isCancelled else { return }
+            self?.tidyFeedback = nil
+        }
     }
 
     @discardableResult
@@ -1506,8 +1581,21 @@ final class BrowserState: ObservableObject {
         commandBarVisible = true
     }
 
+    /// ⌘T: opens the bar for a new tab, or closes it if it is already open.
+    func toggleCommandBar() {
+        if commandBarVisible { hideCommandBar() } else { showCommandBar(newTab: true) }
+    }
+
     func hideCommandBar() {
+        guard commandBarVisible else { return }
         commandBarVisible = false
+        // Esc / ⌘T hands the keyboard back to the page.
+        if let webView = selectedTab?.webView {
+            Task { @MainActor [weak webView] in
+                guard let webView, let window = webView.window else { return }
+                window.makeFirstResponder(webView)
+            }
+        }
     }
 
     func copyCurrentLink() {
