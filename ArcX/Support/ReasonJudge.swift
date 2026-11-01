@@ -3,7 +3,7 @@ import Foundation
 struct GateVerdict: Equatable {
     let approved: Bool
     let reply: String
-    /// True when Claude answered; false for the built-in judge (or when Claude couldn't be reached).
+    /// True when the AI service answered; false for the built-in judge (or when the service could not be reached).
     let usedAI: Bool
 }
 
@@ -69,17 +69,22 @@ struct LocalJudge: ReasonJudging {
     }
 }
 
-/// Asks Claude, with the user's own API key, whether the reason is good enough. Only the site's
-/// name and the reason are sent, nothing about browsing history. Any failure falls back to
-/// the built-in judge and says so.
-struct ClaudeJudge: ReasonJudging {
+/// Asks an AI service whether the reason is good enough. It speaks the common OpenAI-style chat
+/// API, so it works with Groq (free tier, the default), OpenRouter, OpenAI, or a local Ollama, using
+/// the user's own key. Only the site's name and the reason are sent, nothing about browsing history.
+/// Any failure falls back to the built-in judge and says so.
+struct ChatJudge: ReasonJudging {
     let apiKey: String
-    var model = "claude-haiku-5-5"
+    var baseURL = ChatJudge.defaultBase
+    var model = ChatJudge.defaultModel
     var transport: (URLRequest) async throws -> Data = { request in
         let (data, response) = try await URLSession(configuration: .ephemeral).data(for: request)
         if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) { throw URLError(.badServerResponse) }
         return data
     }
+
+    nonisolated static let defaultBase = "https://api.groq.com/openai/v1"
+    nonisolated static let defaultModel = "llama-3.1-8b-instant"
 
     nonisolated static let system = """
     You are the gatekeeper of a web browser whose owner is trying to stop wasting time. The owner wants to open a \
@@ -90,41 +95,53 @@ struct ClaudeJudge: ReasonJudging {
     no other text: {"approved": true or false, "reply": "one or two sentences, at most 40 words"}
     """
 
-    nonisolated static func request(apiKey: String, model: String, host: String, reason: String) -> URLRequest {
-        var request = URLRequest(url: URL(string: "https://api.anthropic.com/v1/messages")!)
+    /// nil when the address isn't usable: it must be https (or plain http only for this Mac).
+    nonisolated static func request(apiKey: String, baseURL: String, model: String, host: String, reason: String) -> URLRequest? {
+        let trimmed = baseURL.trimmingCharacters(in: CharacterSet(charactersIn: "/ \n"))
+        guard let url = URL(string: trimmed + "/chat/completions"), let scheme = url.scheme?.lowercased(), let site = url.host(),
+              scheme == "https" || (scheme == "http" && ["localhost", "127.0.0.1"].contains(site)) else { return nil }
+        var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.timeoutInterval = 20
-        request.setValue(apiKey, forHTTPHeaderField: "x-api-key")
-        request.setValue("2023-06-01", forHTTPHeaderField: "anthropic-version")
+        if !apiKey.isEmpty { request.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization") }
         request.setValue("application/json", forHTTPHeaderField: "content-type")
         let body: [String: Any] = [
-            "model": model, "max_tokens": 200, "system": system,
-            "messages": [["role": "user", "content": "Site: \(host)\nReason: \(String(reason.prefix(600)))"]]
+            "model": model, "max_tokens": 200, "temperature": 0.8,
+            "messages": [["role": "system", "content": system],
+                         ["role": "user", "content": "Site: \(host)\nReason: \(String(reason.prefix(600)))"]]
         ]
         request.httpBody = try? JSONSerialization.data(withJSONObject: body)
         return request
     }
 
-    /// Pulls {"approved":…, "reply":…} out of the response text (models sometimes wrap it).
-    nonisolated static func parse(responseData: Data) -> (approved: Bool, reply: String)? {
-        guard let root = try? JSONSerialization.jsonObject(with: responseData) as? [String: Any],
-              let content = root["content"] as? [[String: Any]],
-              let text = content.first(where: { $0["type"] as? String == "text" })?["text"] as? String,
-              let open = text.firstIndex(of: "{"), let close = text.lastIndex(of: "}"), open < close,
+    /// Pulls {"approved":…, "reply":…} out of the model's text (models sometimes wrap it).
+    nonisolated static func verdict(fromText text: String) -> (approved: Bool, reply: String)? {
+        guard let open = text.firstIndex(of: "{"), let close = text.lastIndex(of: "}"), open < close,
               let json = try? JSONSerialization.jsonObject(with: Data(text[open...close].utf8)) as? [String: Any],
               let approved = json["approved"] as? Bool, let reply = json["reply"] as? String,
               !reply.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
         return (approved, String(reply.prefix(400)))
     }
 
+    nonisolated static func parse(responseData: Data) -> (approved: Bool, reply: String)? {
+        guard let root = try? JSONSerialization.jsonObject(with: responseData) as? [String: Any],
+              let choices = root["choices"] as? [[String: Any]],
+              let message = choices.first?["message"] as? [String: Any],
+              let text = message["content"] as? String else { return nil }
+        return verdict(fromText: text)
+    }
+
     func judge(reason: String, host: String) async -> GateVerdict {
         do {
-            let data = try await transport(Self.request(apiKey: apiKey, model: model, host: host, reason: reason))
+            guard let request = Self.request(apiKey: apiKey, baseURL: baseURL, model: model, host: host, reason: reason) else {
+                throw URLError(.badURL)
+            }
+            let data = try await transport(request)
             guard let parsed = Self.parse(responseData: data) else { throw URLError(.cannotParseResponse) }
             return GateVerdict(approved: parsed.approved, reply: parsed.reply, usedAI: true)
         } catch {
             let local = LocalJudge.verdict(reason: reason, host: host)
-            return GateVerdict(approved: local.approved, reply: local.reply + "\n(Claude couldn't be reached, so the built-in judge decided.)", usedAI: false)
+            return GateVerdict(approved: local.approved, reply: local.reply + "\n(The AI service couldn't be reached, so the built-in judge decided.)", usedAI: false)
         }
     }
 }

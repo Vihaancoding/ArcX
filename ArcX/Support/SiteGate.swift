@@ -12,13 +12,18 @@ final class SiteGate: ObservableObject {
     nonisolated static let waitKey = "gateWaitSeconds"
     nonisolated static let unlockKey = "gateUnlockMinutes"
     nonisolated static let useAIKey = "gateUseAI"
+    nonisolated static let apiBaseKey = "gateAPIBase"
+    nonisolated static let apiModelKey = "gateAPIModel"
 
     @Published var enabled: Bool { didSet { defaults.set(enabled, forKey: Self.enabledKey) } }
     @Published private(set) var domains: [String]
     @Published var waitSeconds: Int { didSet { defaults.set(waitSeconds, forKey: Self.waitKey) } }
     @Published var unlockMinutes: Int { didSet { defaults.set(unlockMinutes, forKey: Self.unlockKey) } }
-    /// Ask Claude (with the user's own API key) to judge reasons, instead of the built-in judge.
+    /// Ask an AI service (with the user's own key) to judge reasons, instead of the built-in judge.
     @Published var useAI: Bool { didSet { defaults.set(useAI, forKey: Self.useAIKey) } }
+    /// OpenAI-style endpoint and model; Groq's free tier by default.
+    @Published var apiBase: String { didSet { defaults.set(apiBase, forKey: Self.apiBaseKey) } }
+    @Published var apiModel: String { didSet { defaults.set(apiModel, forKey: Self.apiModelKey) } }
     @Published private(set) var unlockedUntil: [String: Date] = [:]
     @Published private(set) var waitingUntil: [String: Date] = [:]
     private let defaults: UserDefaults
@@ -30,6 +35,8 @@ final class SiteGate: ObservableObject {
         waitSeconds = max(5, defaults.object(forKey: Self.waitKey) as? Int ?? 120)
         unlockMinutes = max(1, defaults.object(forKey: Self.unlockKey) as? Int ?? 15)
         useAI = defaults.object(forKey: Self.useAIKey) as? Bool ?? false
+        apiBase = defaults.string(forKey: Self.apiBaseKey) ?? ChatJudge.defaultBase
+        apiModel = defaults.string(forKey: Self.apiModelKey) ?? ChatJudge.defaultModel
     }
 
     /// The gated domain that covers `host` (a site covers its subdomains).
@@ -99,9 +106,9 @@ enum GateRules {
     }
 }
 
-/// The user's own Anthropic API key, kept in the macOS Keychain.
+/// The user's own API key for the judge, kept in the macOS Keychain.
 enum GateKey {
-    nonisolated static let service = "local.arcx.gate.anthropic"
+    nonisolated static let service = "local.arcx.gate.judge"
     nonisolated private static let account = "api-key"
 
     nonisolated static func load() -> String? {

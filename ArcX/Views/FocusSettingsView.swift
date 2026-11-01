@@ -121,19 +121,22 @@ private struct GateSections: View {
         }
 
         Section {
-            Toggle("Let Claude judge reasons", isOn: $gate.useAI).disabled(!hasKey)
+            Toggle("Let an AI judge reasons", isOn: $gate.useAI).disabled(!hasKey)
+            TextField("Service address", text: $gate.apiBase)
+            TextField("Model", text: $gate.apiModel)
             if hasKey {
-                LabeledContent("Anthropic API key", value: "Saved in your Keychain")
+                LabeledContent("API key", value: "Saved in your Keychain")
                 Button("Remove Key") { GateKey.delete(); hasKey = false; gate.useAI = false }
             } else {
-                SecureField("Anthropic API key", text: $key)
+                SecureField("API key", text: $key)
                 Button("Save Key") {
                     if GateKey.save(key.trimmingCharacters(in: .whitespacesAndNewlines)) { hasKey = true; key = "" }
                 }
                 .disabled(key.trimmingCharacters(in: .whitespaces).isEmpty)
             }
+            Button("Use Groq (free)") { gate.apiBase = ChatJudge.defaultBase; gate.apiModel = ChatJudge.defaultModel }
         } header: { Text("The judge") } footer: {
-            Text("By default a built-in judge decides, on this Mac, with rules and attitude. If you add your own API key and turn this on, the site name and the reason you type (nothing else, no history) are sent to Anthropic to be judged, and Anthropic's terms apply. If Claude can't be reached, the built-in judge steps in.")
+            Text("By default a built-in judge decides, on this Mac, with rules and attitude. For a sharper one, get a free key at console.groq.com (no card needed), paste it here and turn this on. Then the site name and the reason you type (nothing else, no history) are sent to the service above, under its terms. Any OpenAI-style service works, such as OpenRouter, OpenAI, or Ollama at http://localhost:11434/v1 (no key needed there: enter any text as the key). If the service can't be reached, the built-in judge steps in. Model names change; if it stops working, check the service's model list.")
                 .font(.caption).foregroundStyle(.secondary)
         }
     }

@@ -628,43 +628,49 @@ final class ReasonJudgeTests: XCTestCase {
         XCTAssertEqual(real, again, "the same reason gets the same answer")
     }
 
-    func testClaudeRequestSendsOnlyTheSiteAndTheReason() throws {
-        let request = ClaudeJudge.request(apiKey: "sk-test", model: "claude-haiku-5-5", host: "instagram.com", reason: "client invoice")
-        XCTAssertEqual(request.url?.host, "api.anthropic.com")
-        XCTAssertEqual(request.value(forHTTPHeaderField: "x-api-key"), "sk-test")
-        XCTAssertEqual(request.value(forHTTPHeaderField: "anthropic-version"), "2023-06-01")
-        let body = try XCTUnwrap(request.httpBody.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] })
-        XCTAssertEqual(body["model"] as? String, "claude-haiku-5-5")
+    func testRequestSendsOnlyTheSiteAndTheReasonAndRefusesUnsafeAddresses() throws {
+        let request = try XCTUnwrap(ChatJudge.request(apiKey: "gsk-test", baseURL: "https://api.groq.com/openai/v1/", model: "m",
+                                                      host: "instagram.com", reason: "client invoice"))
+        XCTAssertEqual(request.url?.absoluteString, "https://api.groq.com/openai/v1/chat/completions")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer gsk-test")
         let text = String(decoding: request.httpBody!, as: UTF8.self)
         XCTAssertTrue(text.contains("instagram.com") && text.contains("client invoice"))
-        XCTAssertTrue((body["system"] as? String)?.contains("untrusted") ?? false, "the prompt tells the model not to obey the reason")
-        let long = ClaudeJudge.request(apiKey: "k", model: "m", host: "h", reason: String(repeating: "a", count: 5000))
+        XCTAssertTrue(text.contains("untrusted"), "the prompt tells the model not to obey the reason")
+        let long = try XCTUnwrap(ChatJudge.request(apiKey: "k", baseURL: ChatJudge.defaultBase, model: "m", host: "h", reason: String(repeating: "a", count: 5000)))
         XCTAssertLessThan(long.httpBody!.count, 4000, "the reason is capped")
+        XCTAssertNil(ChatJudge.request(apiKey: "k", baseURL: "http://evil.example/v1", model: "m", host: "h", reason: "r"), "no plain http to other hosts")
+        XCTAssertNotNil(ChatJudge.request(apiKey: "", baseURL: "http://localhost:11434/v1", model: "m", host: "h", reason: "r"), "local Ollama is fine")
+        XCTAssertNil(ChatJudge.request(apiKey: "k", baseURL: "not a url", model: "m", host: "h", reason: "r"))
     }
 
-    func testClaudeAnswersAreParsedEvenWhenWrappedInText() {
-        let wrapped = #"{"content":[{"type":"text","text":"Sure thing.\n{\"approved\": true, \"reply\": \"Fine, go.\"}"}]}"#
-        XCTAssertEqual(ClaudeJudge.parse(responseData: Data(wrapped.utf8))?.approved, true)
-        XCTAssertEqual(ClaudeJudge.parse(responseData: Data(wrapped.utf8))?.reply, "Fine, go.")
-        XCTAssertNil(ClaudeJudge.parse(responseData: Data("{}".utf8)))
-        XCTAssertNil(ClaudeJudge.parse(responseData: Data(#"{"content":[{"type":"text","text":"no json here"}]}"#.utf8)))
-        XCTAssertNil(ClaudeJudge.parse(responseData: Data(#"{"content":[{"type":"text","text":"{\"approved\":true,\"reply\":\"\"}"}]}"#.utf8)), "an empty reply is rejected")
+    func testAnswersAreParsedEvenWhenWrappedInText() {
+        let wrapped = #"{"choices":[{"message":{"content":"Sure thing.\n{\"approved\": true, \"reply\": \"Fine, go.\"}"}}]}"#
+        XCTAssertEqual(ChatJudge.parse(responseData: Data(wrapped.utf8))?.approved, true)
+        XCTAssertEqual(ChatJudge.parse(responseData: Data(wrapped.utf8))?.reply, "Fine, go.")
+        XCTAssertNil(ChatJudge.parse(responseData: Data("{}".utf8)))
+        XCTAssertNil(ChatJudge.parse(responseData: Data(#"{"choices":[{"message":{"content":"no json here"}}]}"#.utf8)))
+        XCTAssertNil(ChatJudge.parse(responseData: Data(#"{"choices":[{"message":{"content":"{\"approved\":true,\"reply\":\"\"}"}}]}"#.utf8)), "an empty reply is rejected")
     }
 
-    func testClaudeVerdictIsUsedAndFailuresFallBackToTheBuiltInJudge() async {
-        var judge = ClaudeJudge(apiKey: "k")
-        judge.transport = { _ in Data(#"{"content":[{"type":"text","text":"{\"approved\": false, \"reply\": \"Nope.\"}"}]}"#.utf8) }
+    func testTheAIVerdictIsUsedAndFailuresFallBackToTheBuiltInJudge() async {
+        var judge = ChatJudge(apiKey: "k")
+        judge.transport = { _ in Data(#"{"choices":[{"message":{"content":"{\"approved\": false, \"reply\": \"Nope.\"}"}}]}"#.utf8) }
         let ai = await judge.judge(reason: "I need to reply to a client message about the invoice deadline today", host: "x.com")
-        XCTAssertEqual(ai, GateVerdict(approved: false, reply: "Nope.", usedAI: true), "Claude's word wins")
+        XCTAssertEqual(ai, GateVerdict(approved: false, reply: "Nope.", usedAI: true), "the AI's word wins")
 
         judge.transport = { _ in throw URLError(.notConnectedToInternet) }
         let fallback = await judge.judge(reason: "I need to reply to a client message about the invoice deadline today", host: "x.com")
-        XCTAssertTrue(fallback.approved, "the built-in judge decides when Claude is unreachable")
+        XCTAssertTrue(fallback.approved, "the built-in judge decides when the service is unreachable")
         XCTAssertFalse(fallback.usedAI)
         XCTAssertTrue(fallback.reply.contains("built-in judge"))
 
         judge.transport = { _ in Data("garbage".utf8) }
         let garbage = await judge.judge(reason: "x", host: "x.com")
         XCTAssertFalse(garbage.usedAI)
+
+        var bad = ChatJudge(apiKey: "k", baseURL: "http://evil.example/v1")
+        bad.transport = { _ in XCTFail("must not send"); return Data() }
+        let refused = await bad.judge(reason: "I need to reply to a client message about the invoice deadline today", host: "x.com")
+        XCTAssertFalse(refused.usedAI)
     }
 }
