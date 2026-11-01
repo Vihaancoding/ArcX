@@ -83,8 +83,14 @@ final class BrowserState: ObservableObject {
     let swipe = SpaceSwipeController()
     let extensions = ExtensionManager()
     let passwords = PasswordManager()
-    let focus = FocusMode()
-    let limits = UsageLimits()
+    /// Focus and limits settings. UI tests use a throwaway suite so they never touch real preferences.
+    nonisolated static let preferences: UserDefaults = {
+        guard UITestSupport.isActive, let suite = UserDefaults(suiteName: "local.arcx.uitest") else { return .standard }
+        suite.removePersistentDomain(forName: "local.arcx.uitest")
+        return suite
+    }()
+    let focus = FocusMode(defaults: BrowserState.preferences)
+    let limits = UsageLimits(defaults: BrowserState.preferences)
     /// ArcX's saved per-site permission choices, keyed by profile and origin.
     let sitePermissions = SitePermissionStore(persists: !UITestSupport.isActive)
     @Published var showingSitePermissions = false
@@ -265,6 +271,7 @@ final class BrowserState: ObservableObject {
         case "stress": seedStress(); return
         case "favorites": seedFavorites(); return
         case "switching": seedSwitching(); return
+        case "focus": seedFocus(); return
         default: break
         }
         let defaultProfile = Profile(name: "Default")
@@ -308,6 +315,14 @@ final class BrowserState: ObservableObject {
         if let school = spaces.first(where: { $0.name == "School" }), let first = school.tabs.first {
             school.selectedTabID = first.id
         }
+    }
+
+    /// A Focus session that is already on, with the selected tab on a site from its list.
+    private func seedFocus() {
+        seedStress()
+        spaces.first?.selectedTab?.url = URL(string: "https://distraction.example/feed")
+        focus.addDomain("distraction.example")
+        focus.start(minutes: nil)
     }
 
     private func seedStress() {
