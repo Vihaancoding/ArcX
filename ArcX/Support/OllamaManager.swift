@@ -124,6 +124,7 @@ final class OllamaManager: ObservableObject {
                 }
                 guard let self else { return }
                 self.pulling = nil
+                self.status = .checking          // the download is over: let the check run
                 await self.refresh(model: model)
             } catch {
                 guard let self else { return }
