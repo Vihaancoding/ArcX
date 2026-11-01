@@ -25,7 +25,10 @@ final class SpaceSwitchPerformanceUITests: XCTestCase {
             app.typeKey("1", modifierFlags: .control)
             RunLoop.current.run(until: Date().addingTimeInterval(0.5))
         }
-        let summary = element("perf-summary").label
+        let probe = element("perf-summary")
+        XCTAssertTrue(probe.waitForExistence(timeout: 5))
+        let summary = probe.label.isEmpty ? ((probe.value as? String) ?? "") : probe.label
+        if summary.isEmpty { print("PERF probe empty: \(probe.debugDescription)") }
         print("PERF space-switch: \(summary)")
         let attachment = XCTAttachment(string: summary)
         attachment.name = "space switch timings"

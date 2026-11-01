@@ -90,10 +90,12 @@ struct BrowserWindowView: View {
                 if UITestSupport.isActive {
                     Text(state.perfSummary)
                         .font(.system(size: 1))
-                        .frame(width: 2, height: 2)
+                        .frame(width: 4, height: 4)
                         .opacity(0.01)
+                        .accessibilityElement(children: .ignore)
                         .accessibilityIdentifier("perf-summary")
                         .accessibilityLabel(state.perfSummary)
+                        .accessibilityValue(state.perfSummary)
                         .allowsHitTesting(false)
                 }
 

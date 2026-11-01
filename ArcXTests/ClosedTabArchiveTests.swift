@@ -139,7 +139,8 @@ final class ClosedTabArchiveTests: XCTestCase {
         let foreign = try XCTUnwrap(state.newTab(url: url("https://a.com/1"), in: other, select: false))
         let result = state.tidyTabs(in: space)
         XCTAssertTrue(result.regrouped)
-        XCTAssertEqual(space.tabs.map(\.id), [a1.id, a2.id, b1.id])
+        // New tabs go to the top, so a2 is seen first: its site group comes first, then b.com.
+        XCTAssertEqual(space.tabs.map(\.id), [a2.id, a1.id, b1.id])
         XCTAssertTrue(space.pinnedTabs.contains { $0 === pinned })
         XCTAssertTrue(other.tabs.contains { $0 === foreign }, "another Space's tabs are untouched")
         XCTAssertTrue(state.archivedTabs.isEmpty)
@@ -150,7 +151,7 @@ final class ClosedTabArchiveTests: XCTestCase {
         let space = try XCTUnwrap(state.currentSpace)
         let a1 = try XCTUnwrap(state.newTab(url: url("https://example.com/a"), select: false))
         let a2 = try XCTUnwrap(state.newTab(url: url("https://example.com/a"), select: false))
-        a2.activeDownloads = 1
+        a1.activeDownloads = 1   // the older duplicate is still downloading
         _ = state.tidyTabs(in: space)
         XCTAssertTrue(space.tabs.contains { $0 === a2 })
         XCTAssertTrue(space.tabs.contains { $0 === a1 })
