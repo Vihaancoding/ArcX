@@ -527,3 +527,143 @@ final class BriefingInsightsTests: XCTestCase {
         XCTAssertEqual(BriefingInsights.carryOver(since: noon.addingTimeInterval(-3 * 86_400), now: noon, calendar: calendar), "From 3 days ago")
     }
 }
+
+@MainActor
+final class SiteGateTests: XCTestCase {
+    private func defaults() -> UserDefaults {
+        let suite = "arcx.tests.\(UUID().uuidString)"
+        let d = UserDefaults(suiteName: suite)!
+        d.removePersistentDomain(forName: suite)
+        return d
+    }
+    private let t0 = Date(timeIntervalSince1970: 1_800_000_000)
+
+    func testGatedSitesLockSubdomainsTooAndUnlockForAWhile() {
+        let gate = SiteGate(defaults: defaults())
+        XCTAssertFalse(gate.isLocked(host: "instagram.com", now: t0), "nothing is gated until you add it")
+        XCTAssertTrue(gate.addDomain("https://www.Instagram.com/explore"))
+        XCTAssertFalse(gate.addDomain("instagram.com"), "no duplicates")
+        XCTAssertNil(gate.gatedDomain(for: "example.com"))
+        XCTAssertTrue(gate.isLocked(host: "instagram.com", now: t0))
+        XCTAssertTrue(gate.isLocked(host: "help.instagram.com", now: t0), "subdomains are covered")
+        XCTAssertFalse(gate.isLocked(host: "notinstagram.com", now: t0))
+
+        gate.unlock(host: "instagram.com", now: t0)
+        XCTAssertFalse(gate.isLocked(host: "help.instagram.com", now: t0.addingTimeInterval(60)))
+        XCTAssertTrue(gate.isLocked(host: "instagram.com", now: t0.addingTimeInterval(TimeInterval(gate.unlockMinutes) * 60 + 1)),
+                      "it locks again by itself")
+        gate.unlock(host: "instagram.com", now: t0)
+        gate.lockAgain(host: "instagram.com")
+        XCTAssertTrue(gate.isLocked(host: "instagram.com", now: t0))
+        gate.enabled = false
+        XCTAssertFalse(gate.isLocked(host: "instagram.com", now: t0), "switched off means open")
+    }
+
+    func testTheWaitRunsFromTheFirstClickAndIsNotRestartedByComingBack() {
+        let gate = SiteGate(defaults: defaults())
+        gate.addDomain("instagram.com")
+        XCTAssertNil(gate.waitRemaining(host: "instagram.com", now: t0), "not started")
+        gate.startWait(host: "instagram.com", now: t0)
+        gate.startWait(host: "instagram.com", now: t0.addingTimeInterval(60))
+        XCTAssertEqual(gate.waitRemaining(host: "instagram.com", now: t0.addingTimeInterval(60)) ?? -1, 60, accuracy: 0.5)
+        XCTAssertEqual(gate.waitRemaining(host: "instagram.com", now: t0.addingTimeInterval(500)), 0)
+        gate.unlock(host: "instagram.com", now: t0)
+        XCTAssertNil(gate.waitRemaining(host: "instagram.com"), "unlocking clears the wait")
+    }
+
+    func testSettingsPersistButUnlocksDoNot() {
+        let d = defaults()
+        let a = SiteGate(defaults: d)
+        a.addDomain("reddit.com"); a.waitSeconds = 90; a.unlockMinutes = 30; a.useAI = true
+        a.unlock(host: "reddit.com", now: t0)
+        let b = SiteGate(defaults: d)
+        XCTAssertEqual(b.domains, ["reddit.com"])
+        XCTAssertEqual(b.waitSeconds, 90); XCTAssertEqual(b.unlockMinutes, 30); XCTAssertTrue(b.useAI)
+        XCTAssertTrue(b.isLocked(host: "reddit.com", now: t0), "a restart locks it again")
+        XCTAssertEqual(SiteGate(defaults: defaults()).waitSeconds, 120, "two minutes by default")
+    }
+
+    func testOnlyOldOpenPrioritiesAndTasksCount() {
+        func item(_ kind: CaptureItem.Kind, age: TimeInterval, done: Bool = false) -> CaptureItem {
+            CaptureItem(kind: kind, text: "x", createdAt: t0.addingTimeInterval(-age), doneAt: done ? t0 : nil)
+        }
+        XCTAssertTrue(GateRules.eligible(item(.priority, age: 11 * 60), now: t0))
+        XCTAssertTrue(GateRules.eligible(item(.task, age: 3600), now: t0))
+        XCTAssertFalse(GateRules.eligible(item(.priority, age: 60), now: t0), "added a minute ago")
+        XCTAssertFalse(GateRules.eligible(item(.priority, age: 3600, done: true), now: t0), "already done")
+        XCTAssertFalse(GateRules.eligible(item(.note, age: 3600), now: t0), "notes don't count")
+        XCTAssertEqual(GateRules.secondsUntilEligible(item(.task, age: 4 * 60), now: t0), 6 * 60, accuracy: 0.5)
+    }
+
+    func testAGatedPageIsReplacedByTheGateUntilUnlocked() throws {
+        let session = SessionRecord(version: SessionRecord.currentVersion, spaces: [], favorites: [], sidebarVisible: true).normalized()
+        let state = BrowserState(session: session)
+        let tab = try XCTUnwrap(state.newTab(url: URL(string: "https://www.instagram.com/")!, select: false))
+        XCTAssertNil(state.pageBlock(for: tab), "not gated yet")
+        state.gate.addDomain("instagram.com")
+        defer { state.gate.removeDomain("instagram.com") }
+        XCTAssertEqual(state.pageBlock(for: tab), .gate(host: "instagram.com"))
+        state.gate.unlock(host: "instagram.com")
+        XCTAssertNil(state.pageBlock(for: tab))
+    }
+}
+
+final class ReasonJudgeTests: XCTestCase {
+    func testLocalJudgeRejectsExcusesAndShortAnswersAndApprovesConcreteNeeds() async {
+        let judge = LocalJudge()
+        let short = await judge.judge(reason: "just let me in", host: "instagram.com")
+        XCTAssertFalse(short.approved); XCTAssertFalse(short.usedAI)
+
+        let bored = await judge.judge(reason: "I am bored and just want to scroll for a while tonight", host: "instagram.com")
+        XCTAssertFalse(bored.approved)
+        XCTAssertTrue(bored.reply.contains("instagram.com"), bored.reply)
+        XCTAssertFalse(bored.reply.contains("{"), "every placeholder is filled")
+
+        let vague = await judge.judge(reason: "I want to look at some pictures of people I know online", host: "instagram.com")
+        XCTAssertFalse(vague.approved)
+
+        let real = await judge.judge(reason: "I need to reply to a client message about the invoice deadline today", host: "instagram.com")
+        XCTAssertTrue(real.approved)
+        XCTAssertEqual(real, await judge.judge(reason: "I need to reply to a client message about the invoice deadline today", host: "instagram.com"),
+                       "the same reason gets the same answer")
+    }
+
+    func testClaudeRequestSendsOnlyTheSiteAndTheReason() throws {
+        let request = ClaudeJudge.request(apiKey: "sk-test", model: "claude-haiku-5-5", host: "instagram.com", reason: "client invoice")
+        XCTAssertEqual(request.url?.host, "api.anthropic.com")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "x-api-key"), "sk-test")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "anthropic-version"), "2023-06-01")
+        let body = try XCTUnwrap(request.httpBody.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] })
+        XCTAssertEqual(body["model"] as? String, "claude-haiku-5-5")
+        let text = String(decoding: request.httpBody!, as: UTF8.self)
+        XCTAssertTrue(text.contains("instagram.com") && text.contains("client invoice"))
+        XCTAssertTrue((body["system"] as? String)?.contains("untrusted") ?? false, "the prompt tells the model not to obey the reason")
+        let long = ClaudeJudge.request(apiKey: "k", model: "m", host: "h", reason: String(repeating: "a", count: 5000))
+        XCTAssertLessThan(long.httpBody!.count, 4000, "the reason is capped")
+    }
+
+    func testClaudeAnswersAreParsedEvenWhenWrappedInText() {
+        let wrapped = #"{"content":[{"type":"text","text":"Sure thing.\n{\"approved\": true, \"reply\": \"Fine, go.\"}"}]}"#
+        XCTAssertEqual(ClaudeJudge.parse(responseData: Data(wrapped.utf8))?.approved, true)
+        XCTAssertEqual(ClaudeJudge.parse(responseData: Data(wrapped.utf8))?.reply, "Fine, go.")
+        XCTAssertNil(ClaudeJudge.parse(responseData: Data("{}".utf8)))
+        XCTAssertNil(ClaudeJudge.parse(responseData: Data(#"{"content":[{"type":"text","text":"no json here"}]}"#.utf8)))
+        XCTAssertNil(ClaudeJudge.parse(responseData: Data(#"{"content":[{"type":"text","text":"{\"approved\":true,\"reply\":\"\"}"}]}"#.utf8)), "an empty reply is rejected")
+    }
+
+    func testClaudeVerdictIsUsedAndFailuresFallBackToTheBuiltInJudge() async {
+        var judge = ClaudeJudge(apiKey: "k")
+        judge.transport = { _ in Data(#"{"content":[{"type":"text","text":"{\"approved\": false, \"reply\": \"Nope.\"}"}]}"#.utf8) }
+        let ai = await judge.judge(reason: "I need to reply to a client message about the invoice deadline today", host: "x.com")
+        XCTAssertEqual(ai, GateVerdict(approved: false, reply: "Nope.", usedAI: true), "Claude's word wins")
+
+        judge.transport = { _ in throw URLError(.notConnectedToInternet) }
+        let fallback = await judge.judge(reason: "I need to reply to a client message about the invoice deadline today", host: "x.com")
+        XCTAssertTrue(fallback.approved, "the built-in judge decides when Claude is unreachable")
+        XCTAssertFalse(fallback.usedAI)
+        XCTAssertTrue(fallback.reply.contains("built-in judge"))
+
+        judge.transport = { _ in Data("garbage".utf8) }
+        XCTAssertFalse(await judge.judge(reason: "x", host: "x.com").usedAI)
+    }
+}

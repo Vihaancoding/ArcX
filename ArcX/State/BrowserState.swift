@@ -93,6 +93,7 @@ final class BrowserState: ObservableObject {
     }()
     let focus = FocusMode(defaults: BrowserState.preferences)
     let limits = UsageLimits(defaults: BrowserState.preferences)
+    let gate = SiteGate(defaults: BrowserState.preferences)
     /// ArcX's saved per-site permission choices, keyed by profile and origin.
     let sitePermissions = SitePermissionStore(persists: !UITestSupport.isActive)
     @Published var showingSitePermissions = false
@@ -433,6 +434,7 @@ final class BrowserState: ObservableObject {
               let host = url.siteHost else { return nil }
         if focus.isBlocked(host: host, at: now) { return .focus(host: host) }
         if case .reached(let scope) = limits.verdict(host: host, store: screenTime, now: now) { return .limit(scope) }
+        if gate.isLocked(host: host, now: now) { return .gate(host: host) }
         return nil
     }
 

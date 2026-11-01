@@ -1,0 +1,182 @@
+import SwiftUI
+
+/// The page shown instead of a gated site. Three ways through: wait, finish something you set
+/// earlier, or convince the judge. Each opens the site for the unlock time, then it locks again.
+struct GateView: View {
+    @EnvironmentObject private var state: BrowserState
+    let host: String
+    @ObservedObject var tab: BrowserTab
+    @ObservedObject var gate: SiteGate
+    @ObservedObject var workspace: WorkspaceStore
+
+    private enum Way: String, CaseIterable, Identifiable {
+        case wait = "Wait it out", task = "Earn it", plead = "Plead your case"
+        var id: String { rawValue }
+        var symbol: String {
+            switch self {
+            case .wait: return "hourglass"
+            case .task: return "checkmark.circle"
+            case .plead: return "bubble.left.and.text.bubble.right"
+            }
+        }
+    }
+
+    @State private var way: Way = .wait
+    @State private var reason = ""
+    @State private var verdict: GateVerdict?
+    @State private var judging = false
+    @State private var retryAt = Date.distantPast
+
+    var body: some View {
+        VStack(spacing: DS.Spacing.md) {
+            Image(systemName: "lock.fill").font(.system(size: 30, weight: .light)).foregroundStyle(DS.Palette.textSecondary)
+            Text("\(host)? Really?").font(.title2.weight(.semibold))
+            Text("You put this on your own naughty list. Earn your way in.")
+                .font(.callout).foregroundStyle(DS.Palette.textSecondary)
+
+            Picker("", selection: $way) {
+                ForEach(Way.allCases) { Label($0.rawValue, systemImage: $0.symbol).tag($0) }
+            }
+            .pickerStyle(.segmented).labelsHidden().frame(maxWidth: 440)
+            .accessibilityIdentifier("gate-way")
+
+            Group {
+                switch way {
+                case .wait: waitPane
+                case .task: taskPane
+                case .plead: pleadPane
+                }
+            }
+            .frame(maxWidth: 440, minHeight: 130, alignment: .top)
+
+            Button("Close Tab") { state.closeTab(tab) }
+                .buttonStyle(.borderedProminent)
+                .accessibilityIdentifier("gate-close")
+            Text("Opens \(host) for \(gate.unlockMinutes) minutes. The page may load behind this screen.")
+                .font(.caption).foregroundStyle(DS.Palette.textTertiary)
+        }
+        .padding(DS.Spacing.xl)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(DS.Palette.content)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("gate-screen")
+    }
+
+    private func open() { gate.unlock(host: host) }
+
+    // MARK: Wait
+
+    private var waitPane: some View {
+        VStack(spacing: DS.Spacing.sm) {
+            if gate.waitRemaining(host: host) == nil {
+                Text("Wait \(formatted(TimeInterval(gate.waitSeconds))) and it opens. No tricks, no shortcuts.")
+                    .font(.callout).foregroundStyle(DS.Palette.textSecondary).multilineTextAlignment(.center)
+                Button("Start the wait") { gate.startWait(host: host) }
+                    .accessibilityIdentifier("gate-start-wait")
+            } else {
+                TimelineView(.periodic(from: .now, by: 1)) { context in
+                    let left = gate.waitRemaining(host: host, now: context.date) ?? 0
+                    VStack(spacing: DS.Spacing.xs) {
+                        if left > 0 {
+                            Text(formatted(left)).font(.system(size: 34, weight: .light)).monospacedDigit()
+                            ProgressView(value: 1 - left / TimeInterval(gate.waitSeconds)).frame(maxWidth: 260)
+                            Text("Go stretch. Drink some water. Reconsider your life choices.")
+                                .font(.callout).foregroundStyle(DS.Palette.textSecondary)
+                        } else {
+                            Text("Time's up. Still want it?").font(.callout)
+                            Button("Open \(host)") { open() }
+                                .buttonStyle(.borderedProminent)
+                                .accessibilityIdentifier("gate-open")
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // MARK: Earn it
+
+    private var taskPane: some View {
+        let profile = state.currentProfileID
+        let items = workspace.priorities(profileID: profile, limit: 99) + workspace.openTasks(profileID: profile)
+        return VStack(alignment: .leading, spacing: DS.Spacing.xs) {
+            if items.isEmpty {
+                Text("You have no priorities or tasks. Add one in the Morning Briefing (⇧⌘B). It counts once it's ten minutes old, so no, you can't add one and tick it.")
+                    .font(.callout).foregroundStyle(DS.Palette.textSecondary)
+            } else {
+                Text("Finish one of these for real, then tick it off:").font(.callout).foregroundStyle(DS.Palette.textSecondary)
+            }
+            ForEach(items) { item in
+                let now = Date()
+                HStack {
+                    Image(systemName: item.kind.symbol).foregroundStyle(DS.Palette.textSecondary)
+                    Text(item.text).lineLimit(2)
+                    Spacer(minLength: DS.Spacing.xs)
+                    if GateRules.eligible(item, now: now) {
+                        Button("Done") {
+                            workspace.setDone(item, true)
+                            open()
+                        }
+                        .accessibilityIdentifier("gate-done-\(item.id)")
+                    } else {
+                        Text("Too fresh — \(Int((GateRules.secondsUntilEligible(item, now: now) / 60).rounded(.up))) min")
+                            .font(.caption).foregroundStyle(DS.Palette.textTertiary)
+                    }
+                }
+            }
+        }
+    }
+
+    // MARK: Plead
+
+    private var pleadPane: some View {
+        VStack(alignment: .leading, spacing: DS.Spacing.xs) {
+            Text(gate.useAI && GateKey.load() != nil
+                 ? "Convince the judge (Claude). Your reason and the site name are sent to Anthropic."
+                 : "Convince the judge. Be specific: what, who, why now.")
+                .font(.callout).foregroundStyle(DS.Palette.textSecondary)
+            TextField("Why do you need \(host) right now?", text: $reason, axis: .vertical)
+                .lineLimit(2...4)
+                .textFieldStyle(.roundedBorder)
+                .accessibilityIdentifier("gate-reason")
+            if let verdict {
+                Text(verdict.reply)
+                    .font(.callout)
+                    .padding(DS.Spacing.sm)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(RoundedRectangle(cornerRadius: DS.Radius.item, style: .continuous)
+                        .fill(verdict.approved ? Color.green.opacity(0.14) : Color.orange.opacity(0.14)))
+                    .accessibilityIdentifier("gate-verdict")
+            }
+            HStack {
+                if let verdict, verdict.approved {
+                    Button("Fine. Go.") { open() }
+                        .buttonStyle(.borderedProminent)
+                        .accessibilityIdentifier("gate-open")
+                } else {
+                    TimelineView(.periodic(from: .now, by: 1)) { context in
+                        Button(judging ? "Judging…" : "Submit") { submit() }
+                            .disabled(judging || context.date < retryAt
+                                      || reason.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                            .accessibilityIdentifier("gate-submit")
+                    }
+                }
+            }
+        }
+    }
+
+    private func submit() {
+        let text = reason
+        judging = true
+        verdict = nil
+        let judge: ReasonJudging = (gate.useAI ? GateKey.load() : nil).map { ClaudeJudge(apiKey: $0) } ?? LocalJudge()
+        Task {
+            let result = await judge.judge(reason: text, host: host)
+            verdict = result
+            judging = false
+            if !result.approved { retryAt = Date().addingTimeInterval(5) }
+        }
+    }
+
+    private func formatted(_ seconds: TimeInterval) -> String { HUDFormat.duration(seconds) }
+}

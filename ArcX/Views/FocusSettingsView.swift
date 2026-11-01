@@ -73,12 +73,73 @@ private struct FocusPane: View {
                 Text("A site also covers its subdomains. On the interruption page you can allow a site for 10 minutes or end Focus. A session started with a timer ends by itself, even if you quit ArcX in between. It applies to every Space and Profile.")
                     .font(.caption).foregroundStyle(.secondary)
             }
+
+            GateSettingsSections()
         }
         .formStyle(.grouped)
     }
 
     private func add() {
         invalid = !focus.addDomain(newDomain) && SiteRules.normalize(newDomain) == nil
+        if SiteRules.normalize(newDomain) != nil { newDomain = "" }
+    }
+}
+
+/// Settings › Focus › Site gate.
+private struct GateSettingsSections: View {
+    @EnvironmentObject private var state: BrowserState
+
+    var body: some View {
+        GateSections(gate: state.gate)
+    }
+}
+
+private struct GateSections: View {
+    @ObservedObject var gate: SiteGate
+    @State private var newDomain = ""
+    @State private var invalid = false
+    @State private var key = ""
+    @State private var hasKey = GateKey.load() != nil
+
+    var body: some View {
+        Section {
+            Toggle("Make these sites hard to open", isOn: $gate.enabled)
+            Stepper("Wait: \(gate.waitSeconds / 60) min \(gate.waitSeconds % 60 == 0 ? "" : "\(gate.waitSeconds % 60) s")",
+                    value: $gate.waitSeconds, in: 30...600, step: 30)
+            Stepper("Stays open for \(gate.unlockMinutes) min", value: $gate.unlockMinutes, in: 5...120, step: 5)
+            ForEach(gate.domains, id: \.self) { domain in
+                LabeledContent(domain) { Button("Remove") { gate.removeDomain(domain) } }
+            }
+            HStack {
+                TextField("Add a site, such as instagram.com", text: $newDomain).onSubmit(add)
+                Button("Add", action: add).disabled(newDomain.trimmingCharacters(in: .whitespaces).isEmpty)
+            }
+            if invalid { Text("That doesn’t look like a website address.").font(.caption).foregroundStyle(.red) }
+        } header: { Text("Site gate") } footer: {
+            Text("A gated site shows a gate page. To get in: wait, finish a priority or task you wrote at least ten minutes ago, or give a reason the judge accepts. Unlocks last until the time above and reset when you quit ArcX. The page may load behind the gate screen.")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+
+        Section {
+            Toggle("Let Claude judge reasons", isOn: $gate.useAI).disabled(!hasKey)
+            if hasKey {
+                LabeledContent("Anthropic API key", value: "Saved in your Keychain")
+                Button("Remove Key") { GateKey.delete(); hasKey = false; gate.useAI = false }
+            } else {
+                SecureField("Anthropic API key", text: $key)
+                Button("Save Key") {
+                    if GateKey.save(key.trimmingCharacters(in: .whitespacesAndNewlines)) { hasKey = true; key = "" }
+                }
+                .disabled(key.trimmingCharacters(in: .whitespaces).isEmpty)
+            }
+        } header: { Text("The judge") } footer: {
+            Text("By default a built-in judge decides, on this Mac, with rules and attitude. If you add your own API key and turn this on, the site name and the reason you type (nothing else, no history) are sent to Anthropic to be judged, and Anthropic's terms apply. If Claude can't be reached, the built-in judge steps in.")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+    }
+
+    private func add() {
+        invalid = !gate.addDomain(newDomain) && SiteRules.normalize(newDomain) == nil
         if SiteRules.normalize(newDomain) != nil { newDomain = "" }
     }
 }

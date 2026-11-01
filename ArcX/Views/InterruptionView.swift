@@ -8,7 +8,7 @@ struct InterruptionOverlay: View {
     @ObservedObject var tab: BrowserTab
 
     var body: some View {
-        InterruptionHost(tab: tab, focus: state.focus, limits: state.limits, store: state.screenTime)
+        InterruptionHost(tab: tab, focus: state.focus, limits: state.limits, store: state.screenTime, gate: state.gate)
     }
 }
 
@@ -18,11 +18,17 @@ private struct InterruptionHost: View {
     @ObservedObject var focus: FocusMode
     @ObservedObject var limits: UsageLimits
     @ObservedObject var store: ScreenTimeStore
+    @ObservedObject var gate: SiteGate
 
     var body: some View {
         if let block = state.pageBlock(for: tab) {
-            InterruptionView(block: block, tab: tab)
-                .transition(.opacity)
+            if case .gate(let host) = block {
+                GateView(host: host, tab: tab, gate: gate, workspace: state.workspace)
+                    .transition(.opacity)
+            } else {
+                InterruptionView(block: block, tab: tab)
+                    .transition(.opacity)
+            }
         }
     }
 }
@@ -67,6 +73,7 @@ private struct InterruptionView: View {
         case .focus: return "Focus is on"
         case .limit(.daily): return "You’ve reached today’s limit"
         case .limit(.site(let domain)): return "You’ve reached your limit for \(domain)"
+        case .gate(let host): return host
         }
     }
 
@@ -88,6 +95,8 @@ private struct InterruptionView: View {
             Text("You set a daily limit of \(ScreenTimeStore.format(TimeInterval(state.limits.dailyMinutes) * 60)). It starts over at midnight. You can continue for a bit, or change the limit in Settings.")
         case .limit(.site(let domain)):
             Text("You set a limit of \(ScreenTimeStore.format(TimeInterval(state.limits.siteMinutes[domain] ?? 0) * 60)) a day for \(domain). It starts over at midnight.")
+        case .gate:
+            EmptyView()
         }
     }
 
@@ -104,6 +113,8 @@ private struct InterruptionView: View {
                 .buttonStyle(.borderedProminent)
             Button("Continue for 15 Minutes") { state.limits.suspend(minutes: 15); state.screenTimeTracker.refresh() }
             SettingsLink { Text("Change Limits…") }
+        case .gate:
+            EmptyView()
         }
     }
 }
