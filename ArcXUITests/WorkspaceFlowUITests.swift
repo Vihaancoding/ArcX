@@ -27,7 +27,7 @@ final class WorkspaceFlowUITests: XCTestCase {
         XCTAssertTrue(textExists("A tour of Swift concurrency"), "reading queue")
         XCTAssertTrue(textExists("Sample headline one"), "cached feed items")
         XCTAssertTrue(textExists("Compare this with the draft from Monday."), "a note on an open page")
-        XCTAssertTrue(textExists("duplicate tab"), "the duplicate is real")
+        XCTAssertTrue(element("attention-dupes").waitForExistence(timeout: 8), "the duplicate is real")
         app.typeKey(.escape, modifierFlags: [])
         XCTAssertTrue(waitForGone(briefing), "Esc closes it")
     }
@@ -103,7 +103,7 @@ final class WorkspaceFlowUITests: XCTestCase {
         app.typeKey("l", modifierFlags: [.command, .option])
         XCTAssertTrue(element("developer-panel").waitForExistence(timeout: 5), "⌥⌘L opens the developer panel")
         app.typeKey("r", modifierFlags: .command)                 // reload the page to generate events
-        let found = textExists("loaded in", timeout: 15)
+        let found = element("nav-FINISH").waitForExistence(timeout: 15)
         attach("w6 navigation diagnostics")
         XCTAssertTrue(found, "the log shows the navigation finishing")
 

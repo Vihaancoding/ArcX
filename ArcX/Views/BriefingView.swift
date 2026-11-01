@@ -305,6 +305,8 @@ private struct BriefingMainPanel: View {
                         Button(action, action: run).buttonStyle(HUDButtonStyle(tint: HUD.amber))
                     }
                 }
+                .accessibilityElement(children: .contain)
+                .accessibilityIdentifier("attention-\(item.id)")
             }
         }
     }

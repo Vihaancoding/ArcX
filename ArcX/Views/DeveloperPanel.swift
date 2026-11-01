@@ -107,6 +107,8 @@ private struct NavigationLogView: View {
                                     Spacer(minLength: 0)
                                 }
                                 .padding(.horizontal, 12).padding(.vertical, 3)
+                                .accessibilityElement(children: .combine)
+                                .accessibilityIdentifier("nav-\(event.kind.rawValue)")
                                 .id(event.id)
                             }
                         }
