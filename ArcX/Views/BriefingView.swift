@@ -71,7 +71,7 @@ struct BriefingView: View {
                     field
                     pills
                     Divider().opacity(0.5).padding(.horizontal, 20)
-                    TimelineView(.periodic(from: .now, by: focus.isActive() ? 1 : 3600)) { context in
+                    TimelineView(.periodic(from: .now, by: focus.isActive() ? 30 : 3600)) { context in
                         list(now: context.date)
                     }
                 }
@@ -214,22 +214,33 @@ struct BriefingView: View {
     private func todaySections(now: Date) -> [BSection] {
         var result: [BSection] = []
 
-        var focusRows: [BRow] = []
-        if focus.isActive() {
-            let left = focus.remaining(at: now).map { HUDFormat.duration($0) + " left" } ?? "until you end it"
-            focusRows.append(BRow(id: "focus-end", icon: .symbol("scope", HUD.cyan), title: "Focus is on", subtitle: left,
-                                  badge: "End", run: { state.endFocus() }))
-        } else {
-            focusRows.append(BRow(id: "briefing-start-focus", icon: .symbol("scope", HUD.cyan), title: "Start Focus",
-                                  subtitle: "25 minutes · your listed sites are held back", badge: "Run", run: { state.startFocus(minutes: 25) }))
-            focusRows.append(BRow(id: "focus-50", icon: .symbol("scope", HUD.cyan), title: "Start Focus",
-                                  subtitle: "50 minutes", badge: "Run", run: { state.startFocus(minutes: 50) }))
+        // Pick up: the page you were on, the thing you have put off longest, your usual sites.
+        var pickUp: [BRow] = []
+        if let last = TabTools.search("", in: state.spaces, profileID: profile, limit: 3).first(where: { $0.tab !== state.selectedTab }) {
+            var row = tabRow(last)
+            row.subtitle = "Resume · " + last.space.name
+            pickUp.append(row)
         }
-        result.append(BSection(id: "focus", title: nil, rows: focusRows))
+        if let next = BriefingInsights.readNext(workspace.readingQueue(profileID: profile)) {
+            pickUp.append(BRow(id: "read-next", icon: .symbol("book", HUD.cyan), title: next.title,
+                               subtitle: "Read next · saved \(HUDFormat.relative(next.savedAt))", badge: "Read",
+                               run: close { state.openSaved(next.url) }))
+        }
+        if !pickUp.isEmpty { result.append(BSection(id: "pickup", title: "Pick up", rows: pickUp)) }
+
+        let openHosts = Set(state.allTabs.compactMap { $0.url?.siteHost })
+        let usual = BriefingInsights.usualSites(history: state.history, now: now, excluding: openHosts)
+        if !usual.isEmpty {
+            result.append(BSection(id: "usual", title: "Your usual sites", rows: usual.map { site in
+                BRow(id: "usual-\(site.host)", icon: .page(url: site.home, favicon: nil, title: site.host, custom: nil, customColor: nil),
+                     title: site.host, subtitle: "\(site.visits) visits this month · not open", badge: "Open",
+                     run: close { state.open(site.home, inNewTab: true) })
+            }))
+        }
 
         let priorities = workspace.priorities(profileID: profile)
         var priorityRows = priorities.map { item in
-            BRow(id: "prio-\(item.id)", icon: .symbol("flag.fill", HUD.cyan), title: item.text, subtitle: "Priority",
+            BRow(id: "prio-\(item.id)", icon: .symbol("flag.fill", HUD.cyan), title: item.text, subtitle: BriefingInsights.carryOver(since: item.createdAt, now: now) ?? "Priority",
                  actions: [BAction(symbol: "checkmark.circle", label: "Mark done: \(item.text)") { workspace.setDone(item, true) },
                            BAction(symbol: "xmark", label: "Remove priority") { workspace.removeCapture(item) }],
                  run: { workspace.setDone(item, true) })
@@ -247,6 +258,13 @@ struct BriefingView: View {
                                   title: "\(extras) duplicate tab\(extras == 1 ? "" : "s") open", subtitle: "Review before closing",
                                   badge: "Review", run: { state.confirmCloseDuplicates() }))
         }
+        let stale = state.staleTabList(now: now).count
+        if stale > 0 {
+            attention.append(BRow(id: "attention-stale", icon: .symbol("clock.badge.exclamationmark", HUD.amber),
+                                  title: "\(stale) tab\(stale == 1 ? "" : "s") untouched for a week",
+                                  subtitle: "Archive them; you can reopen any from Closed", badge: "Review",
+                                  run: { state.confirmArchiveStaleTabs() }))
+        }
         switch limits.verdict(host: nil, store: screenTime) {
         case .approaching(let remaining, _):
             attention.append(BRow(id: "attention-limit", icon: .symbol("hourglass", HUD.amber), title: "Close to today's browsing limit",
@@ -262,6 +280,19 @@ struct BriefingView: View {
             }
         }
         if !attention.isEmpty { result.append(BSection(id: "attention", title: "Needs attention", rows: attention)) }
+
+        var focusRows: [BRow] = []
+        if focus.isActive() {
+            let left = focus.remaining(at: now).map { ScreenTimeStore.format($0) + " left" } ?? "until you end it"
+            focusRows.append(BRow(id: "focus-end", icon: .symbol("scope", HUD.cyan), title: "Focus is on", subtitle: left,
+                                  badge: "End", run: { state.endFocus() }))
+        } else {
+            focusRows.append(BRow(id: "briefing-start-focus", icon: .symbol("scope", HUD.cyan), title: "Start Focus",
+                                  subtitle: "25 minutes · your listed sites are held back", badge: "Run", run: { state.startFocus(minutes: 25) }))
+            focusRows.append(BRow(id: "focus-50", icon: .symbol("scope", HUD.cyan), title: "Start Focus",
+                                  subtitle: "50 minutes", badge: "Run", run: { state.startFocus(minutes: 50) }))
+        }
+        result.append(BSection(id: "focus", title: "Focus", rows: focusRows))
 
         let mine = state.spaces.filter { $0.profileID == profile }
         let tabCount = mine.reduce(0) { $0 + $1.allTabs.count }
@@ -281,7 +312,13 @@ struct BriefingView: View {
                 let allowance = TimeInterval(limits.dailyMinutes) * 60
                 detail = used < allowance ? "\(ScreenTimeStore.format(allowance - used)) left of \(ScreenTimeStore.format(allowance))" : "Limit reached"
             }
-            numbers.append(BRow(id: "n-time", icon: .symbol("clock", HUD.cyan), title: "\(ScreenTimeStore.format(used)) browsing today", subtitle: detail))
+            var context: [String] = [detail]
+            if let yesterday = Calendar.current.date(byAdding: .day, value: -1, to: now), screenTime.total(on: yesterday) > 0 {
+                context.append("yesterday \(ScreenTimeStore.format(screenTime.total(on: yesterday)))")
+            }
+            if let top = screenTime.sites(on: now, limit: 1).first { context.append("most on \(top.host)") }
+            numbers.append(BRow(id: "n-time", icon: .symbol("clock", HUD.cyan), title: "\(ScreenTimeStore.format(used)) browsing today",
+                                subtitle: context.joined(separator: " · ")))
         }
         if case .ready = agenda.phases[.calendar], let events = agenda.entries[.calendar], !events.isEmpty {
             numbers.append(BRow(id: "n-cal", icon: .symbol("calendar", HUD.cyan), title: "\(events.count) event\(events.count == 1 ? "" : "s") today",
@@ -436,7 +473,16 @@ struct BriefingView: View {
         capture.append(BRow(id: "cap-task", icon: .symbol("checkmark.circle", HUD.cyan), title: "Add as task", subtitle: text, run: { state.quickCapture(.task, text: text); query = "" }))
         capture.append(BRow(id: "cap-note", icon: .symbol("note.text", HUD.cyan), title: "Save as note", subtitle: text, run: { state.quickCapture(.note, text: text); query = "" }))
 
+        var web: [BRow] = []
+        if let url = URLParser.url(from: text) {
+            web.append(BRow(id: "web-open", icon: .symbol("arrow.up.right", HUD.cyan), title: "Open \(url.host() ?? url.absoluteString)",
+                            subtitle: url.absoluteString, badge: "Open", run: close { state.open(url, inNewTab: true) }))
+        }
+        web.append(BRow(id: "web-search", icon: .symbol("magnifyingglass", HUD.cyan), title: "Search the web for “\(text)”",
+                        subtitle: SearchEngine.current.name, badge: "Search",
+                        run: close { state.open(URLParser.searchURL(for: text), inNewTab: true) }))
         let hits = TabTools.search(text, in: state.spaces, profileID: profile, limit: 5)
+        if URLParser.url(from: text) != nil { result.append(BSection(id: "s-web", title: "Go to", rows: web)) }
         result.append(BSection(id: "s-tabs", title: "Open tabs", rows: hits.map(tabRow)))
         let needle = text.lowercased()
         let archived = state.archivedTabs.filter { $0.title.lowercased().contains(needle) || $0.url.absoluteString.lowercased().contains(needle) }.prefix(4)
@@ -452,6 +498,7 @@ struct BriefingView: View {
         result.append(BSection(id: "s-cap", title: "Captured", rows: captured.map { item in
             BRow(id: "sc-\(item.id)", icon: .symbol(item.kind.symbol, HUD.cyan), title: item.text, subtitle: item.kind.label)
         }))
+        if URLParser.url(from: text) == nil { result.append(BSection(id: "s-web", title: "Web", rows: web)) }
         result.append(BSection(id: "s-new", title: "Capture “\(text)”", rows: capture))
         return result.filter { !$0.rows.isEmpty }
     }

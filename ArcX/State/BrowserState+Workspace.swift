@@ -274,6 +274,28 @@ extension BrowserState {
         showNotice("Closed duplicate tabs")
     }
 
+    func staleTabList(now: Date = Date()) -> [BrowserTab] {
+        BriefingInsights.staleTabs(in: spaces, profileID: currentProfileID, now: now,
+                                   protecting: splitTabID.map { [$0] } ?? [])
+    }
+
+    /// Offers to archive tabs untouched for a week. Asks first; they stay in the Archive.
+    func confirmArchiveStaleTabs() {
+        let stale = staleTabList()
+        guard !stale.isEmpty else {
+            showNotice("No stale tabs")
+            return
+        }
+        let alert = NSAlert()
+        alert.messageText = "Archive \(stale.count) tab\(stale.count == 1 ? "" : "s") you haven't used in a week?"
+        alert.informativeText = "They move to the Archive (Library › Archive) and can be reopened. Pinned tabs and the tab you are on stay."
+        alert.addButton(withTitle: "Archive Tabs")
+        alert.addButton(withTitle: "Cancel")
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        for tab in stale { closeTab(tab, reason: .inactive) }
+        showNotice("Archived \(stale.count) tab\(stale.count == 1 ? "" : "s")")
+    }
+
     func showTabSearch() { showCommandBar(newTab: false, scope: .tabs) }
 
     // MARK: Developer tools

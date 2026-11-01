@@ -472,3 +472,57 @@ final class DeveloperToolsTests: XCTestCase {
         }
     }
 }
+
+@MainActor
+final class BriefingInsightsTests: XCTestCase {
+    private let now = Date(timeIntervalSince1970: 1_800_000_000)
+    private func entry(_ url: String, daysAgo: Double) -> HistoryEntry {
+        HistoryEntry(url: URL(string: url)!, title: "t", date: now.addingTimeInterval(-daysAgo * 86_400), profileID: nil)
+    }
+
+    func testUsualSitesNeedRepeatVisitsRecentHistoryAndSkipOpenOnes() {
+        let history = [entry("https://www.github.com/a", daysAgo: 1), entry("https://github.com/b", daysAgo: 2),
+                       entry("https://github.com/c", daysAgo: 3), entry("https://news.example/x", daysAgo: 1),
+                       entry("https://news.example/y", daysAgo: 2), entry("https://once.example/", daysAgo: 1),
+                       entry("https://old.example/1", daysAgo: 90), entry("https://old.example/2", daysAgo: 91),
+                       entry("ftp://files.example/1", daysAgo: 1), entry("ftp://files.example/2", daysAgo: 1)]
+        let sites = BriefingInsights.usualSites(history: history, now: now)
+        XCTAssertEqual(sites.map(\.host), ["github.com", "news.example"], "most visited first; once, old and non-web are out")
+        XCTAssertEqual(sites.first?.visits, 3)
+        XCTAssertEqual(sites.first?.home.absoluteString, "https://github.com/")
+        XCTAssertEqual(BriefingInsights.usualSites(history: history, now: now, excluding: ["github.com"]).map(\.host), ["news.example"])
+        XCTAssertTrue(BriefingInsights.usualSites(history: [], now: now).isEmpty)
+    }
+
+    func testStaleTabsExcludePinnedSelectedAndProtected() throws {
+        let profile = UUID()
+        let old = now.addingTimeInterval(-10 * 86_400)
+        func tab(_ name: String, pinned: Bool = false, age: Date) -> BrowserTab {
+            let t = BrowserTab(url: URL(string: "https://example.com/\(name)")!, title: name, isPinned: pinned)
+            t.lastActive = age
+            return t
+        }
+        let stale = tab("stale", age: old), recent = tab("recent", age: now), pinned = tab("pinned", pinned: true, age: old)
+        let selected = tab("selected", age: old), split = tab("split", age: old)
+        let space = Space(name: "S", colorHex: "#FFFFFF", icon: "leaf", profileID: profile,
+                          pinnedTabs: [pinned], tabs: [stale, recent, selected, split], selectedTabID: selected.id)
+        let other = Space(name: "O", colorHex: "#FFFFFF", icon: "leaf", profileID: UUID(), tabs: [tab("elsewhere", age: old)])
+        let result = BriefingInsights.staleTabs(in: [space, other], profileID: profile, now: now, protecting: [split.id])
+        XCTAssertEqual(result.map(\.id), [stale.id])
+    }
+
+    func testReadNextIsTheOldestUnreadAndCarryOverLabels() {
+        let a = ReadingItem(url: URL(string: "https://e.com/a")!, title: "A", savedAt: now.addingTimeInterval(-5 * 86_400))
+        let b = ReadingItem(url: URL(string: "https://e.com/b")!, title: "B", savedAt: now.addingTimeInterval(-1 * 86_400))
+        var done = ReadingItem(url: URL(string: "https://e.com/c")!, title: "C", savedAt: now.addingTimeInterval(-9 * 86_400))
+        done.completedAt = now
+        XCTAssertEqual(BriefingInsights.readNext([b, done, a])?.title, "A")
+        XCTAssertNil(BriefingInsights.readNext([done]))
+
+        var calendar = Calendar(identifier: .gregorian); calendar.timeZone = TimeZone(identifier: "UTC")!
+        let noon = Date(timeIntervalSince1970: 1_800_000_000 - 1_800_000_000 % 86_400 + 43_200)
+        XCTAssertNil(BriefingInsights.carryOver(since: noon, now: noon.addingTimeInterval(3_600), calendar: calendar))
+        XCTAssertEqual(BriefingInsights.carryOver(since: noon.addingTimeInterval(-86_400), now: noon, calendar: calendar), "From yesterday")
+        XCTAssertEqual(BriefingInsights.carryOver(since: noon.addingTimeInterval(-3 * 86_400), now: noon, calendar: calendar), "From 3 days ago")
+    }
+}
