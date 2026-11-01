@@ -1236,7 +1236,7 @@ final class BrowserState: ObservableObject {
     func selectSpace(_ space: Space, animated: Bool = true) {
         guard space.id != selectedSpaceID else { return }
         PerfProbe.resetSwitchMarks()
-        PerfProbe.beginSwitch()
+        PerfProbe.beginSwitch(to: space.name)
         PerfProbe.measure("selectSpace") { performSelectSpace(space, animated: animated) }
         if UITestSupport.isActive { perfSummary = PerfProbe.summary }
     }

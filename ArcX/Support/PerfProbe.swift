@@ -26,7 +26,11 @@ enum PerfProbe {
     private static var switchStart: UInt64?
 
     /// A Space switch just began; later `since…` calls measure from here (once each).
-    static func beginSwitch() { switchStart = DispatchTime.now().uptimeNanoseconds }
+    private static var destination = ""
+    static func beginSwitch(to name: String = "") {
+        switchStart = DispatchTime.now().uptimeNanoseconds
+        destination = name
+    }
 
     /// Milliseconds from the start of the switch to now, recorded under `name`. The first call after
     /// `beginSwitch` for a given name counts; the rest of that switch's calls are ignored.
@@ -35,7 +39,7 @@ enum PerfProbe {
         guard let start = switchStart else { return }
         let ms = Double(DispatchTime.now().uptimeNanoseconds - start) / 1_000_000
         guard ms < 3_000, recordedThisSwitch.insert(name).inserted else { return }
-        samples[name, default: []].append(ms)
+        samples["\(name)→\(destination)", default: []].append(ms)
         log.notice("\(name, privacy: .public): \(ms, format: .fixed(precision: 2)) ms since the switch began")
     }
 
