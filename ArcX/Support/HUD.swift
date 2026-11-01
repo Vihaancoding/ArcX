@@ -10,24 +10,24 @@ enum HUD {
     static let backdrop = LinearGradient(
         colors: [Color(red: 0.043, green: 0.051, blue: 0.071), Color(red: 0.086, green: 0.106, blue: 0.149)],   // #0B0D12 → #161B26
         startPoint: .top, endPoint: .bottom)
-    static let accentGradient = LinearGradient(colors: [cyan, cyan.opacity(0.7)], startPoint: .top, endPoint: .bottom)
+    static let accentGradient = LinearGradient(colors: [Color(red: 0.36, green: 0.68, blue: 1.0), Color(red: 0.00, green: 0.48, blue: 1.0)], startPoint: .top, endPoint: .bottom)
     static let panel = Color(red: 0.070, green: 0.082, blue: 0.110)
     static let panelRaised = Color(red: 0.098, green: 0.114, blue: 0.150)
-    static let line = Color.white.opacity(0.09)
-    static let lineStrong = Color.white.opacity(0.18)
+    static let line = Color.primary.opacity(0.10)
+    static let lineStrong = Color.primary.opacity(0.20)
     /// The one accent: ice blue (#7DD3FC).
     /// Graphite & Ice: one accent, ice blue (#7DD3FC).
-    static let cyan = Color(red: 0.490, green: 0.827, blue: 0.988)
+    static let cyan = Color(red: 0.00, green: 0.48, blue: 1.00)   // system-style blue
     /// Secondary panels use a neutral slate (#94A3B8), not a second hue.
     /// A cooler, quieter silver-blue for secondary modules.
-    static let violet = Color(red: 0.690, green: 0.760, blue: 0.870)
-    static let amber = Color(red: 0.984, green: 0.749, blue: 0.141)   // #FBBF24
-    static let green = Color(red: 0.525, green: 0.937, blue: 0.675)
-    static let text = Color.white.opacity(0.93)
+    static let violet = Color(red: 0.35, green: 0.34, blue: 0.84)   // indigo
+    static let amber = Color(red: 1.00, green: 0.62, blue: 0.04)
+    static let green = Color(red: 0.19, green: 0.69, blue: 0.33)
+    static let text = Color.primary
     /// ≈ 8:1 on `panel`.
-    static let textDim = Color.white.opacity(0.66)
+    static let textDim = Color.secondary
     /// ≈ 5:1 on `panel`.
-    static let textFaint = Color.white.opacity(0.50)
+    static let textFaint = Color.primary.opacity(0.45)
 
     /// Small metadata type: the system font with tabular digits (monospaced letters read as noise).
     static func micro(_ size: CGFloat = 10) -> Font { .system(size: size + 0.5, weight: .medium).monospacedDigit() }
@@ -36,12 +36,12 @@ enum HUD {
     static let display = Font.system(size: 30, weight: .semibold)
 }
 
-/// Graphite with one faint pool of ice-blue light. Static.
+/// A soft wash of light blue over the glass, like Spotlight's. Translucent, so the page shows through. Static.
 struct HUDBackdrop: View {
     var body: some View {
         ZStack {
-            HUD.backdrop
-            RadialGradient(colors: [HUD.cyan.opacity(0.10), .clear], center: .top, startRadius: 0, endRadius: 520)
+            RadialGradient(colors: [Color(red: 0.45, green: 0.80, blue: 1.0).opacity(0.38), .clear], center: .topLeading, startRadius: 0, endRadius: 560)
+            RadialGradient(colors: [Color(red: 0.40, green: 0.55, blue: 1.0).opacity(0.28), .clear], center: .bottomTrailing, startRadius: 0, endRadius: 520)
         }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
@@ -82,8 +82,8 @@ extension View {
 
     /// A recessed rounded field for text input inside glass.
     func glassField() -> some View {
-        background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.black.opacity(0.22)))
-            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color.white.opacity(0.16), lineWidth: 0.75))
+        background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.primary.opacity(0.06)))
+            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color.primary.opacity(0.14), lineWidth: 0.75))
     }
 }
 
@@ -155,7 +155,7 @@ struct HUDButtonStyle: ButtonStyle {
         configuration.label
             .font(HUD.micro(10.5))
             .tracking(0.6)
-            .foregroundStyle(prominent ? Color(red: 0.02, green: 0.05, blue: 0.12) : HUD.text)
+            .foregroundStyle(prominent ? Color.white : HUD.text)
             .padding(.horizontal, 12)
             .frame(height: 28)
             .background {

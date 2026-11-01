@@ -71,7 +71,7 @@ struct BriefingHero: View {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(context.date, format: .dateTime.hour(.twoDigits(amPM: .omitted)).minute())
                         .font(.system(size: 60, weight: .thin)).monospacedDigit()
-                        .foregroundStyle(LinearGradient(colors: [.white, HUD.cyan.opacity(0.85)], startPoint: .top, endPoint: .bottom))
+                        .foregroundStyle(LinearGradient(colors: [Color.primary, HUD.cyan.opacity(0.85)], startPoint: .top, endPoint: .bottom))
                     Text(context.date, format: .dateTime.second())
                         .font(HUD.micro(20)).monospacedDigit().foregroundStyle(HUD.cyan.opacity(0.85))
                 }

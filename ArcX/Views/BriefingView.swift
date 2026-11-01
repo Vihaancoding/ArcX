@@ -19,14 +19,14 @@ struct BriefingView: View {
             let wide = cardWidth >= 760
             ZStack {
                 // The page stays visible, dimmed; a click outside the card closes the briefing.
-                Color.black.opacity(0.45)
+                Color.black.opacity(0.18)
                     .contentShape(Rectangle())
                     .onTapGesture { state.hideBriefing() }
                     .accessibilityHidden(true)
 
                 VStack(spacing: 0) {
                     BriefingStatusStrip(focus: focus, limits: limits, screenTime: screenTime)
-                    Rectangle().fill(Color.white.opacity(0.10)).frame(height: 0.75)
+                    Rectangle().fill(Color.primary.opacity(0.10)).frame(height: 0.75)
                     ScrollView {
                         VStack(alignment: .leading, spacing: 20) {
                             BriefingHero(workspace: workspace, agenda: agenda, focus: focus, limits: limits, screenTime: screenTime)
@@ -43,9 +43,9 @@ struct BriefingView: View {
                     }
                 }
                 .frame(width: cardWidth, height: cardHeight)
-                .background(Color(red: 0.07, green: 0.08, blue: 0.11).opacity(0.62))
-                .background(HUDBackdrop().opacity(0.55))
-                .glass(radius: 26, tint: .white, strength: 0.5)
+                .background(Color.white.opacity(0.10))
+                .background(HUDBackdrop())
+                .glass(radius: 30, tint: .white, strength: 1.2)
 
                 // Esc closes it, wherever the keyboard focus is.
                 Button("Close Briefing") { state.hideBriefing() }
@@ -55,7 +55,6 @@ struct BriefingView: View {
                     .accessibilityHidden(true)
             }
         }
-        .environment(\.colorScheme, .dark)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Morning Briefing")
         .accessibilityIdentifier("briefing")
@@ -437,8 +436,8 @@ private struct ContinuePanel: View {
                 Text("\(space.allTabs.count)").font(HUD.micro(10)).foregroundStyle(HUD.textFaint)
             }
             .padding(.horizontal, 10).frame(height: 28)
-            .background(Capsule().fill(current ? HUD.cyan.opacity(0.18) : Color.white.opacity(0.07)))
-            .overlay(Capsule().strokeBorder(current ? HUD.cyan.opacity(0.7) : Color.white.opacity(0.18), lineWidth: 0.75))
+            .background(Capsule().fill(current ? HUD.cyan.opacity(0.18) : Color.primary.opacity(0.06)))
+            .overlay(Capsule().strokeBorder(current ? HUD.cyan.opacity(0.7) : Color.primary.opacity(0.18), lineWidth: 0.75))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -472,7 +471,7 @@ struct BriefingRow<Leading: View, Title: View, Detail: View>: View {
         }
         .padding(.horizontal, 8)
         .frame(height: 30)
-        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(hovering ? Color.white.opacity(0.10) : Color.clear))
+        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(hovering ? Color.primary.opacity(0.08) : Color.clear))
         .contentShape(Rectangle())
         .onTapGesture(perform: action)
         .onHover { hovering = $0 }
