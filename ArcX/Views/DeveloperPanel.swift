@@ -56,7 +56,7 @@ struct DeveloperPanel: View {
             }
             .frame(height: 220)
         }
-        .background(HUD.background)
+        .background(ZStack { HUD.backdrop; Rectangle().fill(.ultraThinMaterial) })
         .environment(\.colorScheme, .dark)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Developer tools")
@@ -329,7 +329,7 @@ private struct ViewportControls: View {
                                 Text(preset.label).font(HUD.micro(12)).foregroundStyle(state.viewport == preset ? HUD.cyan : HUD.text)
                             }
                             .padding(.horizontal, 10).frame(height: 40)
-                            .overlay(Rectangle().strokeBorder(state.viewport == preset ? HUD.cyan : HUD.line, lineWidth: 0.5))
+                            .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(state.viewport == preset ? HUD.cyan : HUD.line, lineWidth: 0.5))
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
@@ -375,7 +375,7 @@ struct ViewportHost: View {
                 HUD.background
                 WebViewRepresentable(tab: tab)
                     .frame(width: w, height: h)
-                    .overlay(Rectangle().strokeBorder(HUD.cyan.opacity(0.6), lineWidth: 0.75))
+                    .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(HUD.cyan.opacity(0.6), lineWidth: 0.75))
             }
             .overlay(alignment: .topLeading) {
                 Text("\(Int(w)) × \(Int(h))" + (w < CGFloat(size.width) || h < CGFloat(size.height) ? "  (fit to window; requested \(size.label))" : ""))

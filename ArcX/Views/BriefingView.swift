@@ -16,14 +16,10 @@ struct BriefingView: View {
         GeometryReader { proxy in
             let wide = proxy.size.width >= 720
             ZStack {
-                HUD.background
-                // Two soft pools of light for depth; static, never animated.
-                RadialGradient(colors: [HUD.cyan.opacity(0.10), .clear], center: .topLeading, startRadius: 0, endRadius: 520)
-                RadialGradient(colors: [HUD.violet.opacity(0.08), .clear], center: .bottomTrailing, startRadius: 0, endRadius: 520)
-                HUDGrid()
+                HUDBackdrop()
                 VStack(spacing: 0) {
                     BriefingStatusStrip(focus: focus, limits: limits, screenTime: screenTime)
-                    Rectangle().fill(HUD.line).frame(height: 0.5)
+                    Rectangle().fill(Color.white.opacity(0.14)).frame(height: 0.75)
                     ScrollView {
                         VStack(alignment: .leading, spacing: 22) {
                             BriefingHero(workspace: workspace, agenda: agenda, focus: focus, limits: limits, screenTime: screenTime)
@@ -106,6 +102,7 @@ private struct BriefingStatusStrip: View {
         }
         .padding(.horizontal, 20)
         .frame(height: 44)
+        .background(.ultraThinMaterial)
     }
 
     private func items(compact: Bool) -> some View {
@@ -251,7 +248,7 @@ private struct BriefingMainPanel: View {
                         .accessibilityIdentifier("briefing-priority-field")
                 }
                 .padding(.horizontal, 10).frame(height: 30)
-                .overlay(Rectangle().strokeBorder(HUD.line, lineWidth: 0.5))
+                .glassField()
             } else {
                 Text("THREE OPEN · FINISH ONE TO ADD ANOTHER").font(HUD.micro(9)).foregroundStyle(HUD.textFaint)
             }
@@ -429,7 +426,8 @@ private struct ContinuePanel: View {
                 Text("\(space.allTabs.count)").font(HUD.micro(10)).foregroundStyle(HUD.textFaint)
             }
             .padding(.horizontal, 10).frame(height: 28)
-            .overlay(Rectangle().strokeBorder(current ? HUD.cyan.opacity(0.6) : HUD.line, lineWidth: 0.5))
+            .background(Capsule().fill(current ? HUD.cyan.opacity(0.18) : Color.white.opacity(0.07)))
+            .overlay(Capsule().strokeBorder(current ? HUD.cyan.opacity(0.7) : Color.white.opacity(0.18), lineWidth: 0.75))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -463,7 +461,7 @@ struct BriefingRow<Leading: View, Title: View, Detail: View>: View {
         }
         .padding(.horizontal, 8)
         .frame(height: 30)
-        .background(hovering ? Color.white.opacity(0.06) : Color.clear)
+        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(hovering ? Color.white.opacity(0.10) : Color.clear))
         .contentShape(Rectangle())
         .onTapGesture(perform: action)
         .onHover { hovering = $0 }

@@ -160,7 +160,7 @@ struct ReadingQueuePanel: View {
                 .accessibilityIdentifier(id)
         }
         .padding(.horizontal, 10).frame(height: 30)
-        .overlay(Rectangle().strokeBorder(HUD.line, lineWidth: 0.5))
+        .glassField()
     }
 }
 
@@ -354,7 +354,7 @@ struct FeedPanel: View {
                     .accessibilityIdentifier("briefing-feed-field")
             }
             .padding(.horizontal, 10).frame(height: 30)
-            .overlay(Rectangle().strokeBorder(HUD.line, lineWidth: 0.5))
+            .glassField()
             if let addError { HUDNote(symbol: "exclamationmark.triangle", text: addError, color: HUD.amber) }
             ForEach(sources) { feed in
                 HStack(spacing: 8) {

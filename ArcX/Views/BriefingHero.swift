@@ -61,14 +61,16 @@ struct BriefingHero: View {
     private var clock: some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 8) {
-                Rectangle().fill(HUD.cyan).frame(width: 18, height: 1)
+                Capsule().fill(HUD.accentGradient).frame(width: 22, height: 2)
                 Text(HUDFormat.greeting(hour: Calendar.current.component(.hour, from: Date())).uppercased())
                     .font(HUD.micro(11)).tracking(3).foregroundStyle(HUD.cyan)
             }
             TimelineView(.periodic(from: .now, by: 1)) { context in
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(context.date, format: .dateTime.hour(.twoDigits(amPM: .omitted)).minute())
-                        .font(.system(size: 76, weight: .thin)).monospacedDigit().foregroundStyle(HUD.text)
+                        .font(.system(size: 80, weight: .thin)).monospacedDigit()
+                        .foregroundStyle(LinearGradient(colors: [.white, HUD.cyan.opacity(0.85)], startPoint: .top, endPoint: .bottom))
+                        .shadow(color: HUD.cyan.opacity(0.35), radius: 18)
                     Text(context.date, format: .dateTime.second())
                         .font(HUD.micro(20)).monospacedDigit().foregroundStyle(HUD.cyan.opacity(0.85))
                 }
@@ -132,11 +134,9 @@ private struct Tile: View {
             if let gauge { HUDGauge(value: gauge, color: accent) } else { Spacer().frame(height: 3) }
             Text(detail).font(HUD.micro(10)).foregroundStyle(HUD.textDim).lineLimit(1)
         }
-        .padding(12)
+        .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(LinearGradient(colors: [HUD.panelRaised, HUD.panel], startPoint: .top, endPoint: .bottom))
-        .overlay(alignment: .leading) { Rectangle().fill(accent).frame(width: 2) }
-        .overlay(Rectangle().strokeBorder(HUD.line, lineWidth: 0.5))
+        .glass(radius: 16, tint: accent, strength: 0.9)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(label): \(value), \(detail)")
     }

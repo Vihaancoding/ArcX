@@ -5,7 +5,12 @@ import SwiftUI
 /// only; browsing, the sidebar and websites keep ArcX's normal look. The surfaces are dark in
 /// both appearances, so contrast does not depend on the system setting.
 enum HUD {
-    static let background = Color(red: 0.040, green: 0.050, blue: 0.066)
+    static let background = Color(red: 0.030, green: 0.040, blue: 0.085)
+    /// The briefing's backdrop: deep indigo through violet to teal-black. Glass panels sit on it.
+    static let backdrop = LinearGradient(
+        colors: [Color(red: 0.045, green: 0.065, blue: 0.170), Color(red: 0.100, green: 0.050, blue: 0.210), Color(red: 0.020, green: 0.100, blue: 0.160)],
+        startPoint: .topLeading, endPoint: .bottomTrailing)
+    static let accentGradient = LinearGradient(colors: [cyan, violet], startPoint: .leading, endPoint: .trailing)
     static let panel = Color(red: 0.070, green: 0.082, blue: 0.104)
     static let panelRaised = Color(red: 0.098, green: 0.112, blue: 0.140)
     static let line = Color.white.opacity(0.10)
@@ -27,20 +32,54 @@ enum HUD {
     static let display = Font.system(size: 30, weight: .semibold)
 }
 
-/// Faint engineering grid behind the briefing. Drawn once; it never animates.
-struct HUDGrid: View {
+/// Colored light pooled behind the glass. Static, drawn once.
+struct HUDBackdrop: View {
     var body: some View {
-        Canvas { context, size in
-            var path = Path()
-            let step: CGFloat = 32
-            var x: CGFloat = 0
-            while x <= size.width { path.move(to: CGPoint(x: x, y: 0)); path.addLine(to: CGPoint(x: x, y: size.height)); x += step }
-            var y: CGFloat = 0
-            while y <= size.height { path.move(to: CGPoint(x: 0, y: y)); path.addLine(to: CGPoint(x: size.width, y: y)); y += step }
-            context.stroke(path, with: .color(.white.opacity(0.028)), lineWidth: 0.5)
+        ZStack {
+            HUD.backdrop
+            RadialGradient(colors: [HUD.cyan.opacity(0.34), .clear], center: .topLeading, startRadius: 0, endRadius: 620)
+            RadialGradient(colors: [HUD.violet.opacity(0.36), .clear], center: UnitPoint(x: 0.85, y: 0.35), startRadius: 0, endRadius: 560)
+            RadialGradient(colors: [Color(red: 1.0, green: 0.35, blue: 0.62).opacity(0.18), .clear], center: .bottomLeading, startRadius: 0, endRadius: 520)
         }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
+    }
+}
+
+/// Frosted glass: a material, a faint tint, a light-catching edge and a soft shadow.
+struct Glass: ViewModifier {
+    var radius: CGFloat = 16
+    var tint: Color = .white
+    var strength: Double = 1
+
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        content
+            .background {
+                ZStack {
+                    shape.fill(.ultraThinMaterial)
+                    shape.fill(LinearGradient(colors: [tint.opacity(0.14 * strength), tint.opacity(0.03 * strength)],
+                                              startPoint: .topLeading, endPoint: .bottomTrailing))
+                }
+            }
+            .overlay {
+                shape.strokeBorder(LinearGradient(colors: [.white.opacity(0.42), .white.opacity(0.07), .white.opacity(0.16)],
+                                                  startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 0.8)
+            }
+            .clipShape(shape)
+            .shadow(color: .black.opacity(0.30), radius: 20, y: 10)
+    }
+}
+
+extension View {
+    func glass(radius: CGFloat = 16, tint: Color = .white, strength: Double = 1) -> some View {
+        modifier(Glass(radius: radius, tint: tint, strength: strength))
+    }
+
+    /// A recessed rounded field for text input inside glass.
+    func glassField() -> some View {
+        background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.black.opacity(0.22)))
+            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color.white.opacity(0.16), lineWidth: 0.75))
     }
 }
 
@@ -64,23 +103,7 @@ struct StatusDot: View {
     }
 }
 
-/// Corner ticks: the one decorative detail, kept small.
-private struct CornerTicks: Shape {
-    func path(in rect: CGRect) -> Path {
-        var path = Path()
-        let length: CGFloat = 7
-        for (x, dx) in [(rect.minX, length), (rect.maxX, -length)] {
-            for (y, dy) in [(rect.minY, length), (rect.maxY, -length)] {
-                path.move(to: CGPoint(x: x + dx, y: y))
-                path.addLine(to: CGPoint(x: x, y: y))
-                path.addLine(to: CGPoint(x: x, y: y + dy))
-            }
-        }
-        return path
-    }
-}
-
-/// A briefing module: a code, a title, an optional status and trailing control, over a thin frame.
+/// A briefing module: a code, a title, an optional status and trailing control, on a glass card.
 struct HUDPanel<Content: View, Accessory: View>: View {
     let code: String
     let title: String
@@ -94,23 +117,24 @@ struct HUDPanel<Content: View, Accessory: View>: View {
                 Text(code)
                     .font(HUD.micro(9.5))
                     .foregroundStyle(accent)
+                    .padding(.horizontal, 6).padding(.vertical, 2)
+                    .background(Capsule().fill(accent.opacity(0.16)))
                 Text(title.uppercased())
                     .font(HUD.micro(10.5))
-                    .tracking(1.2)
-                    .foregroundStyle(HUD.textDim)
+                    .tracking(1.4)
+                    .foregroundStyle(HUD.text.opacity(0.85))
                     .accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 8)
                 accessory
             }
-            .padding(.horizontal, 14)
-            .frame(height: 34)
-            Rectangle().fill(HUD.line).frame(height: 0.5)
+            .padding(.horizontal, 16)
+            .frame(height: 40)
+            Rectangle().fill(LinearGradient(colors: [.white.opacity(0.0), .white.opacity(0.16), .white.opacity(0.0)],
+                                            startPoint: .leading, endPoint: .trailing)).frame(height: 0.75)
             content
                 .padding(16)
         }
-        .background(LinearGradient(colors: [HUD.panelRaised.opacity(0.9), HUD.panel], startPoint: .top, endPoint: .center))
-        .overlay(Rectangle().strokeBorder(HUD.line, lineWidth: 0.5))
-        .overlay(alignment: .top) { Rectangle().fill(accent.opacity(0.55)).frame(height: 1) }
+        .glass(radius: 18, tint: accent, strength: 0.7)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(title)
     }
@@ -122,7 +146,7 @@ extension HUDPanel where Accessory == EmptyView {
     }
 }
 
-/// Small bordered action in the HUD style.
+/// Small glass pill action.
 struct HUDButtonStyle: ButtonStyle {
     var tint: Color = HUD.cyan
     var prominent = false
@@ -132,17 +156,25 @@ struct HUDButtonStyle: ButtonStyle {
         configuration.label
             .font(HUD.micro(10.5))
             .tracking(0.6)
-            .foregroundStyle(prominent ? HUD.background : tint)
-            .padding(.horizontal, 10)
-            .frame(height: 26)
-            .background(prominent ? tint.opacity(configuration.isPressed ? 0.75 : 1) : tint.opacity(configuration.isPressed ? 0.22 : 0.10))
-            .overlay(Rectangle().strokeBorder(tint.opacity(prominent ? 0 : 0.45), lineWidth: 0.5))
+            .foregroundStyle(prominent ? Color(red: 0.02, green: 0.05, blue: 0.12) : HUD.text)
+            .padding(.horizontal, 12)
+            .frame(height: 28)
+            .background {
+                if prominent {
+                    Capsule().fill(LinearGradient(colors: [tint, tint.opacity(0.72)], startPoint: .top, endPoint: .bottom))
+                        .shadow(color: tint.opacity(0.45), radius: 10, y: 2)
+                } else {
+                    Capsule().fill(tint.opacity(configuration.isPressed ? 0.30 : 0.16))
+                }
+            }
+            .overlay(Capsule().strokeBorder(prominent ? Color.white.opacity(0.35) : tint.opacity(0.5), lineWidth: 0.75))
+            .scaleEffect(configuration.isPressed ? 0.97 : 1)
             .opacity(isEnabled ? 1 : 0.4)
-            .contentShape(Rectangle())
+            .contentShape(Capsule())
     }
 }
 
-/// A thin segmented-free progress bar for real quantities (time used, priorities done, focus elapsed).
+/// A rounded gauge for real quantities (time used, priorities done, focus elapsed).
 struct HUDGauge: View {
     var value: Double
     var color: Color = HUD.cyan
@@ -150,11 +182,13 @@ struct HUDGauge: View {
     var body: some View {
         GeometryReader { proxy in
             ZStack(alignment: .leading) {
-                Rectangle().fill(Color.white.opacity(0.08))
-                Rectangle().fill(color).frame(width: max(0, min(1, value)) * proxy.size.width)
+                Capsule().fill(Color.white.opacity(0.12))
+                Capsule().fill(LinearGradient(colors: [color, color.opacity(0.55)], startPoint: .trailing, endPoint: .leading))
+                    .frame(width: max(4, max(0, min(1, value)) * proxy.size.width))
+                    .shadow(color: color.opacity(0.5), radius: 4)
             }
         }
-        .frame(height: 3)
+        .frame(height: 5)
         .accessibilityElement()
         .accessibilityValue("\(Int((min(1, max(0, value)) * 100).rounded())) percent")
     }
@@ -172,7 +206,8 @@ struct HUDTag: View {
             .foregroundStyle(color)
             .padding(.horizontal, 5)
             .padding(.vertical, 2)
-            .overlay(Rectangle().strokeBorder(color.opacity(0.5), lineWidth: 0.5))
+            .background(Capsule().fill(color.opacity(0.12)))
+            .overlay(Capsule().strokeBorder(color.opacity(0.45), lineWidth: 0.5))
     }
 }
 
