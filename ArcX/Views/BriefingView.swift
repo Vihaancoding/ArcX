@@ -215,7 +215,7 @@ private struct BriefingMainPanel: View {
     private var priorities: some View {
         let open = workspace.priorities(profileID: state.currentProfileID)
         return VStack(alignment: .leading, spacing: 8) {
-            Text("TODAY'S PRIORITIES").font(HUD.micro(10)).tracking(1).foregroundStyle(HUD.textFaint)
+            Text("Today's priorities").font(.system(size: 11.5, weight: .medium)).foregroundStyle(HUD.textDim)
             if open.isEmpty {
                 HUDNote(symbol: "flag", text: "No priorities yet. Add up to three things that matter today.")
             }
@@ -292,7 +292,7 @@ private struct BriefingMainPanel: View {
     private var attention: some View {
         let items = attentionItems
         return VStack(alignment: .leading, spacing: 8) {
-            Text("NEEDS ATTENTION").font(HUD.micro(10)).tracking(1).foregroundStyle(HUD.textFaint)
+            Text("Needs attention").font(.system(size: 11.5, weight: .medium)).foregroundStyle(HUD.textDim)
             if items.isEmpty {
                 HUDNote(symbol: "checkmark.circle", text: "Nothing needs attention.", color: HUD.green)
             }
@@ -438,7 +438,7 @@ private struct ContinuePanel: View {
 
     private func section<Body: View>(_ title: String, @ViewBuilder _ body: () -> Body) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(title.uppercased()).font(HUD.micro(10)).tracking(1).foregroundStyle(HUD.textFaint)
+            Text(title.uppercased()).font(.system(size: 11.5, weight: .medium)).foregroundStyle(HUD.textDim)
             body()
         }
     }

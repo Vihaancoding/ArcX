@@ -37,35 +37,25 @@ struct BriefingHero: View {
 
         let tiles = Group {
             Tile(label: "Open tabs", value: "\(summary.openTabs)",
-                 detail: "\(mineTabs.filter { $0.webView != nil }.count) loaded · \(summary.spaces) Spaces", accent: HUD.cyan)
+                 detail: "\(mineTabs.filter { $0.webView != nil }.count) loaded · \(summary.spaces) \(summary.spaces == 1 ? "Space" : "Spaces")", accent: HUD.cyan)
             Tile(label: "To read", value: "\(summary.unreadCount)",
-                 detail: summary.unreadCount == 1 ? "saved page" : "saved pages", accent: HUD.violet)
-            Tile(label: "Priorities", value: totalPriorities == 0 ? "—" : "\(doneToday)/\(totalPriorities)",
+                 detail: summary.unreadCount == 1 ? "saved page" : "saved pages", accent: HUD.cyan)
+            Tile(label: "Priorities", value: totalPriorities == 0 ? "—" : "\(doneToday) of \(totalPriorities)",
                  detail: totalPriorities == 0 ? "none set" : "done today", accent: HUD.green,
                  gauge: totalPriorities == 0 ? nil : Double(doneToday) / Double(totalPriorities))
             usageTile
-            focusTile
         }
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 18) {
+            clock
+            // Four equal tiles in one row; two by two when the window is narrow.
             ViewThatFits(in: .horizontal) {
-                // Wide: the clock on the left, the instruments in two short rows on the right.
-                HStack(alignment: .bottom, spacing: 24) {
-                    clock
-                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(minimum: 150), spacing: 10), count: 3), spacing: 10) { tiles }
-                        .frame(minWidth: 500, maxWidth: 640)
-                }
-                // Narrow: stacked.
-                VStack(alignment: .leading, spacing: 16) {
-                    clock
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 150, maximum: 260), spacing: 10)], alignment: .leading, spacing: 10) { tiles }
-                }
+                HStack(spacing: 12) { tiles.frame(minWidth: 150) }
+                LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) { tiles }
             }
             Text(summary.lines.joined(separator: "  "))
                 .font(.system(size: 13))
                 .foregroundStyle(HUD.textDim)
                 .fixedSize(horizontal: false, vertical: true)
-            Text("COUNTED ON THIS MAC FROM YOUR OWN DATA · NO AI MODEL")
-                .font(HUD.micro(9)).tracking(0.8).foregroundStyle(HUD.textFaint)
         }
         .padding(.top, 6)
     }
@@ -75,14 +65,13 @@ struct BriefingHero: View {
             HStack(spacing: 8) {
                 Capsule().fill(HUD.accentGradient).frame(width: 22, height: 2)
                 Text(HUDFormat.greeting(hour: Calendar.current.component(.hour, from: Date())).uppercased())
-                    .font(HUD.micro(11)).tracking(3).foregroundStyle(HUD.cyan)
+                    .font(.system(size: 11, weight: .semibold)).tracking(2).foregroundStyle(HUD.cyan)
             }
             TimelineView(.periodic(from: .now, by: 1)) { context in
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(context.date, format: .dateTime.hour(.twoDigits(amPM: .omitted)).minute())
-                        .font(.system(size: 64, weight: .thin)).monospacedDigit()
+                        .font(.system(size: 60, weight: .thin)).monospacedDigit()
                         .foregroundStyle(LinearGradient(colors: [.white, HUD.cyan.opacity(0.85)], startPoint: .top, endPoint: .bottom))
-                        .shadow(color: HUD.cyan.opacity(0.35), radius: 18)
                     Text(context.date, format: .dateTime.second())
                         .font(HUD.micro(20)).monospacedDigit().foregroundStyle(HUD.cyan.opacity(0.85))
                 }
@@ -137,14 +126,14 @@ private struct Tile: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
                 if pulsing { StatusDot(color: accent, pulsing: true) }
-                Text(label.uppercased()).font(HUD.micro(9.5)).tracking(1.2).foregroundStyle(HUD.textFaint)
+                Text(label).font(.system(size: 11.5, weight: .medium)).foregroundStyle(HUD.textDim)
             }
             Text(value)
-                .font(.system(size: 30, weight: .light)).monospacedDigit()
+                .font(.system(size: 28, weight: .light)).monospacedDigit()
                 .foregroundStyle(accent == HUD.textFaint ? HUD.textDim : HUD.text)
                 .lineLimit(1).minimumScaleFactor(0.7)
             if let gauge { HUDGauge(value: gauge, color: accent) } else { Spacer().frame(height: 3) }
-            Text(detail).font(HUD.micro(10)).foregroundStyle(HUD.textDim).lineLimit(1)
+            Text(detail).font(.system(size: 11.5)).foregroundStyle(HUD.textFaint).lineLimit(1)
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)

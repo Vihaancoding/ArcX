@@ -80,7 +80,7 @@ struct FocusPanel: View {
 
     private func metric(_ name: String, _ value: String) -> some View {
         HStack {
-            Text(name.uppercased()).font(HUD.micro(10)).tracking(1).foregroundStyle(HUD.textFaint)
+            Text(name.uppercased()).font(.system(size: 11.5, weight: .medium)).foregroundStyle(HUD.textDim)
             Spacer(minLength: 8)
             Text(value).font(HUD.micro(12)).monospacedDigit().foregroundStyle(HUD.text)
         }
