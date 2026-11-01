@@ -87,6 +87,16 @@ struct BrowserWindowView: View {
                     }
                 }
 
+                if UITestSupport.isActive {
+                    Text(state.perfSummary)
+                        .font(.system(size: 1))
+                        .frame(width: 2, height: 2)
+                        .opacity(0.01)
+                        .accessibilityIdentifier("perf-summary")
+                        .accessibilityLabel(state.perfSummary)
+                        .allowsHitTesting(false)
+                }
+
                 if state.commandBarVisible {
                     CommandBarView(initialText: state.commandBarInitialText,
                                    opensNewTab: state.commandBarOpensNewTab,

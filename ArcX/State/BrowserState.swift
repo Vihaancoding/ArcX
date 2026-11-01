@@ -86,6 +86,8 @@ final class BrowserState: ObservableObject {
     /// ArcX's saved per-site permission choices, keyed by profile and origin.
     let sitePermissions = SitePermissionStore(persists: !UITestSupport.isActive)
     @Published var showingSitePermissions = false
+    /// UI tests only: the PerfProbe summary, read through the accessibility tree.
+    @Published private(set) var perfSummary = ""
     @Published private(set) var tidyFeedback: String?
     private var tidyFeedbackTask: Task<Void, Never>?
     private(set) lazy var permissions = PermissionCoordinator(state: self)
@@ -1198,6 +1200,11 @@ final class BrowserState: ObservableObject {
     /// `animated: false` is for a swipe that already slid the pages into place.
     func selectSpace(_ space: Space, animated: Bool = true) {
         guard space.id != selectedSpaceID else { return }
+        PerfProbe.measure("selectSpace") { performSelectSpace(space, animated: animated) }
+        if UITestSupport.isActive { perfSummary = PerfProbe.summary }
+    }
+
+    private func performSelectSpace(_ space: Space, animated: Bool) {
         defer { screenTimeTracker.refresh() }
         let from = spaces.firstIndex { $0.id == selectedSpaceID } ?? 0
         let to = spaces.firstIndex { $0 === space } ?? 0
@@ -1205,7 +1212,7 @@ final class BrowserState: ObservableObject {
         let hidden = [selectedTab, splitTab].compactMap { $0 }
         if let previous = selectedTab {
             previous.lastActive = Date()
-            captureSnapshot(of: previous)
+            PerfProbe.measure("snapshotLeavingTab") { captureSnapshot(of: previous) }
         }
         closePeek()
         splitTabID = nil
@@ -1218,9 +1225,12 @@ final class BrowserState: ObservableObject {
         animatesSpaceChange = animated
         selectedSpaceID = space.id
         if let tab = space.selectedTab {
-            wake(tab)
-            returnFromPictureInPicture(tab)
-            extensions.tabActivated(tab, previous: hidden.first)
+            let asleep = tab.webView == nil
+            if asleep { PerfProbe.measure("wakeDestinationTab") { wake(tab) } } else { wake(tab) }
+            PerfProbe.measure("pictureInPictureAndExtensions") {
+                returnFromPictureInPicture(tab)
+                extensions.tabActivated(tab, previous: hidden.first)
+            }
         }
         hidden.forEach(autoEnterPictureInPicture)
         scheduleSave()
