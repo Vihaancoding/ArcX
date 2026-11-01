@@ -16,7 +16,10 @@ struct ArcXApp: App {
         }
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1280, height: 820)
-        .commands { BrowserCommands(state: state) }
+        .commands {
+            BrowserCommands(state: state)
+            WorkspaceCommands(state: state)
+        }
 
         Window("History & Bookmarks", id: "history") {
             HistoryView()
