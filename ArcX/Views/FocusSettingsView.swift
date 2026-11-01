@@ -95,6 +95,7 @@ private struct GateSettingsSections: View {
 }
 
 private struct GateSections: View {
+    @EnvironmentObject private var state: BrowserState
     @ObservedObject var gate: SiteGate
     @State private var newDomain = ""
     @State private var invalid = false
@@ -126,6 +127,13 @@ private struct GateSections: View {
             TextField("Llama model", text: $gate.ollamaModel).disabled(!gate.useOllama)
         } header: { Text("The judge") } footer: {
             Text("Runs locally and nothing leaves your Mac. Install once: `brew install ollama`, then `ollama pull llama3.1:8b`, and keep the Ollama app running. ArcX unloads the model right after each answer, so it uses no memory or CPU between questions. While answering it uses several CPU cores for a few seconds and about 6 GB of memory for the 8B model, released afterwards; loading it each time adds a few seconds. For a lighter model try llama3.2:3b, for a sharper one a larger model. If Ollama isn't running, the built-in judge decides.")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+
+        Section {
+            Toggle("Smart Tidy: also group tabs by topic", isOn: Binding(get: { state.briefing.aiTidy }, set: { state.briefing.aiTidy = $0 }))
+        } header: { Text("Tidy") } footer: {
+            Text("Uses the same model as the judge (Llama on this Mac if it is on, else the cloud AI if you set one up; with neither, Tidy works as before). It sends tab titles and site names, up to 40 tabs of the current Space, to that model: nothing leaves your Mac with Llama. It only reorders tabs and never closes any.")
                 .font(.caption).foregroundStyle(.secondary)
         }
 

@@ -717,3 +717,65 @@ final class OllamaJudgeTests: XCTestCase {
         XCTAssertTrue(gate.judge(key: "k") is OllamaJudge, "Llama on this Mac wins")
     }
 }
+
+
+final class TabTopicsTests: XCTestCase {
+    func testGroupsAreParsedAndAnythingMissedOrRepeatedIsHandled() throws {
+        let text = #"Sure: {"topics":[{"name":"Work","tabs":[1,4,4,9]},{"name":" News ","tabs":[2]},{"name":"","tabs":[3]}]}"#
+        let groups = try XCTUnwrap(TabTopics.parse(text, count: 5))
+        XCTAssertEqual(groups, [TabTopics.Group(name: "Work", indexes: [0, 3]), TabTopics.Group(name: "News", indexes: [1]),
+                                TabTopics.Group(name: "Other", indexes: [2, 4])],
+                       "repeats and out-of-range numbers are dropped, unnamed topics skipped, leftovers go to Other")
+        XCTAssertNil(TabTopics.parse("no json", count: 3))
+        XCTAssertNil(TabTopics.parse(#"{"topics":[]}"#, count: 3))
+        XCTAssertNil(TabTopics.parse(#"{"topics":[{"name":"X","tabs":[7]}]}"#, count: 3), "nothing valid means no change")
+    }
+
+    func testReorderingKeepsEveryTabOnceAndOrderWithinATopic() {
+        let tabs = ["a", "b", "c", "d", "e"]
+        let groups = [TabTopics.Group(name: "One", indexes: [3, 0]), TabTopics.Group(name: "Two", indexes: [4, 1, 2])]
+        XCTAssertEqual(TabTopics.reorder(tabs, groups: groups), ["a", "d", "b", "c", "e"])
+        XCTAssertEqual(TabTopics.reorder(tabs, groups: []), tabs, "no groups, no change")
+        XCTAssertEqual(TabTopics.reorder(tabs, groups: [TabTopics.Group(name: "x", indexes: [9, 1])]), ["b", "a", "c", "d", "e"],
+                       "bad numbers are ignored and unmentioned tabs keep their place at the end")
+        XCTAssertEqual(TabTopics.summary(groups), "Grouped by topic: One 2 · Two 3")
+    }
+
+    func testThePromptIsCappedAndTheRequestIsLocalOrHttps() throws {
+        let many = (1...100).map { (title: "Tab \($0)", site: "e.com") }
+        XCTAssertEqual(TabTopics.prompt(many).split(separator: "\n").count, TabTopics.maxTabs)
+        let local = try XCTUnwrap(TextAssistant.request(.ollama(model: "llama3.1:8b"), system: "s", user: "u", maxTokens: 300))
+        XCTAssertEqual(local.url?.host, "localhost")
+        XCTAssertTrue(String(decoding: local.httpBody!, as: UTF8.self).contains("\"keep_alive\":0"))
+        XCTAssertNil(TextAssistant.request(.chat(key: "k", baseURL: "http://evil.example/v1", model: "m"), system: "s", user: "u", maxTokens: 10))
+        XCTAssertEqual(TextAssistant.text(from: Data(#"{"message":{"content":"hi"}}"#.utf8), backend: .ollama(model: "m")), "hi")
+        XCTAssertEqual(TextAssistant.text(from: Data(#"{"choices":[{"message":{"content":"yo"}}]}"#.utf8),
+                                          backend: .chat(key: "", baseURL: "", model: "")), "yo")
+    }
+
+    @MainActor func testSmartTidyReordersOnlyWhenTheListIsUnchangedAndNeverClosesTabs() async throws {
+        let session = SessionRecord(version: SessionRecord.currentVersion, spaces: [], favorites: [], sidebarVisible: true).normalized()
+        let state = BrowserState(session: session)
+        let space = try XCTUnwrap(state.currentSpace)
+        let titles = ["Mail", "Docs", "Shop", "News", "Cart"]
+        for (index, title) in titles.enumerated() {
+            let tab = try XCTUnwrap(state.newTab(url: URL(string: "https://site\(index).example/")!, select: false))
+            tab.title = title
+        }
+        let before = Set(space.tabs.map(\.id))
+        var assistant = TextAssistant(backend: .ollama(model: "m"))
+        assistant.transport = { _ in
+            // Tabs are newest-first: 1=Cart 2=News 3=Shop 4=Docs 5=Mail.
+            Data(#"{"message":{"content":"{\"topics\":[{\"name\":\"Work\",\"tabs\":[4,5]},{\"name\":\"Shopping\",\"tabs\":[1,3]},{\"name\":\"News\",\"tabs\":[2]}]}"}}"#.utf8)
+        }
+        let summary = await state.smartTidy(in: space, using: assistant)
+        XCTAssertEqual(summary, "Grouped by topic: Work 2 · Shopping 2 · News 1")
+        XCTAssertEqual(space.tabs.map(\.title), ["Docs", "Mail", "Cart", "Shop", "News"])
+        XCTAssertEqual(Set(space.tabs.map(\.id)), before, "no tab was closed or added")
+
+        assistant.transport = { _ in throw URLError(.cannotConnectToHost) }
+        let none = await state.smartTidy(in: space, using: assistant)
+        XCTAssertNil(none, "an unreachable model changes nothing")
+        XCTAssertEqual(space.tabs.map(\.title), ["Docs", "Mail", "Cart", "Shop", "News"])
+    }
+}

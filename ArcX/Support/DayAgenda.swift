@@ -11,6 +11,7 @@ final class BriefingSettings: ObservableObject {
     nonisolated static let calendarKey = "briefingCalendar"
     nonisolated static let remindersKey = "briefingReminders"
     nonisolated static let developerKey = "developerMode"
+    nonisolated static let aiTidyKey = "aiTidy"
 
     /// False removes the briefing everywhere: start page, command bar, menus and the daily launch.
     @Published var enabled: Bool { didSet { defaults.set(enabled, forKey: Self.enabledKey) } }
@@ -21,6 +22,8 @@ final class BriefingSettings: ObservableObject {
     @Published var remindersOn: Bool { didSet { defaults.set(remindersOn, forKey: Self.remindersKey) } }
     /// Developer menus and the Web Inspector. Off hides them and stops web views from being inspectable.
     @Published var developerMode: Bool { didSet { defaults.set(developerMode, forKey: Self.developerKey) } }
+    /// Tidy also groups tabs by topic using the model set up for the site gate (off by default).
+    @Published var aiTidy: Bool { didSet { defaults.set(aiTidy, forKey: Self.aiTidyKey) } }
 
     private let defaults: UserDefaults
     private let calendar: Calendar
@@ -34,6 +37,7 @@ final class BriefingSettings: ObservableObject {
         calendarOn = defaults.object(forKey: Self.calendarKey) as? Bool ?? false
         remindersOn = defaults.object(forKey: Self.remindersKey) as? Bool ?? false
         developerMode = defaults.object(forKey: Self.developerKey) as? Bool ?? true
+        aiTidy = defaults.object(forKey: Self.aiTidyKey) as? Bool ?? false
     }
 
     private func dayKey(_ date: Date) -> String {

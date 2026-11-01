@@ -1482,15 +1482,46 @@ final class BrowserState: ObservableObject {
         return parts.string
     }
 
-    /// Tidy from the sidebar button: runs it and shows what happened for a moment.
+    /// Tidy from the sidebar button: runs it and shows what happened for a moment. With Smart Tidy on
+    /// (and a model set up) it then groups the tabs by topic.
     func tidyAndReport(in space: Space) {
-        tidyFeedback = tidyTabs(in: space).message
+        let regular = tidyTabs(in: space).message
+        if briefing.aiTidy, let assistant = gate.assistant(key: GateKey.load()) {
+            showTidyFeedback("Sorting by topic…", keepFor: 120)
+            Task { [weak self] in
+                guard let self else { return }
+                let outcome = await self.smartTidy(in: space, using: assistant)
+                self.showTidyFeedback(outcome ?? "\(regular) · topics unavailable", keepFor: 3)
+            }
+        } else {
+            showTidyFeedback(regular, keepFor: 2.5)
+        }
+    }
+
+    private func showTidyFeedback(_ text: String, keepFor seconds: TimeInterval) {
+        tidyFeedback = text
         tidyFeedbackTask?.cancel()
         tidyFeedbackTask = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(2.5))
+            try? await Task.sleep(for: .seconds(seconds))
             guard !Task.isCancelled else { return }
             self?.tidyFeedback = nil
         }
+    }
+
+    /// Asks the model to group the Space's Today tabs by topic and reorders them. Returns the
+    /// summary, or nil if the model couldn't be used. Gives up if the tab list changed meanwhile.
+    func smartTidy(in space: Space, using assistant: TextAssistant) async -> String? {
+        let tabs = Array(space.tabs.prefix(TabTopics.maxTabs))
+        guard tabs.count >= 3 else { return nil }
+        let ids = tabs.map(\.id)
+        let list = TabTopics.prompt(tabs.map { ($0.displayTitle, $0.url?.siteHost ?? "") })
+        guard let text = try? await assistant.complete(system: TabTopics.system, user: list, maxTokens: 500),
+              let groups = TabTopics.parse(text, count: tabs.count),
+              space.tabs.prefix(tabs.count).map(\.id) == ids else { return nil }
+        let ordered = TabTopics.reorder(tabs, groups: groups)
+        space.tabs = ordered + space.tabs.dropFirst(tabs.count)
+        scheduleSave()
+        return TabTopics.summary(groups)
     }
 
     @discardableResult

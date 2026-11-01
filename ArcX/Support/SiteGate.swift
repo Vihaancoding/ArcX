@@ -53,6 +53,14 @@ final class SiteGate: ObservableObject {
         return LocalJudge()
     }
 
+    /// The model for text tasks such as Smart Tidy: Llama on this Mac, else the cloud service with the
+    /// saved key; nil when neither is set up (the built-in judge can't do this).
+    func assistant(key: String?) -> TextAssistant? {
+        if useOllama { return TextAssistant(backend: .ollama(model: ollamaModel)) }
+        if useAI, let key { return TextAssistant(backend: .chat(key: key, baseURL: apiBase, model: apiModel)) }
+        return nil
+    }
+
     /// The gated domain that covers `host` (a site covers its subdomains).
     func gatedDomain(for host: String) -> String? {
         domains.first { SiteRules.matches(host: host, domain: $0) }
