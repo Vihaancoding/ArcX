@@ -44,6 +44,11 @@ final class ScreenTimeStore: ObservableObject {
         data.days[dayKey(date)]?.values.reduce(0, +) ?? 0
     }
 
+    /// Seconds on `domain` and its subdomains that day.
+    func seconds(on date: Date, matching domain: String) -> TimeInterval {
+        (data.days[dayKey(date)] ?? [:]).reduce(0) { $0 + (SiteRules.matches(host: $1.key, domain: domain) ? $1.value : 0) }
+    }
+
     /// Sites for the day, longest first.
     func sites(on date: Date, limit: Int = 8) -> [(host: String, seconds: TimeInterval)] {
         (data.days[dayKey(date)] ?? [:])

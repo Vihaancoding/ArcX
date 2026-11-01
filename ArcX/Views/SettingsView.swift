@@ -18,6 +18,8 @@ struct SettingsView: View {
                 .tabItem { Label("Passwords", systemImage: "key") }
             ScreenTimeSettingsView()
                 .tabItem { Label("Screen Time", systemImage: "hourglass") }
+            FocusSettingsView()
+                .tabItem { Label("Focus", systemImage: "scope") }
         }
         .frame(width: 560, height: 560)
     }

@@ -301,7 +301,14 @@ struct CommandBarView: View {
         add("Reopen Closed Tab", "arrow.uturn.backward", "⇧⌘T", keywords: "undo restore", enabled: !state.closedTabs.isEmpty) {
             state.reopenClosedTab()
         }
-        add(state.sidebarVisible ? "Hide Sidebar" : "Show Sidebar", "sidebar.left", "⌘S", keywords: "toggle focus") {
+        if state.focus.isActive() {
+            add("End Focus", "moon.zzz", nil, keywords: "stop focus mode") { state.endFocus() }
+        } else {
+            add("Start Focus — 25 minutes", "scope", nil, keywords: "focus mode concentrate distraction") { state.startFocus(minutes: 25) }
+            add("Start Focus — 50 minutes", "scope", nil, keywords: "focus mode concentrate distraction") { state.startFocus(minutes: 50) }
+            add("Start Focus — until I stop it", "scope", nil, keywords: "focus mode concentrate distraction") { state.startFocus(minutes: nil) }
+        }
+        add(state.sidebarVisible ? "Hide Sidebar" : "Show Sidebar", "sidebar.left", "⌘S", keywords: "toggle") {
             state.toggleSidebar()
         }
         add(state.splitTabID == nil ? "Open Split View" : "Close Split View", "rectangle.split.2x1", "⌃⇧=",

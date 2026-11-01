@@ -309,6 +309,8 @@ final class PermissionBridge: NSObject, WKScriptMessageHandlerWithReply, UNUserN
         case "notify":
             guard store.decision(.notifications, origin: key, profile: profile) == .allow,
                   SystemAccess.status(.notifications) == .authorized else { return (nil, nil) }
+            // Focus holds website notifications back (the page is told it wasn't shown).
+            if state.focus.isActive(), state.focus.silencesNotifications { return (nil, nil) }
             post(body, tab: tab, host: origin.host, origin: key)
             return ("shown", nil)
         default:

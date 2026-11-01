@@ -18,6 +18,7 @@ struct SidebarView: View {
                 AddressField(tab: space.selectedTab)
                     .padding(.horizontal, DS.Sidebar.gap)
                     .padding(.bottom, DS.Sidebar.gap)
+                StatusPills(tab: space.selectedTab)
             }
             SpaceSwipeArea(swipe: state.swipe, favoritesLimit: DS.Sidebar.favoritesLimit(forSidebarHeight: height))
             SpaceBar()
@@ -442,6 +443,19 @@ struct SiteControlsMenu: View {
                 } label: {
                     Label("Extensions", systemImage: "puzzlepiece.extension")
                 }
+            }
+            Menu {
+                if state.focus.isActive() {
+                    Button("End Focus") { state.endFocus() }
+                } else {
+                    Button("Focus for 25 Minutes") { state.startFocus(minutes: 25) }
+                    Button("Focus for 50 Minutes") { state.startFocus(minutes: 50) }
+                    Button("Focus Until I Stop It") { state.startFocus(minutes: nil) }
+                }
+                Divider()
+                SettingsLink { Text("Focus Settings…") }
+            } label: {
+                Label(state.focus.isActive() ? "Focus (on)" : "Focus", systemImage: "scope")
             }
             Button { state.showingSitePermissions = true } label: {
                 Label("Site Permissions…", systemImage: "hand.raised")

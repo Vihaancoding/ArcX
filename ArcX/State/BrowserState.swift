@@ -83,6 +83,8 @@ final class BrowserState: ObservableObject {
     let swipe = SpaceSwipeController()
     let extensions = ExtensionManager()
     let passwords = PasswordManager()
+    let focus = FocusMode()
+    let limits = UsageLimits()
     /// ArcX's saved per-site permission choices, keyed by profile and origin.
     let sitePermissions = SitePermissionStore(persists: !UITestSupport.isActive)
     @Published var showingSitePermissions = false
@@ -372,8 +374,31 @@ final class BrowserState: ObservableObject {
         }
         context.idleSeconds = CGEventSource.secondsSinceLastEventType(.combinedSessionState,
                                                                       eventType: CGEventType(rawValue: ~0) ?? .null)
-        context.page = peekTab?.url ?? selectedTab?.url
+        focus.expireIfNeeded()
+        // A page hidden behind the interruption screen isn't being used, so it doesn't count.
+        let shown = peekTab ?? selectedTab
+        context.page = pageBlock(for: shown) == nil ? shown?.url : nil
         return context
+    }
+
+    /// Focus or a reached limit replaces the page with an interruption screen. Pure: safe to call
+    /// from a view body.
+    func pageBlock(for tab: BrowserTab?, now: Date = Date()) -> PageBlock? {
+        guard let url = tab?.url, let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https",
+              let host = url.siteHost else { return nil }
+        if focus.isBlocked(host: host, at: now) { return .focus(host: host) }
+        if case .reached(let scope) = limits.verdict(host: host, store: screenTime, now: now) { return .limit(scope) }
+        return nil
+    }
+
+    func startFocus(minutes: Int?) {
+        focus.start(minutes: minutes)
+        screenTimeTracker.refresh()
+    }
+
+    func endFocus() {
+        focus.end()
+        screenTimeTracker.refresh()
     }
 
     func scheduleSave() {

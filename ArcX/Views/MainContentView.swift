@@ -138,6 +138,7 @@ struct TabPane: View {
             .overlay(alignment: .topTrailing) {
                 PasswordPromptCard(tab: tab)
             }
+            .overlay { InterruptionOverlay(tab: tab) }
             .animation(.easeOut(duration: 0.2), value: tab.showSnapshotOverlay)
             .animation(DS.Motion.quick, value: tab.passwordPrompt?.id)
         }
