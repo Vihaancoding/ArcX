@@ -1,7 +1,7 @@
 import XCTest
 
 /// Drives the real UI for the things that must work end to end: ⌘T, Tidy/Clear → Archive, Focus.
-final class FeatureFlowUITests: XCTestCase {
+final class UserFlowUITests: XCTestCase {
     private var app: XCUIApplication!
 
     private func launch(scenario: String) {
