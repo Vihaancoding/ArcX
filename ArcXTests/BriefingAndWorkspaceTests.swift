@@ -835,3 +835,81 @@ final class ModelCallEconomyTests: XCTestCase {
         XCTAssertEqual(calls, 2, "a new tab changes the list, so the model is asked again")
     }
 }
+
+
+@MainActor
+final class OllamaManagerTests: XCTestCase {
+    private let tags = Data(#"{"models":[{"name":"llama3.1:8b","model":"llama3.1:8b"},{"name":"mistral:latest","model":"mistral:latest"}]}"#.utf8)
+
+    func testModelNamesAreMatchedLikeOllamaDoes() {
+        XCTAssertTrue(OllamaManager.hasModel("llama3.1:8b", in: tags))
+        XCTAssertTrue(OllamaManager.hasModel("mistral", in: tags), "no tag means :latest")
+        XCTAssertFalse(OllamaManager.hasModel("llama3.1:70b", in: tags))
+        XCTAssertFalse(OllamaManager.hasModel("llama3.1:8b", in: Data("{}".utf8)))
+        XCTAssertFalse(OllamaManager.hasModel("x", in: Data("nope".utf8)))
+    }
+
+    func testProgressLines() {
+        let half = OllamaManager.progress(fromLine: #"{"status":"pulling abc","total":1000,"completed":250}"#)
+        XCTAssertEqual(half?.fraction ?? -1, 0.25, accuracy: 0.001)
+        XCTAssertNil(OllamaManager.progress(fromLine: #"{"status":"verifying sha256 digest"}"#)?.fraction)
+        XCTAssertEqual(OllamaManager.progress(fromLine: #"{"error":"pull model manifest: not found"}"#)?.text, "pull model manifest: not found")
+        XCTAssertNil(OllamaManager.progress(fromLine: "not json"))
+    }
+
+    func testStatusFollowsWhatOllamaSays() async {
+        let manager = OllamaManager()
+        manager.fetch = { _ in throw URLError(.cannotConnectToHost) }
+        await manager.refresh(model: "llama3.1:8b")
+        XCTAssertEqual(manager.status, .notRunning)
+        XCTAssertTrue(manager.statusLine.contains("brew services start ollama"))
+
+        manager.fetch = { _ in Data(#"{"models":[]}"#.utf8) }
+        await manager.refresh(model: "llama3.1:8b")
+        XCTAssertEqual(manager.status, .missingModel)
+
+        manager.fetch = { [tags] _ in tags }
+        await manager.refresh(model: "llama3.1:8b")
+        XCTAssertEqual(manager.status, .ready)
+    }
+
+    func testAMissingModelIsDownloadedOnceAndThenReady() async throws {
+        let manager = OllamaManager()
+        var pulls = 0
+        var installed = false
+        manager.fetch = { [tags] _ in installed ? tags : Data(#"{"models":[]}"#.utf8) }
+        manager.lines = { request in
+            pulls += 1
+            XCTAssertEqual(request.url?.path, "/api/pull")
+            XCTAssertTrue(String(decoding: request.httpBody ?? Data(), as: UTF8.self).contains("llama3.1:8b"))
+            return AsyncThrowingStream { continuation in
+                continuation.yield(#"{"status":"pulling manifest"}"#)
+                continuation.yield(#"{"status":"pulling abc","total":100,"completed":50}"#)
+                installed = true
+                continuation.yield(#"{"status":"success"}"#)
+                continuation.finish()
+            }
+        }
+        await manager.prepare(model: "llama3.1:8b")
+        manager.startPull(model: "llama3.1:8b")          // a second request while one is running is ignored
+        for _ in 0..<100 where manager.status != .ready { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertEqual(manager.status, .ready)
+        XCTAssertEqual(pulls, 1, "downloaded once")
+    }
+
+    func testAFailedDownloadIsReportedNotHidden() async throws {
+        let manager = OllamaManager()
+        manager.fetch = { _ in Data(#"{"models":[]}"#.utf8) }
+        manager.lines = { _ in AsyncThrowingStream { $0.finish(throwing: URLError(.notConnectedToInternet)) } }
+        await manager.prepare(model: "llama3.1:8b")
+        for _ in 0..<100 { if case .failed = manager.status { break }; try await Task.sleep(for: .milliseconds(20)) }
+        guard case .failed = manager.status else { return XCTFail("expected failure, got \(manager.status)") }
+    }
+
+    func testUnloadAsksForKeepAliveZero() {
+        let request = OllamaManager.jsonRequest("api/generate", ["model": "m", "keep_alive": 0], timeout: 2)
+        XCTAssertEqual(request.url?.path, "/api/generate")
+        let body = String(decoding: request.httpBody!, as: UTF8.self)
+        XCTAssertTrue(body.contains("\"keep_alive\":0") && body.contains("\"model\":\"m\""))
+    }
+}

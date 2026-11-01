@@ -123,10 +123,19 @@ private struct GateSections: View {
 
         Section {
             Toggle("Use Llama on this Mac (Ollama)", isOn: $gate.useOllama)
-                .onChange(of: gate.useOllama) { if gate.useOllama { gate.useAI = false } }
+                .onChange(of: gate.useOllama) {
+                    if gate.useOllama {
+                        gate.useAI = false
+                        Task { await state.ollama.prepare(model: gate.ollamaModel) }
+                    } else {
+                        state.ollama.unload(model: gate.ollamaModel)
+                    }
+                }
             TextField("Llama model", text: $gate.ollamaModel).disabled(!gate.useOllama)
+                .onSubmit { if gate.useOllama { Task { await state.ollama.prepare(model: gate.ollamaModel) } } }
+            if gate.useOllama { OllamaStatusRow(manager: state.ollama, model: gate.ollamaModel) }
         } header: { Text("The judge") } footer: {
-            Text("Runs locally and nothing leaves your Mac. Install once: `brew install ollama`, then `ollama pull llama3.1:8b`, and keep the Ollama app running. ArcX unloads the model right after each answer, so it uses no memory or CPU between questions. While answering it uses several CPU cores for a few seconds and about 6 GB of memory for the 8B model, released afterwards; loading it each time adds a few seconds. For a lighter model try llama3.2:3b, for a sharper one a larger model. If Ollama isn't running, the built-in judge decides.")
+            Text("Runs locally and nothing leaves your Mac. Install Ollama once (`brew install ollama`) and start it once with `brew services start ollama`, so it runs at every login. ArcX downloads the model itself (about 5 GB, once) when you turn this on. The model loads only when needed and unloads after 90 seconds idle and when you quit ArcX; while answering it uses several CPU cores and about 6 GB of memory for a few seconds. For a lighter model try llama3.2:3b, for a sharper one a larger model. If Ollama isn't running, the built-in judge decides.")
                 .font(.caption).foregroundStyle(.secondary)
         }
 
@@ -161,5 +170,24 @@ private struct GateSections: View {
     private func add() {
         invalid = !gate.addDomain(newDomain) && SiteRules.normalize(newDomain) == nil
         if SiteRules.normalize(newDomain) != nil { newDomain = "" }
+    }
+}
+
+
+private struct OllamaStatusRow: View {
+    @ObservedObject var manager: OllamaManager
+    let model: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            if case .pulling(let fraction, _) = manager.status {
+                if let fraction { ProgressView(value: fraction) } else { ProgressView().controlSize(.small) }
+            }
+            HStack {
+                Text(manager.statusLine).font(.caption).foregroundStyle(.secondary)
+                Spacer()
+                Button("Check") { Task { await manager.prepare(model: model) } }.controlSize(.small)
+            }
+        }
     }
 }

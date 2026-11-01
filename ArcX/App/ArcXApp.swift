@@ -54,6 +54,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         state?.saveNow(synchronously: true)
         state?.screenTimeTracker.flush()
         state?.workspace.flush()
+        // Free the Llama model's memory now rather than waiting for Ollama's timer.
+        if let state, state.gate.useOllama { OllamaManager.unloadBlocking(model: state.gate.ollamaModel) }
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {

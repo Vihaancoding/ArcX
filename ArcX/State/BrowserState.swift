@@ -94,6 +94,7 @@ final class BrowserState: ObservableObject {
     let focus = FocusMode(defaults: BrowserState.preferences)
     let limits = UsageLimits(defaults: BrowserState.preferences)
     let gate = SiteGate(defaults: BrowserState.preferences)
+    let ollama = OllamaManager()
     /// ArcX's saved per-site permission choices, keyed by profile and origin.
     let sitePermissions = SitePermissionStore(persists: !UITestSupport.isActive)
     @Published var showingSitePermissions = false
@@ -1492,6 +1493,14 @@ final class BrowserState: ObservableObject {
             showTidyFeedback("Sorting by topic…", keepFor: 120)
             Task { [weak self] in
                 guard let self else { return }
+                if self.gate.useOllama {
+                    await self.ollama.refresh(model: self.gate.ollamaModel)
+                    guard self.ollama.status == .ready else {
+                        if self.ollama.status == .missingModel { self.ollama.startPull(model: self.gate.ollamaModel) }
+                        self.showTidyFeedback("\(regular) · Llama isn't ready yet", keepFor: 3)
+                        return
+                    }
+                }
                 let outcome = await self.smartTidy(in: space, using: assistant)
                 self.showTidyFeedback(outcome ?? "\(regular) · topics unavailable", keepFor: 3)
             }

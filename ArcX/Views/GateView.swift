@@ -173,9 +173,22 @@ struct GateView: View {
         lastSubmitted = text.trimmingCharacters(in: .whitespacesAndNewlines)
         judging = true
         verdict = nil
-        let judge = gate.judge(key: GateKey.load())
+        let key = GateKey.load()
         Task {
-            let result = await judge.judge(reason: text, host: host)
+            var note = ""
+            var judge = gate.judge(key: key)
+            // Llama is only used when Ollama has the model; otherwise download it in the background and
+            // let the built-in judge answer this time.
+            if gate.useOllama, LocalJudge.cheapRejection(reason: text, host: host) == nil {
+                await state.ollama.refresh(model: gate.ollamaModel)
+                if state.ollama.status != .ready {
+                    if state.ollama.status == .missingModel { state.ollama.startPull(model: gate.ollamaModel) }
+                    judge = LocalJudge()
+                    note = "\n(Llama isn't ready: " + state.ollama.statusLine + " The built-in judge answered.)"
+                }
+            }
+            var result = await judge.judge(reason: text, host: host)
+            if !note.isEmpty { result = GateVerdict(approved: result.approved, reply: result.reply + note, usedAI: false) }
             verdict = result
             judging = false
             if !result.approved { retryAt = Date().addingTimeInterval(5) }
