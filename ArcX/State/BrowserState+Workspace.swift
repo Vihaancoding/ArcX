@@ -17,6 +17,42 @@ struct NoteDraft: Identifiable, Equatable {
 extension BrowserState {
     var currentProfileID: UUID? { currentProfile?.id }
 
+    // MARK: UI test seed
+
+    /// UI tests only (`-ArcXScenario briefing`): a populated briefing so screenshots show real layouts.
+    /// The feed items are fixed sample data for the test, never shown outside it.
+    func seedBriefingData() {
+        guard UITestSupport.isActive, let profile = currentProfileID else { return }
+        let now = Date()
+        workspace.capture(.priority, text: "Finish the quarterly report", profileID: profile, now: now.addingTimeInterval(-300))
+        workspace.capture(.priority, text: "Reply to the design review", profileID: profile, now: now.addingTimeInterval(-200))
+        workspace.capture(.task, text: "Book flights", profileID: profile, now: now)
+        workspace.addReading(url: URL(string: "https://example.com/swift-concurrency")!, title: "A tour of Swift concurrency", profileID: profile, now: now.addingTimeInterval(-86_400))
+        workspace.addReading(url: URL(string: "https://example.org/webkit")!, title: "How WebKit isolates content processes", profileID: profile, now: now.addingTimeInterval(-3_600))
+        workspace.saveNote(id: nil, url: UITestSupport.page("Tab 5"), pageTitle: "Tab 5", text: "Compare this with the draft from Monday.", profileID: profile)
+        if let space = currentSpace {
+            let entries = space.allTabs.prefix(3).compactMap { tab in
+                tab.url.map { SavedSession.Entry(url: $0, title: tab.displayTitle, spaceName: space.name, spaceID: space.id, pinned: tab.isPinned) }
+            }
+            workspace.saveSession(name: "Morning research", entries: Array(entries), profileID: profile, now: now.addingTimeInterval(-7_200))
+            // A duplicate (so "needs attention" has something real) and a closed tab (so the Archive row has one).
+            _ = newTab(url: UITestSupport.page("Tab 5"), in: space, select: false)
+            if let old = newTab(url: UITestSupport.page("Old research"), in: space, select: false) {
+                old.title = "Old research"
+                closeTab(old)
+            }
+        }
+        if let feed = workspace.addFeed(URL(string: "https://example.com/feed.xml")!) {
+            let items = [("Sample headline one", 5_400.0), ("Sample headline two", 18_000.0), ("Sample headline three", 90_000.0)].enumerated().map { index, entry in
+                FeedItem(id: "seed-\(index)", title: entry.0, link: URL(string: "https://example.com/article-\(index)")!,
+                         published: now.addingTimeInterval(-entry.1), feedID: feed.id, source: "Sample Feed")
+            }
+            workspace.updateFeed(feed, title: "Sample Feed", cache: FeedCacheEntry(items: items, fetchedAt: now, error: nil))
+        }
+        limits.dailyMinutes = 60
+        screenTime.add(seconds: 47 * 60, host: "example.com", on: now)
+    }
+
     // MARK: Notices
 
     func showNotice(_ text: String) {

@@ -291,6 +291,7 @@ final class BrowserState: ObservableObject {
         case "favorites": seedFavorites(); return
         case "switching": seedSwitching(); return
         case "focus": seedFocus(); return
+        case "briefing": seedStress(); seedBriefingData(); return
         default: break
         }
         let defaultProfile = Profile(name: "Default")
