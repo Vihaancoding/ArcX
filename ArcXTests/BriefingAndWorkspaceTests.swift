@@ -702,7 +702,7 @@ final class OllamaJudgeTests: XCTestCase {
 
         var judge = OllamaJudge()
         judge.transport = { _ in Data(#"{"message":{"content":"{\"approved\":false,\"reply\":\"Nope.\"}"}}"#.utf8) }
-        let ok = await judge.judge(reason: "anything at all here", host: "x.com")
+        let ok = await judge.judge(reason: "I need to review the quarterly sales numbers before tomorrow morning", host: "x.com")
         XCTAssertEqual(ok, GateVerdict(approved: false, reply: "Nope.", usedAI: true))
 
         judge.transport = { _ in throw URLError(.cannotConnectToHost) }
@@ -778,10 +778,16 @@ final class TabTopicsTests: XCTestCase {
         XCTAssertEqual(space.tabs.map(\.title), ["Docs", "Mail", "Cart", "Shop", "News"])
         XCTAssertEqual(Set(space.tabs.map(\.id)), before, "no tab was closed or added")
 
+        // The same tabs again are answered from the cache, so even an unreachable model changes nothing.
         assistant.transport = { _ in throw URLError(.cannotConnectToHost) }
+        let again = await state.smartTidy(in: space, using: assistant)
+        XCTAssertEqual(again, summary)
+        // A changed list needs the model; unreachable, it changes nothing.
+        try XCTUnwrap(state.newTab(url: URL(string: "https://extra.example/")!, select: false)).title = "Extra"
+        let orderBefore = space.tabs.map(\.title)
         let none = await state.smartTidy(in: space, using: assistant)
         XCTAssertNil(none, "an unreachable model changes nothing")
-        XCTAssertEqual(space.tabs.map(\.title), ["Docs", "Mail", "Cart", "Shop", "News"])
+        XCTAssertEqual(space.tabs.map(\.title), orderBefore)
     }
 }
 
