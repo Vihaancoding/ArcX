@@ -1,0 +1,292 @@
+Optional(Attributes: Application, 0x131041a10, pid: 11260, title: 'ArcX', Disabled
+Element subtree:
+ →Application, 0x131041a10, pid: 11260, title: 'ArcX', Disabled
+    Window (Main), 0x131041b50, {{0.0, 25.0}, {1024.0, 681.0}}, identifier: 'main', title: 'ArcX', Disabled
+      Group, 0x131041c90, {{0.0, 25.0}, {1024.0, 681.0}}, Disabled
+        Other, 0x131041dd0, {{0.0, 25.0}, {4.0, 4.0}}, identifier: 'perf-summary'
+        Button, 0x131041f10, {{80.0, 31.0}, {28.0, 28.0}}, identifier: 'sidebar.left', label: 'Hide Sidebar'
+        Button, 0x1310424e0, {{170.0, 31.0}, {28.0, 28.0}}, identifier: 'arrow.left', label: 'Back', Disabled
+        Button, 0x131042620, {{200.0, 31.0}, {28.0, 28.0}}, identifier: 'arrow.right', label: 'Forward', Disabled
+        Button, 0x1310429a0, {{230.0, 31.0}, {28.0, 28.0}}, identifier: 'arrow.clockwise', label: 'Reload'
+        Button, 0x131042240, {{22.0, 65.0}, {175.0, 34.0}}, label: 'data:text/html;charset=utf-8,%3Ctitle%3EGamma%3C%2Ftitle%3E%3Ch1%3EGamma%3C%2Fh1%3E'
+        Button, 0x131042380, {{199.0, 69.0}, {26.0, 26.0}}, identifier: 'link', label: 'Link'
+        PopUpButton, 0x131042ef0, {{226.0, 74.0}, {25.0, 16.0}}, label: 'Site Controls'
+        Group, 0x131042cb0, {{10.0, 109.0}, {244.0, 44.0}}, identifier: 'favorites-grid'
+          Button, 0x131042760, {{10.0, 109.0}, {118.0, 44.0}}, identifier: 'favorite-Fav Alpha', label: 'Fav Alpha'
+          Button, 0x131043030, {{136.0, 109.0}, {118.0, 44.0}}, identifier: 'favorite-Fav Beta', label: 'Fav Beta'
+        ScrollView, 0x131043170, {{0.0, 163.0}, {264.0, 495.0}}, Disabled
+          PopUpButton, 0x1310432b0, {{19.0, 169.0}, {202.0, 18.0}}, title: 'Personal'
+          PopUpButton, 0x1310433f0, {{223.0, 170.0}, {22.0, 16.0}}, title: 'More'
+          Group, 0x131043530, {{10.0, 195.0}, {244.0, 58.0}}, identifier: 'pinned-drop-zone'
+            StaticText, 0x131043670, {{10.0, 195.0}, {244.0, 58.0}}, value: Drag tabs here to ...
+          Group, 0x1310437b0, {{10.0, 255.0}, {244.0, 222.0}}, identifier: 'today-drop-zone'
+            Button, 0x131130990, {{125.0, 255.0}, {59.0, 24.0}}, identifier: 'sidebar-button-tidy', label: 'Tidy'
+            Button, 0x131130120, {{188.0, 255.0}, {64.0, 24.0}}, identifier: 'sidebar-button-clear', label: 'Clear'
+            Image, 0x1311327d0, {{23.0, 294.0}, {10.0, 10.0}}, identifier: 'plus', label: 'Add'
+            StaticText, 0x13112fe00, {{46.0, 291.0}, {53.0, 16.0}}, value: New Tab
+            Button, 0x131132bf0, {{10.0, 319.0}, {244.0, 36.0}}, identifier: 'today-tab-Alpha', label: 'A, Alpha'
+            Button, 0x131135870, {{10.0, 357.0}, {244.0, 36.0}}, identifier: 'today-tab-Beta', label: 'B, Beta'
+            Button, 0x1311359b0, {{10.0, 395.0}, {244.0, 36.0}}, identifier: 'today-tab-Gamma', label: 'G, Gamma'
+        Button, 0x131135af0, {{6.0, 668.0}, {28.0, 28.0}}, identifier: 'library-button', label: 'Archive and Downloads'
+        Button, 0x131135c30, {{102.0, 668.0}, {28.0, 28.0}}, identifier: 'space-Personal', label: 'Personal'
+        Button, 0x131135d70, {{134.0, 668.0}, {28.0, 28.0}}, identifier: 'space-Work', label: 'Work'
+        Button, 0x131135eb0, {{230.0, 668.0}, {28.0, 28.0}}, identifier: 'plus', label: 'New Space'
+        Other, 0x131135ff0, {{260.0, 25.0}, {8.0, 681.0}}
+        Group, 0x131136130, {{264.0, 33.0}, {752.0, 665.0}}
+          Group, 0x131136270, {{264.0, 33.0}, {752.0, 665.0}}, Disabled
+            ScrollView, 0x1311363b0, {{264.0, 33.0}, {752.0, 665.0}}
+              WebView, 0x1311364f0, {{264.0, 33.0}, {752.0, 665.0}}, label: 'Gamma'
+                StaticText, 0x131136630, {{272.0, 41.0}, {736.0, 37.0}}, title: 'Gamma', value: 1
+                  StaticText, 0x131136770, {{272.0, 41.0}, {111.0, 37.0}}, value: Gamma
+      Button, 0x1311368b0, {{6.0, 31.0}, {16.0, 16.0}}, identifier: '_XCUI:CloseWindow'
+      Button, 0x1311369f0, {{46.0, 31.0}, {16.0, 16.0}}, identifier: '_XCUI:FullScreenWindow'
+        Group, 0x131136b30, {{47.0, 31.0}, {14.0, 16.0}}, Disabled
+      Button, 0x131136c70, {{26.0, 31.0}, {16.0, 16.0}}, identifier: '_XCUI:MinimizeWindow'
+    MenuBar, 0x131136db0, {{0.0, 0.0}, {1024.0, 24.0}}
+      MenuBarItem, 0x131136ef0, {{10.0, 0.0}, {34.0, 24.0}}, title: 'Apple'
+        Menu, 0x131137030, {{0.0, 768.0}, {0.0, 0.0}}
+          MenuItem, 0x131137170, {{0.0, 768.0}, {0.0, 0.0}}, identifier: '_aboutThisMacRequested:', title: 'About This Mac'
+          MenuItem, 0x1311372b0, {{0.0, 768.0}, {0.0, 0.0}}, identifier: '_systemInformationRequested:', title: 'System Information'
+          MenuItem, 0x1311373f0, {{0.0, 768.0}, {0.0, 0.0}}, Disabled
+          MenuItem, 0x131137530, {{0.0, 768.0}, {0.0, 0.0}}, identifier: '_systemSettingsRequested:', title: 'System Settings…, 1 update'
+          MenuItem, 0x131137670, {{0.0, 768.0}, {0.0, 0.0}}, identifier: '_appStoreRequested:', title: 'App Store'
+          MenuItem, 0x1311377b0, {{0.0, 768.0}, {0.0, 0.0}}, Disabled
+          MenuItem, 0x1311378f0, {{0.0, 768.0}, {0.0, 0.0}}, identifier: '_recentsRequested:', title: 'Recent Items'
+            Menu, 0x131137a30, {{0.0, 768.0}, {0.0, 0.0}}
+              MenuItem, 0x131137b70, {{0.0, 768.0}, {0.0, 0.0}}, title: 'Applications', Disabled
+              MenuItem, 0x131137cb0, {{0.0, 768.0}, {0.0, 0.0}}, identifier: '_recentItemRequested:', title: 'ArcX'
+              MenuItem, 0x131137df0, {{0.0, 768.0}, {0.0, 0.0}}, identifier: '_recentItemRequested:', title: 'Show “ArcX” in Finder'
+              MenuItem, 0x131137f30, {{0.0, 768.0}, {0.0, 0.0}}, identifier: '_recentItemRequested:', title: 'Installer'
+              MenuItem, 0x131138070, {{0.0, 768.0}, {0.0, 0.0}}, identifier: '_recentItemRequested:', title: 'Show “Installer” in Finder'
+              MenuItem, 0x1311381b0, {{0.0, 768.0}, {0.0, 0.0}}, identifier: '_recentItemRequested:', title: 'System Settings'
+              MenuItem, 0x1311382f0, {{0.0, 768.0}, {0.0, 0.0}}, identifier: '_recentItemRequested:', title: 'Show “System Settings” in Finder'
+              MenuItem, 0x131138430, {{0.0, 768.0}, {0.0, 0.0}}, Disabled
+              MenuItem, 0x131138570, {{0.0, 768.0}, {0.0, 0.0}}, title: 'Documents', Disabled
+              MenuItem, 0x1311386b0, {{0.0, 768.0}, {0.0, 0.0}}, identifier: '_recentItemRequested:', title: 'AnkaGuestAddons.pkg'
+              MenuItem, 0x1311387f0, {{0.0, 768.0}, {0.0, 0.0}}, identifier: '_recentItemRequested:', title: 'Show “AnkaGuestAddons.pkg” in Finder'
+              MenuItem, 0x131138930, {{0.0, 768.0}, {0.0, 0.0}}, Disabled
+              MenuItem, 0x131138a70, {{0.0, 768.0}, {0.0, 0.0}}, title: 'Servers', Disabled
+              MenuItem, 0x131138bb0, {{0.0, 768.0}, {0.0, 0.0}}, Disabled
+              MenuItem, 0x131138cf0, {{0.0, 768.0}, {0.0, 0.0}}, identifier: '_clearRecentItemsRequested:', title: 'Clear Menu'
+          MenuItem, 0x131138e30, {{0.0, 768.0}, {0.0, 0.0}}, Disabled
+          MenuItem, 0x131138f70, {{0.0, 768.0}, {0.0, 0.0}}, identifier: '_forceQuitPanelRequested:', title: 'Force Quit…'
+          MenuItem, 0x1311390b0, {{0.0, 768.0}, {0.0, 0.0}}, identifier: '_forceQuitRequested:', title: 'Force Quit ArcX'
+          MenuItem, 0x1311391f0, {{0.0, 768.0}, {0.0, 0.0}}, Disabled
+          MenuItem, 0x131139330, {{0.0, 768.0}, {0.0, 0.0}}, identifier: '_sleepRequested:', title: 'Sleep'
+          MenuItem, 0x131139470, {{0.0, 768.0}, {0.0, 0.0}}, identifier: '_restartRequested:', title: 'Restart…'
+          MenuItem, 0x1311395b0, {{0.0, 768.0}, {0.0, 0.0}}, identifier: '_restartNowRequested:', title: 'Restart'
+          MenuItem, 0x1311396f0, {{0.0, 768.0}, {0.0, 0.0}}, identifier: '_shutDownRequested:', title: 'Shut Down…'
+          MenuItem, 0x131139830, {{0.0, 768.0}, {0.0, 0.0}}, identifier: '_shutDownNowRequested:', title: 'Shut Down'
+          MenuItem, 0x131139970, {{0.0, 768.0}, {0.0, 0.0}}, Disabled
+          MenuItem, 0x131139ab0, {{0.0, 768.0}, {0.0, 0.0}}, identifier: '_lockScreenRequested:', title: 'Lock Screen'
+          MenuItem, 0x131139bf0, {{0.0, 768.0}, {0.0, 0.0}}, identifier: '_logOutRequested:', title: 'Log Out Anka…'
+          MenuItem, 0x131139d30, {{0.0, 768.0}, {0.0, 0.0}}, identifier: '_logOutNowRequested:', title: 'Log Out Anka'
+          MenuItem, 0x131139e70, {{0.0, 768.0}, {0.0, 0.0}}, Disabled
+      MenuBarItem, 0x131139fb0, {{44.0, 0.0}, {52.0, 24.0}}, title: 'ArcX'
+        Menu, 0x13113a0f0, {{0.0, 768.0}, {0.0, 0.0}}
+          MenuItem, 0x13113a230, {{0.0, 768.0}, {0.0, 0.0}}, identifier: 'orderFrontStandardAboutPanel:', title: 'About ArcX'
+          MenuItem, 0x13113a370, {{0.0, 768.0}, {0.0, 0.0}}, Disabled
+          MenuItem, 0x13113a4b0, {{0.0, 768.0}, {0.0, 0.0}}, identifier: 'menuAction:', title: 'Settings…'
+          MenuItem, 0x13113a5f0, {{0.0, 768.0}, {0.0, 0.0}}, Disabled
+          MenuItem, 0x13113a730, {{0.0, 768.0}, {0.0, 0.0}}, title: 'Services'
+            Menu, 0x13113a870, {{0.0, 768.0}, {0.0, 0.0}}
+              MenuItem, 0x13113a9b0, {{0.0, 768.0}, {0.0, 0.0}}, identifier: '_processRequest:', title: 'Activity Monitor'
+              MenuItem, 0x13113aaf0, {{0.0, 768.0}, {0.0, 0.0}}, identifier: '_processRequest:', title: 'Allocations & Leaks'
+              MenuItem, 0x13113ac30, {{0.0, 768.0}, {0.0, 0.0}}, identifier: '_processRequest:', title: 'File Activity'
+              MenuItem, 0x13113ad70, {{0.0, 768.0}, {0.0, 0.0}}, identifier: '_processRequest:', title: 'System Trace'
+              MenuItem, 0x13113aeb0, {{0.0, 768.0}, {0.0, 0.0}}, identifier: '_processRequest:', title: 'Time Profile Active Application'
+              MenuItem, 0x13113aff0, {{0.0, 768.0}, {0.0, 0.0}}, identifier: '_processRequest:', title: 'Time Profile App Under Mouse'
+              MenuItem, 0x13113b130, {{0.0, 768.0}, {0.0, 0.0}}, identifier: '_processRequest:', title: 'Time Profile Entire System'
+              MenuItem, 0x13113b270, {{0.0, 768.0}, {0.0, 0.0}}, identifier: '_processRequest:', title: 'Toggle Instruments Recording'
+              MenuItem, 0x13113b3b0, {{0.0, 768.0}, {0.0, 0.0}}, identifier: '_configureServicesMenu:', title: 'Services Settings…'
+          MenuItem, 0x13113b4f0, {{0.0, 768.0}, {0.0, 0.0}}, Disabled
+          MenuItem, 0x13113b630, {{0.0, 768.0}, {0.0, 0.0}}, identifier: 'hide:', title: 'Hide ArcX'
+          MenuItem, 0x13113b770, {{0.0, 768.0}, {0.0, 0.0}}, identifier: 'hideOtherApplications:', title: 'Hide Others'
+          MenuItem, 0x13113b8b0, {{0.0, 768.0}, {0.0, 0.0}}, identifier: 'unhideAllApplications:', title: 'Show All', Disabled
+          MenuItem, 0x13113b9f0, {{0.0, 768.0}, {0.0, 0.0}}, Disabled
+          MenuItem, 0x13113bb30, {{0.0, 768.0}, {0.0, 0.0}}, identifier: 'terminate:', title: 'Quit ArcX'
+          MenuItem, 0x13113bc70, {{0.0, 768.0}, {0.0, 0.0}}, identifier: 'NSAlternateQuitMenuItem', title: 'Quit and Keep Windows'
+      MenuBarItem, 0x13113bdb0, {{96.0, 0.0}, {42.0, 24.0}}, title: 'File'
+        Menu, 0x13113bef0, {{0.0, 768.0}, {0.0, 0.0}}
+          MenuItem, 0x13113c030, {{0.0, 768.0}, {0.0, 0.0}}, identifier: 'menuAction:', title: 'New Tab'
+          MenuItem, 0x13113c170, {{0.0, 768.0}, {0.0, 0.0}}, identifier: 'menuAction:', title: 'Open Location…'
+          MenuItem, 0x13113c2b0, {{0.0, 768.0}, {0.0, 0.0}}, identifier: 'menuAction:', title: 'Command Bar…'
+          MenuItem, 0x13113c3f0, {{0.0, 768.0}, {0.0, 0.0}}, title: 'Reopen Closed Tab', Disabled
+          MenuItem, 0x13113c530, {{0.0, 768.0}, {0.0, 0.0}}, Disabled
+          MenuItem, 0x13113c670, {{0.0, 768.0}, {0.0, 0.0}}, identifier: 'menuAction:', title: 'Import from Arc…'
+          MenuItem, 0x13113c7b0, {{0.0, 768.0}, {0.0, 0.0}}, Disabled
+          MenuItem, 0x13113c8f0, {{0.0, 768.0}, {0.0, 0.0}}, identifier: 'menuAction:', title: 'Close Tab'
+          MenuItem, 0x13113ca30, {{0.0, 768.0}, {0.0, 0.0}}, identifier: 'menuAction:', title: 'Close Window'
+          MenuItem, 0x13113cb70, {{0.0, 768.0}, {0.0, 0.0}}, Disabled
+          MenuItem, 0x13113ccb0, {{0.0, 768.0}, {0.0, 0.0}}, identifier: 'menuAction:', title: 'Save Page As…'
+          MenuItem, 0x13113cdf0, {{0.0, 768.0}, {0.0, 0.0}}, identifier: 'menuAction:', title: 'Export as PDF…'
+          MenuItem, 0x13113cf30, {{0.0, 768.0}, {0.0, 0.0}}, Disabled
+          MenuItem, 0x1310438f0, {{0.0, 768.0}, {0.0, 0.0}}, identifier: 'menuAction:', title: 'Page Setup…'
+          MenuItem, 0x131043a30, {{0.0, 768.0}, {0.0, 0.0}}, identifier: 'menuAction:', title: 'Print…'
+      MenuBarItem, 0x131043b70, {{138.0, 0.0}, {44.0, 24.0}}, title: 'Edit'
+        Menu, 0x131043cb0, {{0.0, 768.0}, {0.0, 0.0}}
+          MenuItem, 0x131043df0, {{0.0, 768.0}, {0.0, 0.0}}, identifier: 'undo:', title: 'Undo', Disabled
+          MenuItem, 0x131045ff0, {{0.0, 768.0}, {0.0, 0.0}}, identifier: 'redo:', title: 'Redo', Disabled
+          MenuItem, 0x131046130, {{0.0, 768.0}, {0.0, 0.0}}, Disabled
+          MenuItem, 0x137e6d590, {{0.0, 768.0}, {0.0, 0.0}}, identifier: 'cut:', title: 'Cut'
+          MenuItem, 0x137e6fb00, {{0.0, 768.0}, {0.0, 0.0}}, identifier: 'copy:', title: 'Copy'
+          MenuItem, 0x137e56b40, {{0.0, 768.0}, {0.0, 0.0}}, identifier: 'paste:', title: 'Paste'
+          MenuItem, 0x137e6f530, {{0.0, 768.0}, {0.0, 0.0}}, identifier: 'delete:', title: 'Delete'
+          MenuItem, 0x137e6ed20, {{0.0, 768.0}, {0.0, 0.0}}, identifier: 'selectAll:', title: 'Select All'
+          MenuItem, 0x137e70c20, {{0.0, 768.0}, {0.0, 0.0}}, Disabled
+          MenuItem, 0x137e70d60, {{0.0, 768.0}, {0.0, 0.0}}, identifier: 'menuAction:', title: 'Find…'
+          MenuItem, 0x137e70ea0, {{0.0, 768.0}, {0.0, 0.0}}, identifier: 'menuAction:', title: 'Find Next'
+          MenuItem, 0x137e70fe0, {{0.0, 768.0}, {0.0, 0.0}}, identifier: 'menuAction:', title: 'Find Previous'
+          MenuItem, 0x137e71120, {{0.0, 768.0}, {0.0, 0.0}}, Disabled
+          MenuItem, 0x137e71260, {{0.0, 768.0}, {0.0, 0.0}}, identifier: '_NSMenuItemAutoFillIdentifier', title: 'AutoFill'
+            Menu, 0x137e713a0, {{0.0, 768.0}, {0.0, 0.0}}
+              MenuItem, 0x137e714e0, {{0.0, 768.0}, {0.0, 0.0}}, identifier: '_handleInsertFromContactsCommand:', title: 'Contact…', Disabled
+              MenuItem, 0x137e71620, {{0.0, 768.0}, {0.0, 0.0}}, identifier: '_handleInsertFromPasswordsCommand:', title: 'Passwords…', Disabled
+          MenuItem, 0x137e71760, {{0.0, 768.0}, {0.0, 0.0}}, identifier: 'startDictation:', title: 'Start Dictation…'
+          MenuItem, 0x137e718a0, {{0.0, 768.0}, {0.0, 0.0}}, identifier: 'orderFrontCharacterPalette:', title: 'Emoji & Symbols'
+      MenuBarItem, 0x137e719e0, {{182.0, 0.0}, {50.0, 24.0}}, title: 'View'
+        Menu, 0x137e71b20, {{0.0, 768.0}, {0.0, 0.0}}
+          MenuItem, 0x137e71c60, {{0.0, 768.0}, {0.0, 0.0}}, identifier: 'menuAction:', title: 'Hide Sidebar'
+          MenuItem, 0x137e71da0, {{0.0, 768.0}, {0.0, 0.0}}, Disabled
+          MenuItem, 0x137e71ee0, {{0.0, 768.0}, {0.0, 0.0}}, identifier: 'menuAction:', title: 'Reload Page'
+          MenuItem, 0x137e72020, {{0.0, 768.0}, {0.0, 0.0}}, identifier: 'menuAction:', title: 'Reload Page From Origin'
+          MenuItem, 0x137e72160, {{0.0, 768.0}, {0.0, 0.0}}, identifier: 'menuAction:', title: 'Stop Loading'
+          MenuItem, 0x137e722a0, {{0.0, 768.0}, {0.0, 0.0}}, Disabled
+          MenuItem, 0x137e723e0, {{0.0, 768.0}, {0.0, 0.0}}, identifier: 'menuAction:', title: 'Zoom In'
+          MenuItem, 0x137e72520, {{0.0, 768.0}, {0.0, 0.0}}, identifier: 'menuAction:', title: 'Zoom Out'
+          MenuItem, 0x137e72660, {{0.0, 768.0}, {0.0, 0.0}}, identifier: 'menuAction:', title: 'Actual Size'
+          MenuItem, 0x137e727a0, {{0.0, 768.0}, {0.0, 0.0}}, Disabled
+          MenuItem, 0x137e728e0, {{0.0, 768.0}, {0.0, 0.0}}, identifier: 'menuAction:', title: 'Open Split View'
+          MenuItem, 0x137e72a20, {{0.0, 768.0}, {0.0, 0.0}}, identifier: 'menuAction:', title: 'Picture in Picture'
+          MenuItem, 0x137e72b60, {{0.0, 768.0}, {0.0, 0.0}}, Disabled
+          MenuItem, 0x137e72ca0, {{0.0, 768.0}, {0.0, 0.0}}, title: 'Open Peek as Tab', Disabled
+          MenuItem, 0x137e72de0, {{0.0, 768.0}, {0.0, 0.0}}, title: 'Close Peek', Disabled
+          MenuItem, 0x137e72f20, {{0.0, 768.0}, {0.0, 0.0}}, identifier: 'toggleFullScreen:', title: 'Enter Full Screen'
+      MenuBarItem, 0x137e73060, {{232.0, 0.0}, {64.0, 24.0}}, title: 'History'
+        Menu, 0x137e731a0, {{0.0, 768.0}, {0.0, 0.0}}
+          MenuItem, 0x137e732e0, {{0.0, 768.0}, {0.0, 0.0}}, identifier: 'menuAction:', title: 'Back'
+          MenuItem, 0x137e73420, {{0.0, 768.0}, {0.0, 0.0}}, identifier: 'menuAction:', title: 'Forward'
+          MenuItem, 0x137e73560, {{0.0, 768.0}, {0.0, 0.0}}, Disabled
+          MenuItem, 0x137e736a0, {{0.0, 768.0}, {0.0, 0.0}}, identifier: 'menuAction:', title: 'Show All History'
+          MenuItem, 0x137e737e0, {{0.0, 768.0}, {0.0, 0.0}}, identifier: 'menuAction:', title: 'Show Archived Tabs'
+      MenuBarItem, 0x137e73920, {{296.0, 0.0}, {49.0, 24.0}}, title: 'Tabs'
+        Menu, 0x137e73a60, {{0.0, 768.0}, {0.0, 0.0}}
+          MenuItem, 0x137e73ba0, {{0.0, 768.0}, {0.0, 0.0}}, identifier: 'menuAction:', title: 'Next Tab'
+          MenuItem, 0x137e73ce0, {{0.0, 768.0}, {0.0, 0.0}}, identifier: 'menuAction:', title: 'Previous Tab'
+          MenuItem, 0x137e73e20, {{0.0, 768.0}, {0.0, 0.0}}, identifier: 'menuAction:', title: 'Next Tab (Alternate)'
+          MenuItem, 0x137e73f60, {{0.0, 768.0}, {0.0, 0.0}}, identifier: 'menuAction:', title: 'Previous Tab (Alternate)'
+          MenuItem, 0x137e740a0, {{0.0, 768.0}, {0.0, 0.0}}, Disabled
+          MenuItem, 0x137e741e0, {{0.0, 768.0}, {0.0, 0.0}}, identifier: 'menuAction:', title: 'Pin / Unpin Tab'
+          MenuItem, 0x137e74320, {{0.0, 768.0}, {0.0, 0.0}}, identifier: 'menuAction:', title: 'Back to Pinned URL'
+          MenuItem, 0x137e74460, {{0.0, 768.0}, {0.0, 0.0}}, identifier: 'menuAction:', title: 'Set Pinned URL to This Page'
+          MenuItem, 0x137e745a0, {{0.0, 768.0}, {0.0, 0.0}}, identifier: 'menuAction:', title: 'Copy Link'
+          MenuItem, 0x137e746e0, {{0.0, 768.0}, {0.0, 0.0}}, identifier: 'menuAction:', title: 'Rename Tab…'
+          MenuItem, 0x137e74820, {{0.0, 768.0}, {0.0, 0.0}}, identifier: 'menuAction:', title: 'Add to Favorites'
+          MenuItem, 0x137e74960, {{0.0, 768.0}, {0.0, 0.0}}, Disabled
+          MenuItem, 0x137e74aa0, {{0.0, 768.0}, {0.0, 0.0}}, identifier: 'menuAction:', title: 'Select Tab 1'
+          MenuItem, 0x137e74be0, {{0.0, 768.0}, {0.0, 0.0}}, identifier: 'menuAction:', title: 'Select Tab 2'
+          MenuItem, 0x137e74d20, {{0.0, 768.0}, {0.0, 0.0}}, identifier: 'menuAction:', title: 'Select Tab 3'
+          MenuItem, 0x137e74e60, {{0.0, 768.0}, {0.0, 0.0}}, identifier: 'menuAction:', title: 'Select Tab 4'
+          MenuItem, 0x137e74fa0, {{0.0, 768.0}, {0.0, 0.0}}, identifier: 'menuAction:', title: 'Select Tab 5'
+          MenuItem, 0x137e750e0, {{0.0, 768.0}, {0.0, 0.0}}, identifier: 'menuAction:', title: 'Select Tab 6'
+          MenuItem, 0x137e75220, {{0.0, 768.0}, {0.0, 0.0}}, identifier: 'menuAction:', title: 'Select Tab 7'
+          MenuItem, 0x137e75360, {{0.0, 768.0}, {0.0, 0.0}}, identifier: 'menuAction:', title: 'Select Tab 8'
+          MenuItem, 0x137e754a0, {{0.0, 768.0}, {0.0, 0.0}}, identifier: 'menuAction:', title: 'Select Tab 9'
+      MenuBarItem, 0x137e755e0, {{345.0, 0.0}, {65.0, 24.0}}, title: 'Spaces'
+        Menu, 0x137e75720, {{0.0, 768.0}, {0.0, 0.0}}
+          MenuItem, 0x137e75860, {{0.0, 768.0}, {0.0, 0.0}}, identifier: 'menuAction:', title: 'Switch Space…'
+          MenuItem, 0x137e759a0, {{0.0, 768.0}, {0.0, 0.0}}, identifier: 'menuAction:', title: 'Next Space'
+          MenuItem, 0x137e75ae0, {{0.0, 768.0}, {0.0, 0.0}}, identifier: 'menuAction:', title: 'Previous Space'
+          MenuItem, 0x137e75c20, {{0.0, 768.0}, {0.0, 0.0}}, identifier: 'menuAction:', title: 'New Space…'
+          MenuItem, 0x137e75d60, {{0.0, 768.0}, {0.0, 0.0}}, Disabled
+          MenuItem, 0x137e75ea0, {{0.0, 768.0}, {0.0, 0.0}}, identifier: 'menuAction:', title: 'Personal'
+          MenuItem, 0x137e75fe0, {{0.0, 768.0}, {0.0, 0.0}}, identifier: 'menuAction:', title: 'Work'
+      MenuBarItem, 0x137e76120, {{410.0, 0.0}, {53.0, 24.0}}, title: 'Tools'
+        Menu, 0x137e76260, {{0.0, 768.0}, {0.0, 0.0}}
+          MenuItem, 0x137e763a0, {{0.0, 768.0}, {0.0, 0.0}}, identifier: 'menuAction:', title: 'Morning Briefing'
+          MenuItem, 0x127e19890, {{0.0, 768.0}, {0.0, 0.0}}, identifier: 'menuAction:', title: 'Quick Capture…'
+          MenuItem, 0x127e1e140, {{0.0, 768.0}, {0.0, 0.0}}, title: 'Add Note to This Page…', Disabled
+          MenuItem, 0x127e1cdf0, {{0.0, 768.0}, {0.0, 0.0}}, identifier: 'menuAction:', title: 'Save Page to Reading Queue'
+          MenuItem, 0x127e1c900, {{0.0, 768.0}, {0.0, 0.0}}, Disabled
+          MenuItem, 0x127e1ca40, {{0.0, 768.0}, {0.0, 0.0}}, identifier: 'menuAction:', title: 'Search Open Tabs…'
+          MenuItem, 0x127e1b4e0, {{0.0, 768.0}, {0.0, 0.0}}, title: 'Close Duplicate Tabs…', Disabled
+          MenuItem, 0x127e1b620, {{0.0, 768.0}, {0.0, 0.0}}, identifier: 'menuAction:', title: 'Save Space as Session…'
+      MenuBarItem, 0x127e1b760, {{463.0, 0.0}, {82.0, 24.0}}, title: 'Developer'
+        Menu, 0x127e20800, {{0.0, 768.0}, {0.0, 0.0}}
+          MenuItem, 0x127e20940, {{0.0, 768.0}, {0.0, 0.0}}, title: 'Open Web Inspector', Disabled
+          MenuItem, 0x127e20a80, {{0.0, 768.0}, {0.0, 0.0}}, identifier: 'menuAction:', title: 'View Page Source'
+          MenuItem, 0x127e20d80, {{0.0, 768.0}, {0.0, 0.0}}, identifier: 'menuAction:', title: 'JavaScript Console'
+          MenuItem, 0x127e20ec0, {{0.0, 768.0}, {0.0, 0.0}}, identifier: 'menuAction:', title: 'Navigation Diagnostics'
+          MenuItem, 0x127e21000, {{0.0, 768.0}, {0.0, 0.0}}, identifier: 'menuAction:', title: 'Viewport Tools'
+          MenuItem, 0x127e21140, {{0.0, 768.0}, {0.0, 0.0}}, Disabled
+          MenuItem, 0x127e21280, {{0.0, 768.0}, {0.0, 0.0}}, identifier: 'menuAction:', title: 'Copy Page URL'
+          MenuItem, 0x127e213c0, {{0.0, 768.0}, {0.0, 0.0}}, identifier: 'menuAction:', title: 'Copy Page Title and URL'
+          MenuItem, 0x127e21500, {{0.0, 768.0}, {0.0, 0.0}}, title: 'Clear Data for This Site…', Disabled
+          MenuItem, 0x127e21640, {{0.0, 768.0}, {0.0, 0.0}}, Disabled
+          MenuItem, 0x127e21780, {{0.0, 768.0}, {0.0, 0.0}}, identifier: 'menuAction:', title: 'Developer Mode'
+      MenuBarItem, 0x127e218c0, {{545.0, 0.0}, {69.0, 24.0}}, title: 'Window'
+        Menu, 0x127e21a00, {{0.0, 768.0}, {0.0, 0.0}}
+          MenuItem, 0x127e21b40, {{0.0, 768.0}, {0.0, 0.0}}, identifier: 'performMiniaturize:', title: 'Minimize'
+          MenuItem, 0x127e21c80, {{0.0, 768.0}, {0.0, 0.0}}, identifier: 'miniaturizeAll:', title: 'Minimize All'
+          MenuItem, 0x127e21dc0, {{0.0, 768.0}, {0.0, 0.0}}, identifier: 'performZoom:', title: 'Zoom'
+          MenuItem, 0x127e21f00, {{0.0, 768.0}, {0.0, 0.0}}, identifier: 'zoomAll:', title: 'Zoom All'
+          MenuItem, 0x127e22040, {{0.0, 768.0}, {0.0, 0.0}}, identifier: '_zoomFill:', title: 'Fill'
+          MenuItem, 0x127e22180, {{0.0, 768.0}, {0.0, 0.0}}, identifier: '_zoomCenter:', title: 'Center'
+          MenuItem, 0x127e222c0, {{0.0, 768.0}, {0.0, 0.0}}, Disabled
+          MenuItem, 0x127e22400, {{0.0, 768.0}, {0.0, 0.0}}, title: 'Move & Resize'
+            Menu, 0x127e22540, {{0.0, 768.0}, {0.0, 0.0}}
+              MenuItem, 0x127e22680, {{0.0, 768.0}, {0.0, 0.0}}, title: 'Halves', Disabled
+              MenuItem, 0x127e227c0, {{0.0, 768.0}, {0.0, 0.0}}, identifier: '_zoomLeft:', title: 'Left'
+              MenuItem, 0x127e22900, {{0.0, 768.0}, {0.0, 0.0}}, identifier: '_zoomRight:', title: 'Right'
+              MenuItem, 0x127e22a40, {{0.0, 768.0}, {0.0, 0.0}}, identifier: '_zoomTop:', title: 'Top'
+              MenuItem, 0x127e22c80, {{0.0, 768.0}, {0.0, 0.0}}, identifier: '_zoomBottom:', title: 'Bottom'
+              MenuItem, 0x127e22dc0, {{0.0, 768.0}, {0.0, 0.0}}, Disabled
+              MenuItem, 0x127e22f00, {{0.0, 768.0}, {0.0, 0.0}}, title: 'Quarters', Disabled
+              MenuItem, 0x127e23040, {{0.0, 768.0}, {0.0, 0.0}}, identifier: '_zoomTopLeft:', title: 'Top Left'
+              MenuItem, 0x127e23180, {{0.0, 768.0}, {0.0, 0.0}}, identifier: '_zoomTopRight:', title: 'Top Right'
+              MenuItem, 0x127e232c0, {{0.0, 768.0}, {0.0, 0.0}}, identifier: '_zoomBottomLeft:', title: 'Bottom Left'
+              MenuItem, 0x127e23400, {{0.0, 768.0}, {0.0, 0.0}}, identifier: '_zoomBottomRight:', title: 'Bottom Right'
+              MenuItem, 0x127e23540, {{0.0, 768.0}, {0.0, 0.0}}, Disabled
+              MenuItem, 0x127e23680, {{0.0, 768.0}, {0.0, 0.0}}, title: 'Arrange', Disabled
+              MenuItem, 0x127e237c0, {{0.0, 768.0}, {0.0, 0.0}}, identifier: '_zoomLeftAndRight:', title: 'Left & Right'
+              MenuItem, 0x127e23900, {{0.0, 768.0}, {0.0, 0.0}}, identifier: '_zoomLeftThreeUp:', title: 'Left & Quarters'
+              MenuItem, 0x127e23a40, {{0.0, 768.0}, {0.0, 0.0}}, identifier: '_zoomRightAndLeft:', title: 'Right & Left'
+              MenuItem, 0x127e23b80, {{0.0, 768.0}, {0.0, 0.0}}, identifier: '_zoomRightThreeUp:', title: 'Right & Quarters'
+              MenuItem, 0x127e23cc0, {{0.0, 768.0}, {0.0, 0.0}}, identifier: '_zoomTopAndBottom:', title: 'Top & Bottom'
+              MenuItem, 0x127e23e00, {{0.0, 768.0}, {0.0, 0.0}}, identifier: '_zoomTopThreeUp:', title: 'Top & Quarters'
+              MenuItem, 0x127e23f40, {{0.0, 768.0}, {0.0, 0.0}}, identifier: '_zoomBottomAndTop:', title: 'Bottom & Top'
+              MenuItem, 0x127e24080, {{0.0, 768.0}, {0.0, 0.0}}, identifier: '_zoomBottomThreeUp:', title: 'Bottom & Quarters'
+              MenuItem, 0x127e241c0, {{0.0, 768.0}, {0.0, 0.0}}, identifier: '_zoomQuarters:', title: 'Quarters'
+              MenuItem, 0x127e24300, {{0.0, 768.0}, {0.0, 0.0}}, Disabled
+              MenuItem, 0x127e24440, {{0.0, 768.0}, {0.0, 0.0}}, identifier: '_zoomUntile:', title: 'Return to Previous Size', Disabled
+          MenuItem, 0x127e24580, {{0.0, 768.0}, {0.0, 0.0}}, title: 'Full Screen Tile'
+            Menu, 0x127e246c0, {{0.0, 768.0}, {0.0, 0.0}}
+              MenuItem, 0x127e24800, {{0.0, 768.0}, {0.0, 0.0}}, identifier: '_tileLeft:', title: 'Left of Screen'
+              MenuItem, 0x127e24940, {{0.0, 768.0}, {0.0, 0.0}}, identifier: '_tileRight:', title: 'Right of Screen'
+          MenuItem, 0x127e24a80, {{0.0, 768.0}, {0.0, 0.0}}, Disabled
+          MenuItem, 0x127e24bc0, {{0.0, 768.0}, {0.0, 0.0}}, identifier: '_removeWindowFromStageManagerSet:', title: 'Remove Window from Set', Disabled
+          MenuItem, 0x127e24d00, {{0.0, 768.0}, {0.0, 0.0}}, Disabled
+          MenuItem, 0x127e24e40, {{0.0, 768.0}, {0.0, 0.0}}, identifier: 'menuAction:', title: 'ArcX'
+          MenuItem, 0x127e24f80, {{0.0, 768.0}, {0.0, 0.0}}, identifier: 'menuAction:', title: 'History & Bookmarks'
+          MenuItem, 0x127e250c0, {{0.0, 768.0}, {0.0, 0.0}}, identifier: 'menuAction:', title: 'Tab Memory'
+          MenuItem, 0x127e25200, {{0.0, 768.0}, {0.0, 0.0}}, identifier: 'menuAction:', title: 'Import from Arc'
+          MenuItem, 0x127e25340, {{0.0, 768.0}, {0.0, 0.0}}, Disabled
+          MenuItem, 0x127e25480, {{0.0, 768.0}, {0.0, 0.0}}, identifier: 'arrangeInFront:', title: 'Bring All to Front'
+          MenuItem, 0x127e255c0, {{0.0, 768.0}, {0.0, 0.0}}, identifier: 'alternateArrangeInFront:', title: 'Arrange in Front'
+          MenuItem, 0x127e25700, {{0.0, 768.0}, {0.0, 0.0}}, Disabled
+          MenuItem, 0x127e25840, {{0.0, 768.0}, {0.0, 0.0}}, Disabled
+          MenuItem, 0x127e25980, {{0.0, 768.0}, {0.0, 0.0}}, identifier: 'menuAction:', title: 'Tab Memory (Debug)'
+          MenuItem, 0x127e25ac0, {{0.0, 768.0}, {0.0, 0.0}}, identifier: 'menuAction:', title: 'Import from Arc…'
+          MenuItem, 0x127e25c00, {{0.0, 768.0}, {0.0, 0.0}}, identifier: 'menuAction:', title: 'Add Extension…'
+      MenuBarItem, 0x127e25d40, {{614.0, 0.0}, {48.0, 24.0}}, title: 'Help'
+        Menu, 0x127e25e80, {{0.0, 768.0}, {0.0, 0.0}}
+          MenuItem, 0x127e25fc0, {{0.0, 768.0}, {0.0, 0.0}}, identifier: 'showHelp:', title: 'ArcX Help'
+    TouchBar, 0x127e26100, {{80.0, 0.0}, {685.0, 30.0}}, Disabled
+Path to element:
+ →Application, 0x131041a10, pid: 11260, title: 'ArcX', Disabled
+Query chain:
+ →Find: Target Application 'local.arcx.browser'
+  Output: {
+    Application, 0x127e268a0, pid: 11260, title: 'ArcX', Disabled
+  }
+)

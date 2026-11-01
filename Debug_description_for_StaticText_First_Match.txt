@@ -1,0 +1,5 @@
+Query chain:
+ →Find: Target Application 'local.arcx.browser'
+  ↪︎Find: Descendants matching type StaticText
+    ↪︎Find: Elements matching predicate 'label MATCHES "[0-9]+"'
+      ↪︎Find: First Match
