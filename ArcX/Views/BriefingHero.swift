@@ -63,7 +63,7 @@ struct BriefingHero: View {
     private var clock: some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 8) {
-                Capsule().fill(HUD.accentGradient).frame(width: 22, height: 2)
+                Capsule().fill(HUD.cyan).frame(width: 22, height: 2)
                 Text(HUDFormat.greeting(hour: Calendar.current.component(.hour, from: Date())).uppercased())
                     .font(.system(size: 11, weight: .semibold)).tracking(2).foregroundStyle(HUD.cyan)
             }
@@ -71,7 +71,7 @@ struct BriefingHero: View {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(context.date, format: .dateTime.hour(.twoDigits(amPM: .omitted)).minute())
                         .font(.system(size: 60, weight: .thin)).monospacedDigit()
-                        .foregroundStyle(LinearGradient(colors: [Color.primary, HUD.cyan.opacity(0.85)], startPoint: .top, endPoint: .bottom))
+                        .foregroundStyle(Color.primary)
                     Text(context.date, format: .dateTime.second())
                         .font(HUD.micro(20)).monospacedDigit().foregroundStyle(HUD.cyan.opacity(0.85))
                 }

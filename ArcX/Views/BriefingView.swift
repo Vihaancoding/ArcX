@@ -44,7 +44,6 @@ struct BriefingView: View {
                 }
                 .frame(width: cardWidth, height: cardHeight)
                 .background(Color.white.opacity(0.10))
-                .background(HUDBackdrop())
                 .glass(radius: 30, tint: .white, strength: 1.2)
 
                 // Esc closes it, wherever the keyboard focus is.

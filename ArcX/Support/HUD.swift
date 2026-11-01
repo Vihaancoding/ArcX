@@ -10,7 +10,7 @@ enum HUD {
     static let backdrop = LinearGradient(
         colors: [Color(red: 0.043, green: 0.051, blue: 0.071), Color(red: 0.086, green: 0.106, blue: 0.149)],   // #0B0D12 → #161B26
         startPoint: .top, endPoint: .bottom)
-    static let accentGradient = LinearGradient(colors: [Color(red: 0.36, green: 0.68, blue: 1.0), Color(red: 0.00, green: 0.48, blue: 1.0)], startPoint: .top, endPoint: .bottom)
+    static let accentGradient = LinearGradient(colors: [cyan, cyan], startPoint: .top, endPoint: .bottom)
     static let panel = Color(red: 0.070, green: 0.082, blue: 0.110)
     static let panelRaised = Color(red: 0.098, green: 0.114, blue: 0.150)
     static let line = Color.primary.opacity(0.10)
@@ -36,18 +36,6 @@ enum HUD {
     static let display = Font.system(size: 30, weight: .semibold)
 }
 
-/// A soft wash of light blue over the glass, like Spotlight's. Translucent, so the page shows through. Static.
-struct HUDBackdrop: View {
-    var body: some View {
-        ZStack {
-            RadialGradient(colors: [Color(red: 0.45, green: 0.80, blue: 1.0).opacity(0.38), .clear], center: .topLeading, startRadius: 0, endRadius: 560)
-            RadialGradient(colors: [Color(red: 0.40, green: 0.55, blue: 1.0).opacity(0.28), .clear], center: .bottomTrailing, startRadius: 0, endRadius: 520)
-        }
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
-    }
-}
-
 /// Frosted glass: a material, a faint tint, a light-catching edge and a soft shadow.
 struct Glass: ViewModifier {
     var radius: CGFloat = 16
@@ -62,13 +50,11 @@ struct Glass: ViewModifier {
             .background {
                 ZStack {
                     if frosted { shape.fill(.ultraThinMaterial) }
-                    shape.fill(LinearGradient(colors: [Color.white.opacity(0.07 * strength), Color.white.opacity(0.02 * strength)],
-                                              startPoint: .topLeading, endPoint: .bottomTrailing))
+                    shape.fill(Color.white.opacity(0.05 * strength))
                 }
             }
             .overlay {
-                shape.strokeBorder(LinearGradient(colors: [.white.opacity(0.26), .white.opacity(0.05), .white.opacity(0.10)],
-                                                  startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 0.8)
+                shape.strokeBorder(Color.primary.opacity(0.14), lineWidth: 0.75)
             }
             .clipShape(shape)
             .shadow(color: .black.opacity(0.35), radius: 24, y: 12)
@@ -128,8 +114,7 @@ struct HUDPanel<Content: View, Accessory: View>: View {
             }
             .padding(.horizontal, 16)
             .frame(height: 40)
-            Rectangle().fill(LinearGradient(colors: [.white.opacity(0.0), .white.opacity(0.16), .white.opacity(0.0)],
-                                            startPoint: .leading, endPoint: .trailing)).frame(height: 0.75)
+            Rectangle().fill(HUD.line).frame(height: 0.75)
             content
                 .padding(16)
         }
@@ -160,7 +145,7 @@ struct HUDButtonStyle: ButtonStyle {
             .frame(height: 28)
             .background {
                 if prominent {
-                    Capsule().fill(LinearGradient(colors: [tint, tint.opacity(0.72)], startPoint: .top, endPoint: .bottom))
+                    Capsule().fill(tint)
                         .shadow(color: tint.opacity(0.45), radius: 10, y: 2)
                 } else {
                     Capsule().fill(tint.opacity(configuration.isPressed ? 0.30 : 0.16))
@@ -181,10 +166,9 @@ struct HUDGauge: View {
     var body: some View {
         GeometryReader { proxy in
             ZStack(alignment: .leading) {
-                Capsule().fill(Color.white.opacity(0.12))
-                Capsule().fill(LinearGradient(colors: [color, color.opacity(0.55)], startPoint: .trailing, endPoint: .leading))
+                Capsule().fill(Color.primary.opacity(0.12))
+                Capsule().fill(color)
                     .frame(width: max(4, max(0, min(1, value)) * proxy.size.width))
-                    .shadow(color: color.opacity(0.5), radius: 4)
             }
         }
         .frame(height: 5)
