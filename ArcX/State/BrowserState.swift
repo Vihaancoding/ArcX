@@ -109,6 +109,8 @@ final class BrowserState: ObservableObject {
     @Published var devPanel: DevPanelTab?
     @Published var viewport: ViewportSize?
     @Published var noteDraft: NoteDraft?
+    /// Smart Tidy's last grouping per Space, so tidying unchanged tabs again doesn't ask the model again.
+    var tidyTopicCache: [UUID: (signature: String, named: [(name: String, ids: [UUID])])] = [:]
     @Published var sessionNameDraft: String?
     /// A one-line confirmation shown for a moment ("Saved to Reading Queue").
     @Published var notice: String?
@@ -1514,10 +1516,21 @@ final class BrowserState: ObservableObject {
         let tabs = Array(space.tabs.prefix(TabTopics.maxTabs))
         guard tabs.count >= 3 else { return nil }
         let ids = tabs.map(\.id)
-        let list = TabTopics.prompt(tabs.map { ($0.displayTitle, $0.url?.siteHost ?? "") })
-        guard let text = try? await assistant.complete(system: TabTopics.system, user: list, maxTokens: 500),
-              let groups = TabTopics.parse(text, count: tabs.count),
-              space.tabs.prefix(tabs.count).map(\.id) == ids else { return nil }
+        // The same tabs as last time (same pages and titles, in any order) reuse the last answer: no model call.
+        let signature = tabs.map { "\($0.id)|\($0.displayTitle)|\($0.url?.absoluteString ?? "")" }.sorted().joined(separator: "\n")
+        let groups: [TabTopics.Group]
+        if let cached = tidyTopicCache[space.id], cached.signature == signature {
+            groups = cached.named.map { entry in
+                TabTopics.Group(name: entry.name, indexes: entry.ids.compactMap { ids.firstIndex(of: $0) })
+            }
+        } else {
+            let list = TabTopics.prompt(tabs.map { ($0.displayTitle, $0.url?.siteHost ?? "") })
+            guard let text = try? await assistant.complete(system: TabTopics.system, user: list, maxTokens: 400),
+                  let parsed = TabTopics.parse(text, count: tabs.count),
+                  space.tabs.prefix(tabs.count).map(\.id) == ids else { return nil }
+            groups = parsed
+            tidyTopicCache[space.id] = (signature, parsed.map { (name: $0.name, ids: $0.indexes.map { ids[$0] }) })
+        }
         let ordered = TabTopics.reorder(tabs, groups: groups)
         space.tabs = ordered + space.tabs.dropFirst(tabs.count)
         scheduleSave()

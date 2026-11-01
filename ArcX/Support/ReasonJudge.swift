@@ -45,23 +45,28 @@ struct LocalJudge: ReasonJudging {
         Self.verdict(reason: reason, host: host)
     }
 
-    nonisolated static func verdict(reason: String, host: String) -> GateVerdict {
+    /// A rejection that needs no model: too short, or one of the usual excuses. The AI judges call this
+    /// first, so those never cost a model call.
+    nonisolated static func cheapRejection(reason: String, host: String) -> GateVerdict? {
         let text = reason.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
         let words = text.split(whereSeparator: { $0.isWhitespace }).count
-        if words < 8 { return GateVerdict(approved: false, reply: lines(tooShort, text), usedAI: false) }
+        if words < 8 { return GateVerdict(approved: false, reply: pickLine(tooShort, text), usedAI: false) }
         if let hit = vague.first(where: { text.contains($0) }) {
-            let line = pickLine(excuse, text)
-            return GateVerdict(approved: false, reply: fill(line, ["hit": hit, "host": host]), usedAI: false)
+            return GateVerdict(approved: false, reply: fill(pickLine(excuse, text), ["hit": hit, "host": host]), usedAI: false)
         }
-        if concrete.contains(where: { text.contains($0) }) { return GateVerdict(approved: true, reply: lines(grudging, text), usedAI: false) }
+        return nil
+    }
+
+    nonisolated static func verdict(reason: String, host: String) -> GateVerdict {
+        if let rejection = cheapRejection(reason: reason, host: host) { return rejection }
+        let text = reason.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
+        if concrete.contains(where: { text.contains($0) }) { return GateVerdict(approved: true, reply: pickLine(grudging, text), usedAI: false) }
         return GateVerdict(approved: false, reply: fill(pickLine(unconvincing, text), ["host": host]), usedAI: false)
     }
 
     private nonisolated static func pickLine(_ lines: [String], _ seed: String) -> String {
         lines[seed.unicodeScalars.reduce(0) { ($0 &+ Int($1.value)) % 9973 } % lines.count]
     }
-
-    private nonisolated static func lines(_ lines: [String], _ seed: String) -> String { pickLine(lines, seed) }
 
     /// Replaces {name} placeholders.
     private nonisolated static func fill(_ template: String, _ values: [String: String]) -> String {
@@ -132,6 +137,7 @@ struct ChatJudge: ReasonJudging {
     }
 
     func judge(reason: String, host: String) async -> GateVerdict {
+        if let cheap = LocalJudge.cheapRejection(reason: reason, host: host) { return cheap }
         do {
             guard let request = Self.request(apiKey: apiKey, baseURL: baseURL, model: model, host: host, reason: reason) else {
                 throw URLError(.badURL)
@@ -148,8 +154,8 @@ struct ChatJudge: ReasonJudging {
 
 
 /// Llama on this Mac, through Ollama (a separate app that runs the model). ArcX asks for one short
-/// answer and tells Ollama to unload the model straight away (`keep_alive: 0`), so nothing stays in
-/// memory or uses the CPU between questions. While it answers it still needs a couple of cores for a
+/// answer. Ollama keeps the model loaded for 90 seconds (so several questions in a row don't reload it)
+/// and then unloads it, so nothing stays in memory or uses the CPU for long. While it answers it still needs a couple of cores for a
 /// few seconds, and about 1 GB of memory for the 1B model. Nothing leaves this Mac.
 struct OllamaJudge: ReasonJudging {
     var model = OllamaJudge.defaultModel
@@ -160,18 +166,23 @@ struct OllamaJudge: ReasonJudging {
     }
 
     nonisolated static let defaultModel = "llama3.1:8b"
+    /// Every Ollama request uses the same context size and model: changing either makes Ollama
+    /// reload the model, which is the slowest thing it does.
+    nonisolated static let contextLength = 3072
+    /// Keeps the model loaded briefly, so a burst of questions doesn't reload it each time, then frees the memory.
+    nonisolated static let keepAlive = "90s"
     nonisolated static let endpoint = URL(string: "http://localhost:11434/api/chat")!
 
     nonisolated static func request(model: String, host: String, reason: String) -> URLRequest {
         var request = URLRequest(url: endpoint)
         request.httpMethod = "POST"
-        request.timeoutInterval = 120
+        request.timeoutInterval = 45
         request.setValue("application/json", forHTTPHeaderField: "content-type")
         let body: [String: Any] = [
             "model": model, "stream": false, "format": "json",
-            // Unload right after answering and keep the answer short. Threads are left to Ollama so it answers fast.
-            "keep_alive": 0,
-            "options": ["num_predict": 120, "temperature": 0.8, "num_ctx": 2048],
+            // Short answers; the model stays loaded for a moment, then is unloaded.
+            "keep_alive": keepAlive,
+            "options": ["num_predict": 120, "temperature": 0.8, "num_ctx": contextLength],
             "messages": [["role": "system", "content": ChatJudge.system],
                          ["role": "user", "content": "Site: \(host)\nReason: \(String(reason.prefix(600)))"]]
         ]
@@ -186,6 +197,7 @@ struct OllamaJudge: ReasonJudging {
     }
 
     func judge(reason: String, host: String) async -> GateVerdict {
+        if let cheap = LocalJudge.cheapRejection(reason: reason, host: host) { return cheap }
         do {
             let data = try await transport(Self.request(model: model, host: host, reason: reason))
             guard let parsed = Self.parse(responseData: data) else { throw URLError(.cannotParseResponse) }

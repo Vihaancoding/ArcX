@@ -24,11 +24,11 @@ struct TextAssistant {
         case .ollama(let model):
             var request = URLRequest(url: OllamaJudge.endpoint)
             request.httpMethod = "POST"
-            request.timeoutInterval = 180
+            request.timeoutInterval = 90
             request.setValue("application/json", forHTTPHeaderField: "content-type")
             let body: [String: Any] = [
-                "model": model, "stream": false, "format": "json", "keep_alive": 0,
-                "options": ["num_predict": maxTokens, "temperature": 0.2, "num_ctx": 4096],
+                "model": model, "stream": false, "format": "json", "keep_alive": OllamaJudge.keepAlive,
+                "options": ["num_predict": maxTokens, "temperature": 0.2, "num_ctx": OllamaJudge.contextLength],
                 "messages": [["role": "system", "content": system], ["role": "user", "content": user]]
             ]
             request.httpBody = try? JSONSerialization.data(withJSONObject: body)

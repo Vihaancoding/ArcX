@@ -26,6 +26,8 @@ struct GateView: View {
     @State private var verdict: GateVerdict?
     @State private var judging = false
     @State private var retryAt = Date.distantPast
+    /// The text last sent, so pressing Submit again on the same words doesn't ask again.
+    @State private var lastSubmitted = ""
 
     var body: some View {
         VStack(spacing: DS.Spacing.md) {
@@ -157,7 +159,8 @@ struct GateView: View {
                     TimelineView(.periodic(from: .now, by: 1)) { context in
                         Button(judging ? "Judging…" : "Submit") { submit() }
                             .disabled(judging || context.date < retryAt
-                                      || reason.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                                      || reason.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                                      || reason.trimmingCharacters(in: .whitespacesAndNewlines) == lastSubmitted)
                             .accessibilityIdentifier("gate-submit")
                     }
                 }
@@ -167,6 +170,7 @@ struct GateView: View {
 
     private func submit() {
         let text = reason
+        lastSubmitted = text.trimmingCharacters(in: .whitespacesAndNewlines)
         judging = true
         verdict = nil
         let judge = gate.judge(key: GateKey.load())

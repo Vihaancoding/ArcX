@@ -681,12 +681,17 @@ final class OllamaJudgeTests: XCTestCase {
         let request = OllamaJudge.request(model: "llama3.1:8b", host: "instagram.com", reason: "client invoice")
         XCTAssertEqual(request.url?.host, "localhost")
         let body = try XCTUnwrap(request.httpBody.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] })
-        XCTAssertEqual(body["keep_alive"] as? Int, 0, "the model is unloaded after each answer")
+        XCTAssertEqual(body["keep_alive"] as? String, "90s", "kept briefly so a burst isn't reloaded, then freed")
         XCTAssertEqual(body["stream"] as? Bool, false)
         XCTAssertEqual(body["format"] as? String, "json")
         let options = try XCTUnwrap(body["options"] as? [String: Any])
         XCTAssertLessThanOrEqual(options["num_predict"] as? Int ?? 999, 150, "short answers only")
         XCTAssertNil(options["num_thread"], "threads are left to Ollama")
+        XCTAssertEqual(options["num_ctx"] as? Int, OllamaJudge.contextLength)
+        let tidy = try XCTUnwrap(TextAssistant.request(.ollama(model: "llama3.1:8b"), system: "s", user: "u", maxTokens: 400))
+        let tidyBody = try XCTUnwrap(tidy.httpBody.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] })
+        XCTAssertEqual((tidyBody["options"] as? [String: Any])?["num_ctx"] as? Int, OllamaJudge.contextLength,
+                       "the judge and Tidy share one context size, so the model is never reloaded between them")
         XCTAssertEqual(OllamaJudge.defaultModel, "llama3.1:8b")
         XCTAssertTrue(String(decoding: request.httpBody!, as: UTF8.self).contains("client invoice"))
     }
@@ -746,7 +751,7 @@ final class TabTopicsTests: XCTestCase {
         XCTAssertEqual(TabTopics.prompt(many).split(separator: "\n").count, TabTopics.maxTabs)
         let local = try XCTUnwrap(TextAssistant.request(.ollama(model: "llama3.1:8b"), system: "s", user: "u", maxTokens: 300))
         XCTAssertEqual(local.url?.host, "localhost")
-        XCTAssertTrue(String(decoding: local.httpBody!, as: UTF8.self).contains("\"keep_alive\":0"))
+        XCTAssertTrue(String(decoding: local.httpBody!, as: UTF8.self).contains("\"keep_alive\":\"90s\""))
         XCTAssertNil(TextAssistant.request(.chat(key: "k", baseURL: "http://evil.example/v1", model: "m"), system: "s", user: "u", maxTokens: 10))
         XCTAssertEqual(TextAssistant.text(from: Data(#"{"message":{"content":"hi"}}"#.utf8), backend: .ollama(model: "m")), "hi")
         XCTAssertEqual(TextAssistant.text(from: Data(#"{"choices":[{"message":{"content":"yo"}}]}"#.utf8),
@@ -777,5 +782,50 @@ final class TabTopicsTests: XCTestCase {
         let none = await state.smartTidy(in: space, using: assistant)
         XCTAssertNil(none, "an unreachable model changes nothing")
         XCTAssertEqual(space.tabs.map(\.title), ["Docs", "Mail", "Cart", "Shop", "News"])
+    }
+}
+
+
+@MainActor
+final class ModelCallEconomyTests: XCTestCase {
+    func testObviousRejectionsNeverReachTheModel() async {
+        var calls = 0
+        var judge = OllamaJudge()
+        judge.transport = { _ in calls += 1; return Data() }
+        let short = await judge.judge(reason: "pls", host: "x.com")
+        let excuse = await judge.judge(reason: "I am bored and just want to scroll for a while tonight", host: "x.com")
+        XCTAssertFalse(short.approved); XCTAssertFalse(excuse.approved)
+        XCTAssertEqual(calls, 0, "short and excuse-type reasons are turned down locally")
+
+        var chat = ChatJudge(apiKey: "k")
+        chat.transport = { _ in calls += 1; return Data() }
+        _ = await chat.judge(reason: "idk", host: "x.com")
+        XCTAssertEqual(calls, 0)
+        _ = await judge.judge(reason: "I need to reply to a client message about the invoice deadline today", host: "x.com")
+        XCTAssertEqual(calls, 1, "a reason that might be real is the only thing that costs a call")
+    }
+
+    func testTidyingTheSameTabsAgainDoesNotAskTheModelAgain() async throws {
+        let session = SessionRecord(version: SessionRecord.currentVersion, spaces: [], favorites: [], sidebarVisible: true).normalized()
+        let state = BrowserState(session: session)
+        let space = try XCTUnwrap(state.currentSpace)
+        for (index, title) in ["A", "B", "C", "D"].enumerated() {
+            try XCTUnwrap(state.newTab(url: URL(string: "https://s\(index).example/")!, select: false)).title = title
+        }
+        var calls = 0
+        var assistant = TextAssistant(backend: .ollama(model: "m"))
+        assistant.transport = { _ in
+            calls += 1
+            return Data(#"{"message":{"content":"{\"topics\":[{\"name\":\"One\",\"tabs\":[1,3]},{\"name\":\"Two\",\"tabs\":[2,4]}]}"}}"#.utf8)
+        }
+        let first = await state.smartTidy(in: space, using: assistant)
+        let second = await state.smartTidy(in: space, using: assistant)
+        XCTAssertEqual(calls, 1, "the second tidy reused the first answer")
+        XCTAssertNotNil(first); XCTAssertEqual(first, second)
+        XCTAssertEqual(space.tabs.count, 4)
+
+        try XCTUnwrap(state.newTab(url: URL(string: "https://new.example/")!, select: false)).title = "E"
+        _ = await state.smartTidy(in: space, using: assistant)
+        XCTAssertEqual(calls, 2, "a new tab changes the list, so the model is asked again")
     }
 }
