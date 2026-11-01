@@ -1344,11 +1344,11 @@ final class BrowserState: ObservableObject {
     }
 
     /// The one place a closed tab becomes an Archive entry. Re-closing a tab replaces its earlier
-    /// entry (keyed by tab id), so archive → restore → close never lists it twice. Blank and
-    /// non-web tabs aren't worth recovering, and Favorites are bookmarks, never tabs, so they
+    /// entry (keyed by tab id), so archive → restore → close never lists it twice. Blank tabs
+    /// (no page, or about:blank) aren't worth recovering, and Favorites are bookmarks, never tabs, so they
     /// never come through here.
     func recordClosed(_ tab: BrowserTab, in space: Space, reason: ClosedReason, at date: Date = Date()) {
-        guard let url = tab.url, let scheme = url.scheme, scheme == "http" || scheme == "https" else { return }
+        guard let url = tab.url, let scheme = url.scheme?.lowercased(), scheme != "about" else { return }
         archivedTabs.removeAll { $0.tabID == tab.id }
         archivedTabs.append(ArchivedTab(title: tab.displayTitle, url: url, faviconURL: tab.faviconURL,
                                         spaceName: space.name, archivedAt: date,

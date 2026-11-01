@@ -25,7 +25,7 @@ final class ClosedTabArchiveTests: XCTestCase {
         XCTAssertEqual(entry.tabID, tab.id)
     }
 
-    func testBlankAndNonWebTabsAreNotArchived() throws {
+    func testBlankTabsAreNotArchived() throws {
         let state = makeState()
         let blank = try XCTUnwrap(state.newTab(url: nil, select: false))
         state.closeTab(blank)
