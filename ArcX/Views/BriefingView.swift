@@ -14,26 +14,31 @@ struct BriefingView: View {
 
     var body: some View {
         GeometryReader { proxy in
-            let wide = proxy.size.width >= 900
+            let wide = proxy.size.width >= 720
             ZStack {
                 HUD.background
+                // Two soft pools of light for depth; static, never animated.
+                RadialGradient(colors: [HUD.cyan.opacity(0.10), .clear], center: .topLeading, startRadius: 0, endRadius: 520)
+                RadialGradient(colors: [HUD.violet.opacity(0.08), .clear], center: .bottomTrailing, startRadius: 0, endRadius: 520)
                 HUDGrid()
                 VStack(spacing: 0) {
                     BriefingStatusStrip(focus: focus, limits: limits, screenTime: screenTime)
                     Rectangle().fill(HUD.line).frame(height: 0.5)
                     ScrollView {
-                        Group {
+                        VStack(alignment: .leading, spacing: 22) {
+                            BriefingHero(workspace: workspace, agenda: agenda, focus: focus, limits: limits, screenTime: screenTime)
                             if wide {
-                                HStack(alignment: .top, spacing: 16) {
-                                    VStack(spacing: 16) { primaryColumn }.frame(maxWidth: .infinity)
-                                    VStack(spacing: 16) { secondaryColumn }.frame(width: min(400, proxy.size.width * 0.36))
+                                HStack(alignment: .top, spacing: 14) {
+                                    VStack(spacing: 14) { primaryColumn }.frame(maxWidth: .infinity)
+                                    VStack(spacing: 14) { secondaryColumn }.frame(width: min(380, max(300, proxy.size.width * 0.38)))
                                 }
                             } else {
-                                VStack(spacing: 16) { primaryColumn; secondaryColumn }
+                                VStack(spacing: 14) { primaryColumn; secondaryColumn }
                             }
                         }
                         .frame(maxWidth: 1240)
-                        .padding(20)
+                        .padding(.horizontal, 24)
+                        .padding(.vertical, 18)
                         .frame(maxWidth: .infinity)
                     }
                 }
@@ -105,14 +110,6 @@ private struct BriefingStatusStrip: View {
 
     private func items(compact: Bool) -> some View {
         HStack(spacing: 18) {
-            if !compact {
-                Text(Date(), format: .dateTime.weekday(.wide).day().month(.abbreviated))
-                    .font(HUD.micro(11)).foregroundStyle(HUD.textDim)
-            }
-            TimelineView(.periodic(from: .now, by: 1)) { context in
-                Text(context.date, format: .dateTime.hour().minute().second())
-                    .font(HUD.micro(12)).monospacedDigit().foregroundStyle(HUD.text)
-            }
             if !compact, let space = state.currentSpace {
                 HStack(spacing: 6) {
                     Circle().fill(space.color).frame(width: 7, height: 7)
@@ -200,17 +197,8 @@ private struct BriefingMainPanel: View {
     }
 
     var body: some View {
-        HUDPanel(code: "01", title: "Briefing") {
+        HUDPanel(code: "01", title: "Today") {
             VStack(alignment: .leading, spacing: 18) {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(HUDFormat.greeting(hour: Calendar.current.component(.hour, from: Date())) + ".")
-                        .font(HUD.display).foregroundStyle(HUD.text)
-                    ForEach(summary.lines, id: \.self) { line in
-                        Text(line).font(HUD.body).foregroundStyle(HUD.textDim)
-                    }
-                    Text("SUMMARY · COUNTED ON THIS MAC, NO AI MODEL")
-                        .font(HUD.micro(9)).tracking(0.8).foregroundStyle(HUD.textFaint).padding(.top, 2)
-                }
                 priorities
                 attention
                 HStack(spacing: 8) {

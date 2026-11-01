@@ -106,11 +106,11 @@ struct HUDPanel<Content: View, Accessory: View>: View {
             .frame(height: 34)
             Rectangle().fill(HUD.line).frame(height: 0.5)
             content
-                .padding(14)
+                .padding(16)
         }
-        .background(HUD.panel)
+        .background(LinearGradient(colors: [HUD.panelRaised.opacity(0.9), HUD.panel], startPoint: .top, endPoint: .center))
         .overlay(Rectangle().strokeBorder(HUD.line, lineWidth: 0.5))
-        .overlay(CornerTicks().stroke(accent.opacity(0.55), lineWidth: 0.75))
+        .overlay(alignment: .top) { Rectangle().fill(accent.opacity(0.55)).frame(height: 1) }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(title)
     }
