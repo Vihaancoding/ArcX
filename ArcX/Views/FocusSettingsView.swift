@@ -125,7 +125,7 @@ private struct GateSections: View {
                 .onChange(of: gate.useOllama) { if gate.useOllama { gate.useAI = false } }
             TextField("Llama model", text: $gate.ollamaModel).disabled(!gate.useOllama)
         } header: { Text("The judge") } footer: {
-            Text("Runs locally and nothing leaves your Mac. Install once: `brew install ollama`, then `ollama pull llama3.2:1b`, and keep the Ollama app running. ArcX unloads the model right after each answer, so it uses no memory or CPU between questions. While answering it still needs about 1 GB of memory and a couple of CPU cores for a few seconds, and a 1B model is not very sharp. If Ollama isn't running, the built-in judge decides.")
+            Text("Runs locally and nothing leaves your Mac. Install once: `brew install ollama`, then `ollama pull llama3.1:8b`, and keep the Ollama app running. ArcX unloads the model right after each answer, so it uses no memory or CPU between questions. While answering it uses several CPU cores for a few seconds and about 6 GB of memory for the 8B model, released afterwards; loading it each time adds a few seconds. For a lighter model try llama3.2:3b, for a sharper one a larger model. If Ollama isn't running, the built-in judge decides.")
                 .font(.caption).foregroundStyle(.secondary)
         }
 

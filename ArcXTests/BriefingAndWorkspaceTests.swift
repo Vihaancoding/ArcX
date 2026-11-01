@@ -678,7 +678,7 @@ final class ReasonJudgeTests: XCTestCase {
 
 final class OllamaJudgeTests: XCTestCase {
     func testRequestIsLocalShortAndUnloadsTheModelRightAfter() throws {
-        let request = OllamaJudge.request(model: "llama3.2:1b", host: "instagram.com", reason: "client invoice")
+        let request = OllamaJudge.request(model: "llama3.1:8b", host: "instagram.com", reason: "client invoice")
         XCTAssertEqual(request.url?.host, "localhost")
         let body = try XCTUnwrap(request.httpBody.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] })
         XCTAssertEqual(body["keep_alive"] as? Int, 0, "the model is unloaded after each answer")
@@ -686,7 +686,8 @@ final class OllamaJudgeTests: XCTestCase {
         XCTAssertEqual(body["format"] as? String, "json")
         let options = try XCTUnwrap(body["options"] as? [String: Any])
         XCTAssertLessThanOrEqual(options["num_predict"] as? Int ?? 999, 150, "short answers only")
-        XCTAssertLessThanOrEqual(options["num_thread"] as? Int ?? 99, 2, "a couple of cores at most")
+        XCTAssertNil(options["num_thread"], "threads are left to Ollama")
+        XCTAssertEqual(OllamaJudge.defaultModel, "llama3.1:8b")
         XCTAssertTrue(String(decoding: request.httpBody!, as: UTF8.self).contains("client invoice"))
     }
 

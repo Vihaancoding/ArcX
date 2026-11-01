@@ -159,19 +159,19 @@ struct OllamaJudge: ReasonJudging {
         return data
     }
 
-    nonisolated static let defaultModel = "llama3.2:1b"
+    nonisolated static let defaultModel = "llama3.1:8b"
     nonisolated static let endpoint = URL(string: "http://localhost:11434/api/chat")!
 
     nonisolated static func request(model: String, host: String, reason: String) -> URLRequest {
         var request = URLRequest(url: endpoint)
         request.httpMethod = "POST"
-        request.timeoutInterval = 60
+        request.timeoutInterval = 120
         request.setValue("application/json", forHTTPHeaderField: "content-type")
         let body: [String: Any] = [
             "model": model, "stream": false, "format": "json",
-            // Unload right after answering; keep the answer short and the thread count low.
+            // Unload right after answering and keep the answer short. Threads are left to Ollama so it answers fast.
             "keep_alive": 0,
-            "options": ["num_predict": 120, "temperature": 0.8, "num_thread": 2, "num_ctx": 1024],
+            "options": ["num_predict": 120, "temperature": 0.8, "num_ctx": 2048],
             "messages": [["role": "system", "content": ChatJudge.system],
                          ["role": "user", "content": "Site: \(host)\nReason: \(String(reason.prefix(600)))"]]
         ]
