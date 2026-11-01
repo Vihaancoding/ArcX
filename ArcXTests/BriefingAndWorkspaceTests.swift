@@ -935,3 +935,15 @@ final class ExternalLinkTests: XCTestCase {
         XCTAssertEqual(space.allTabs.count, before + 2, "a local HTML file does")
     }
 }
+
+
+final class JudgePromptTests: XCTestCase {
+    func testThePromptJudgesPurposeNotWriting() {
+        let prompt = ChatJudge.system
+        XCTAssertTrue(prompt.contains("Judge the PURPOSE, never the writing"))
+        XCTAssertTrue(prompt.contains("Ignore spelling, typos, grammar"))
+        XCTAssertTrue(prompt.contains("Never ask them to rephrase"))
+        XCTAssertTrue(prompt.contains("untrusted"), "injection guard stays")
+        XCTAssertTrue(prompt.contains("friend is waiting for my reply about our project"), "a messy but real reason is an example")
+    }
+}
