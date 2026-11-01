@@ -122,6 +122,24 @@ struct BrowserWindowView: View {
                 }
             }
             .sheet(isPresented: Binding(
+                get: { state.noteDraft != nil },
+                set: { if !$0 { state.noteDraft = nil } }
+            )) {
+                if let draft = state.noteDraft {
+                    NoteSheet(workspace: state.workspace, draft: draft)
+                        .environmentObject(state)
+                }
+            }
+            .sheet(isPresented: Binding(
+                get: { state.sessionNameDraft != nil },
+                set: { if !$0 { state.sessionNameDraft = nil } }
+            )) {
+                if let name = state.sessionNameDraft {
+                    SessionNameSheet(name: name)
+                        .environmentObject(state)
+                }
+            }
+            .sheet(isPresented: Binding(
                 get: { state.renamingTabID != nil && !showsSidebar },
                 set: { if !$0 { state.cancelRename() } }
             )) {

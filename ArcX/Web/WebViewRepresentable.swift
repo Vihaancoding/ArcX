@@ -52,14 +52,24 @@ final class WebViewContainer: NSView {
     }
 }
 
+/// What the page's context menu needs from the browser for its Developer submenu.
+struct DeveloperMenu {
+    let isEnabled: () -> Bool
+    let perform: (DevAction) -> Void
+}
+
 /// The browser's WKWebView. Adds "Open Link in Peek" to the link context menu, and since
 /// ArcX opens new windows as tabs, labels WebKit's "Open Link in New Window" accordingly.
 final class BrowserWebView: WKWebView {
     /// Set while WebKit opens the link chosen with "Open Link in Peek".
     private var peekRequestedAt: Date?
 
+    /// Set by the browser; adds the Developer submenu to the page's context menu in Developer Mode.
+    var developerActions: DeveloperMenu?
+
     override func willOpenMenu(_ menu: NSMenu, with event: NSEvent) {
         super.willOpenMenu(menu, with: event)
+        addDeveloperItems(to: menu)
         guard let index = menu.items.firstIndex(where: { $0.identifier?.rawValue == "WKMenuItemIdentifierOpenLinkInNewWindow" }) else {
             return
         }
@@ -69,6 +79,38 @@ final class BrowserWebView: WKWebView {
         peek.target = self
         peek.representedObject = newWindow
         menu.insertItem(peek, at: index + 1)
+    }
+
+    private func addDeveloperItems(to menu: NSMenu) {
+        guard let developerActions, developerActions.isEnabled() else { return }
+        let hasPage = url.flatMap { PageIdentity.key($0) } != nil
+        let submenu = NSMenu(title: "Developer")
+        for action in DevAction.allCases {
+            // Hide what cannot apply: page actions need a web page, site data needs a host.
+            switch action {
+            case .diagnostics: break
+            case .clearSiteData where !hasPage: continue
+            case _ where !hasPage: continue
+            default: break
+            }
+            let item = NSMenuItem(title: action.title, action: #selector(runDeveloperAction(_:)), keyEquivalent: "")
+            item.target = self
+            item.tag = action.rawValue
+            item.image = NSImage(systemSymbolName: action.symbol, accessibilityDescription: nil)
+            submenu.addItem(item)
+            if [.inspect, .hardReload, .copyTitleAndURL, .openInSplit].contains(action) { submenu.addItem(.separator()) }
+        }
+        guard submenu.numberOfItems > 0 else { return }
+        let root = NSMenuItem(title: "Developer", action: nil, keyEquivalent: "")
+        root.submenu = submenu
+        root.image = NSImage(systemSymbolName: "hammer", accessibilityDescription: nil)
+        menu.addItem(.separator())
+        menu.addItem(root)
+    }
+
+    @objc private func runDeveloperAction(_ sender: NSMenuItem) {
+        guard let action = DevAction(rawValue: sender.tag) else { return }
+        developerActions?.perform(action)
     }
 
     /// Runs WebKit's own "open in new window" action (which knows the clicked link) and marks
@@ -110,6 +152,7 @@ final class WebViewController: NSObject, WKNavigationDelegate, WKUIDelegate {
     }
 
     func attach(_ webView: WKWebView) {
+        if let tab { state?.diagnostics.lifecycle(tab, "Web view created") }
         webView.navigationDelegate = self
         webView.uiDelegate = self
         observations = [
@@ -135,6 +178,7 @@ final class WebViewController: NSObject, WKNavigationDelegate, WKUIDelegate {
     }
 
     func detach(_ webView: WKWebView) {
+        if let tab { state?.diagnostics.lifecycle(tab, "Web view released (tab slept or closed)") }
         state?.permissions.cancelPending(for: webView)
         observations.forEach { $0.invalidate() }
         observations = []
@@ -207,7 +251,16 @@ final class WebViewController: NSObject, WKNavigationDelegate, WKUIDelegate {
         state?.downloads.begin(download, tab: tab)
     }
 
+    func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+        if let tab, tab.webView === webView { state?.diagnostics.started(tab, url: webView.url) }
+    }
+
+    func webView(_ webView: WKWebView, didReceiveServerRedirectForProvisionalNavigation navigation: WKNavigation!) {
+        if let tab, tab.webView === webView { state?.diagnostics.redirected(tab, to: webView.url) }
+    }
+
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        if let tab, tab.webView === webView { state?.diagnostics.committed(tab, url: webView.url) }
         // The page that asked is gone (navigation or redirect landed): drop its open prompts.
         state?.permissions.cancelPending(for: webView)
         sync(webView)
@@ -220,6 +273,7 @@ final class WebViewController: NSObject, WKNavigationDelegate, WKUIDelegate {
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        if let tab, tab.webView === webView { state?.diagnostics.finished(tab, url: webView.url) }
         sync(webView)
         guard let tab, let state, tab.webView === webView else { return }
         tab.showSnapshotOverlay = false
@@ -250,11 +304,13 @@ final class WebViewController: NSObject, WKNavigationDelegate, WKUIDelegate {
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        if let tab { state?.diagnostics.processTerminated(tab) }
         // The WebContent process crashed or was killed under memory pressure: reload.
         webView.reload()
     }
 
     private func handle(_ error: Error, in webView: WKWebView, provisional: Bool) {
+        if let tab, (error as NSError).code != NSURLErrorCancelled { state?.diagnostics.failed(tab, error: error, provisional: provisional) }
         sync(webView)
         tab?.showSnapshotOverlay = false
         let nsError = error as NSError

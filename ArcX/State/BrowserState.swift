@@ -6,6 +6,8 @@ import UniformTypeIdentifiers
 enum CommandBarScope {
     case all
     case spaces
+    /// Search the open tabs of every Space in this profile.
+    case tabs
 }
 
 struct ClosedTab {
@@ -94,6 +96,22 @@ final class BrowserState: ObservableObject {
     /// ArcX's saved per-site permission choices, keyed by profile and origin.
     let sitePermissions = SitePermissionStore(persists: !UITestSupport.isActive)
     @Published var showingSitePermissions = false
+
+    // Morning Briefing, notes, capture and developer tools (see BrowserState+Workspace.swift).
+    let briefing = BriefingSettings(defaults: BrowserState.preferences)
+    private(set) lazy var workspace = WorkspaceStore(
+        fileURL: persists ? Persistence.directory.appendingPathComponent("workspace.json") : nil)
+    let feeds = FeedService()
+    let agenda = DayAgenda()
+    let diagnostics = NavigationDiagnostics()
+    @Published var briefingVisible = false
+    @Published var devPanel: DevPanelTab?
+    @Published var viewport: ViewportSize?
+    @Published var noteDraft: NoteDraft?
+    @Published var sessionNameDraft: String?
+    /// A one-line confirmation shown for a moment ("Saved to Reading Queue").
+    @Published var notice: String?
+    var noticeTask: Task<Void, Never>?
     /// UI tests only: the PerfProbe summary, read through the accessibility tree.
     @Published private(set) var perfSummary = ""
     @Published private(set) var tidyFeedback: String?
@@ -225,6 +243,7 @@ final class BrowserState: ObservableObject {
             Task { @MainActor in ScreenTimeReminder.post(total: total) }
         }
         screenTimeTracker.start()
+        launchBriefingIfDue()
         swipe.start()
         startDragEndMonitor()
         Task {
@@ -527,7 +546,12 @@ final class BrowserState: ObservableObject {
         let webView = BrowserWebView(frame: .zero, configuration: configuration)
         webView.allowsBackForwardNavigationGestures = true
         webView.allowsMagnification = true
-        webView.isInspectable = true
+        webView.isInspectable = briefing.developerMode
+        webView.developerActions = DeveloperMenu(isEnabled: { [weak self] in self?.briefing.developerMode ?? false },
+                                                 perform: { [weak self, weak webView] action in
+            guard let self, let webView else { return }
+            self.perform(action, webView: webView)
+        })
         return webView
     }
 
@@ -1635,10 +1659,10 @@ final class BrowserState: ObservableObject {
         scheduleSave()
     }
 
-    func showCommandBar(newTab: Bool, scope: CommandBarScope = .all) {
+    func showCommandBar(newTab: Bool, scope: CommandBarScope = .all, text: String? = nil) {
         commandBarScope = scope
         commandBarOpensNewTab = newTab || selectedTab == nil
-        commandBarInitialText = (commandBarOpensNewTab || scope == .spaces) ? "" : (selectedTab?.url?.absoluteString ?? "")
+        commandBarInitialText = text ?? ((commandBarOpensNewTab || scope != .all) ? "" : (selectedTab?.url?.absoluteString ?? ""))
         commandBarToken = UUID()
         commandBarVisible = true
     }

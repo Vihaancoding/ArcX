@@ -40,7 +40,7 @@ struct CommandBarView: View {
 
             VStack(spacing: 0) {
                 HStack(spacing: DS.Spacing.sm) {
-                    Image(systemName: scope == .spaces ? "square.stack" : "magnifyingglass")
+                    Image(systemName: scope == .spaces ? "square.stack" : (scope == .tabs ? "rectangle.stack" : "magnifyingglass"))
                         .font(.system(size: DS.Icon.toolbar + 3, weight: .regular))
                         .foregroundStyle(DS.Palette.textTertiary)
                     TextField(placeholder, text: $text)
@@ -112,11 +112,11 @@ struct CommandBarView: View {
                             }
                         }
                     }
-                } else if scope == .spaces {
+                } else if scope == .spaces || scope == .tabs {
                     Rectangle()
                         .fill(DS.Palette.hairline)
                         .frame(height: 0.5)
-                    Text("No matching spaces")
+                    Text(scope == .tabs ? "No matching tabs" : "No matching spaces")
                         .font(DS.Font.body)
                         .foregroundStyle(DS.Palette.textSecondary)
                         .frame(maxWidth: .infinity)
@@ -140,7 +140,8 @@ struct CommandBarView: View {
     private var placeholder: String {
         switch scope {
         case .spaces: return "Switch to space…"
-        case .all: return opensNewTab ? "Search \(SearchEngine.current.name) or enter website" : "Go to website, search or run a command"
+        case .tabs: return "Search open tabs in every Space…"
+        case .all: return opensNewTab ? "Search \(SearchEngine.current.name), enter website, or + to capture" : "Go to website, search or run a command"
         }
     }
 
@@ -180,6 +181,31 @@ struct CommandBarView: View {
                 .filter { !$0.items.isEmpty }
         }
 
+        if scope == .tabs {
+            let hits = TabTools.search(query, in: state.spaces, profileID: state.currentProfileID, limit: 50)
+            return [CommandResultGroup(section: .tabs, items: hits.map { tabItem($0.tab) })].filter { !$0.items.isEmpty }
+        }
+
+        // "+ buy milk" captures instead of searching: the kind is one Return away.
+        if query.hasPrefix("+") {
+            let body = String(query.dropFirst()).trimmingCharacters(in: .whitespacesAndNewlines)
+            let kinds: [CaptureItem.Kind] = [.priority, .task, .note, .link]
+            return [CommandResultGroup(section: .capture, items: kinds.map { kind in
+                let title: String
+                switch kind {
+                case .priority: title = body.isEmpty ? "Capture a priority…" : "Priority: \(body)"
+                case .task: title = body.isEmpty ? "Capture a task…" : "Task: \(body)"
+                case .note: title = body.isEmpty ? "Capture a note…" : "Note: \(body)"
+                case .link: title = body.isEmpty ? "Save the current page to read later" : "Read later: \(body)"
+                }
+                return CommandItem(id: "capture:\(kind.rawValue)", section: .capture, title: title,
+                                   subtitle: kind == .link ? "Reading Queue" : "Quick Capture", icon: kind.symbol,
+                                   kind: .run {
+                    if kind == .link, body.isEmpty { state.saveCurrentPageToReadingQueue() } else { state.quickCapture(kind, text: body) }
+                })
+            })]
+        }
+
         var groups: [CommandResultGroup] = []
         var seenURLs = Set<String>()
 
@@ -210,7 +236,7 @@ struct CommandBarView: View {
                                   kind: .open(URLParser.searchURL(for: query)))
 
         // Open tabs, all spaces.
-        let tabs = Array(state.allTabs.filter { matches($0.displayTitle, $0.url) }.prefix(6))
+        let tabs = TabTools.search(query, in: state.spaces, profileID: state.currentProfileID, limit: 6).map(\.tab)
         tabs.forEach { if let url = $0.url { seenURLs.insert(url.absoluteString) } }
 
         // This space's favorites, which open in the current tab like a click on them.
@@ -258,11 +284,40 @@ struct CommandBarView: View {
         groups.append(CommandResultGroup(section: .spaces, items: spaceItems(matching: needle, includeCurrent: false)))
         groups.append(CommandResultGroup(section: .bookmarks, items: bookmarkItems))
         groups.append(CommandResultGroup(section: .history, items: past))
-        groups.append(CommandResultGroup(section: .commands, items: Array(commandItems(matching: needle).prefix(6))))
+        groups.append(CommandResultGroup(section: .notes, items: noteItems(matching: query)))
+        groups.append(CommandResultGroup(section: .reading, items: readingItems(matching: query)))
+        groups.append(CommandResultGroup(section: .captured, items: capturedItems(matching: query)))
+        groups.append(CommandResultGroup(section: .commands, items: Array(commandItems(matching: needle).prefix(8))))
         if strongMatch {
             groups.append(CommandResultGroup(section: .web, items: [webItem]))
         }
         return groups.filter { !$0.items.isEmpty }
+    }
+
+    private func noteItems(matching query: String) -> [CommandItem] {
+        state.workspace.searchNotes(query, profileID: state.currentProfileID, limit: 3).map { note in
+            CommandItem(id: "note:\(note.id)", section: .notes, title: note.text.split(separator: "\n").first.map(String.init) ?? note.text,
+                        subtitle: note.pageTitle, icon: "note.text", trailing: "Open Page",
+                        kind: .run { state.openSaved(note.url) })
+        }
+    }
+
+    private func readingItems(matching query: String) -> [CommandItem] {
+        state.workspace.readingQueue(profileID: state.currentProfileID, query: query)
+            .filter { !$0.isCompleted }.prefix(3).map { item in
+                CommandItem(id: "read:\(item.id)", section: .reading, title: item.title, subtitle: item.source,
+                            pageURL: item.url, trailing: "Open",
+                            kind: .run { state.openSaved(item.url) })
+            }
+    }
+
+    private func capturedItems(matching query: String) -> [CommandItem] {
+        state.workspace.captures(profileID: state.currentProfileID, query: query)
+            .filter { $0.kind != .link }.prefix(3).map { item in
+                CommandItem(id: "cap:\(item.id)", section: .captured, title: item.text, subtitle: item.kind.label,
+                            icon: item.kind.symbol, trailing: "Show in Briefing",
+                            kind: .run { state.showBriefing() })
+            }
     }
 
     private func tabItem(_ tab: BrowserTab) -> CommandItem {
@@ -355,6 +410,63 @@ struct CommandBarView: View {
                 state.reloadFromOrigin()
             }
         }
+        if state.briefing.enabled {
+            add("Morning Briefing", "scope", "⇧⌘B", keywords: "briefing dashboard today hud start day command center") {
+                state.showBriefing()
+            }
+        }
+        add("Quick Capture…", "plus.circle", nil, keywords: "capture save note task priority idea inbox +") {
+            Task { @MainActor in state.showCommandBar(newTab: true, text: "+ ") }
+        }
+        add("Capture This Page", "tray.and.arrow.down", nil, keywords: "capture save page link inbox", enabled: tab?.url != nil) {
+            state.capturePage()
+        }
+        add("Save Page to Reading Queue", "book", nil, keywords: "read later reading list queue", enabled: tab?.url != nil) {
+            state.saveCurrentPageToReadingQueue()
+        }
+        add("Add Note to This Page…", "note.text.badge.plus", nil, keywords: "annotate annotation comment memo", enabled: tab?.url != nil) {
+            state.beginNote()
+        }
+        add("Search Open Tabs…", "rectangle.stack", "⇧⌘A", keywords: "find tab across spaces switch") { state.showTabSearch() }
+        add("Close Duplicate Tabs…", "square.on.square.dashed", nil, keywords: "duplicates same tidy dedupe",
+            enabled: !state.duplicateTabGroups().isEmpty) {
+            state.confirmCloseDuplicates()
+        }
+        add("Save Space as Session…", "square.stack.3d.up", nil, keywords: "session save tabs group workspace",
+            enabled: state.currentSpace != nil) {
+            state.sessionNameDraft = state.currentSpace?.name ?? ""
+        }
+        for session in state.workspace.sessions(profileID: state.currentProfileID).prefix(5) {
+            add("Restore Session: \(session.name)", "arrow.uturn.forward.square", nil, keywords: "session restore reopen") {
+                state.restoreSession(session)
+            }
+        }
+        if state.briefing.developerMode {
+            add("Open Web Inspector", "scope", "⌥⌘I", keywords: "developer devtools inspect element debug", enabled: tab != nil) {
+                state.perform(.inspect)
+            }
+            add("View Page Source", "chevron.left.forwardslash.chevron.right", "⌥⌘U", keywords: "developer html source", enabled: tab != nil) {
+                state.perform(.viewSource)
+            }
+            add("JavaScript Console", "terminal", "⌥⌘J", keywords: "developer console javascript run script", enabled: tab != nil) {
+                state.openDevPanel(.console)
+            }
+            add("Navigation Diagnostics", "waveform.path.ecg", "⌥⌘L", keywords: "developer diagnostics navigation redirects errors log") {
+                state.openDevPanel(.diagnostics)
+            }
+            add("Viewport Tools", "rectangle.dashed", "⌥⌘V", keywords: "developer responsive viewport mobile tablet size resize", enabled: tab != nil) {
+                state.openDevPanel(.viewport)
+            }
+            add("Hard Reload", "arrow.clockwise.circle", nil, keywords: "developer reload cache bypass", enabled: tab != nil) {
+                state.perform(.hardReload)
+            }
+            add("Copy Page Title and URL", "doc.on.doc", nil, keywords: "developer copy markdown link", enabled: tab != nil) {
+                state.perform(.copyTitleAndURL)
+            }
+            add("Clear Data for This Site…", "trash", nil, keywords: "developer clear cookies storage cache site data", enabled: tab?.url?.host() != nil) {
+                state.perform(.clearSiteData)
+            }
+        }
         add("Add Extension…", "puzzlepiece.extension", nil, keywords: "install chrome safari plugin addon") {
             state.extensions.chooseAndInstall()
         }
@@ -402,6 +514,10 @@ struct CommandItem: Identifiable {
         case bookmarks = "Bookmarks"
         case history = "History"
         case commands = "Actions"
+        case capture = "Quick Capture"
+        case notes = "Notes"
+        case reading = "Reading Queue"
+        case captured = "Captured"
     }
 
     enum Kind {

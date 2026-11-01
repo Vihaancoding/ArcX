@@ -28,12 +28,15 @@ enum SiteRules {
 final class FocusMode: ObservableObject {
     nonisolated static let activeKey = "focusActive"
     nonisolated static let endsAtKey = "focusEndsAt"
+    nonisolated static let startedAtKey = "focusStartedAt"
     nonisolated static let domainsKey = "focusBlockedDomains"
     nonisolated static let blocksSitesKey = "focusBlocksSites"
     nonisolated static let silencesKey = "focusSilencesNotifications"
 
     @Published private(set) var isOn: Bool
     @Published private(set) var endsAt: Date?
+    /// When the session began, so a timed session can show how far along it is.
+    @Published private(set) var startedAt: Date?
     @Published private(set) var blockedDomains: [String]
     @Published var blocksSites: Bool { didSet { defaults.set(blocksSites, forKey: Self.blocksSitesKey) } }
     /// Website notifications are held back (not shown) while Focus is on.
@@ -47,6 +50,7 @@ final class FocusMode: ObservableObject {
         self.defaults = defaults
         isOn = defaults.bool(forKey: Self.activeKey)
         endsAt = defaults.object(forKey: Self.endsAtKey) as? Date
+        startedAt = defaults.object(forKey: Self.startedAtKey) as? Date
         blockedDomains = defaults.stringArray(forKey: Self.domainsKey) ?? []
         blocksSites = defaults.object(forKey: Self.blocksSitesKey) as? Bool ?? true
         silencesNotifications = defaults.object(forKey: Self.silencesKey) as? Bool ?? true
@@ -65,8 +69,15 @@ final class FocusMode: ObservableObject {
         return endsAt.timeIntervalSince(now)
     }
 
+    /// 0…1 through a timed session; nil for an open-ended one or when Focus is off.
+    func progress(at now: Date = Date()) -> Double? {
+        guard isActive(at: now), let startedAt, let endsAt, endsAt > startedAt else { return nil }
+        return min(1, max(0, now.timeIntervalSince(startedAt) / endsAt.timeIntervalSince(startedAt)))
+    }
+
     func start(minutes: Int?, now: Date = Date()) {
         isOn = true
+        startedAt = now
         endsAt = minutes.map { now.addingTimeInterval(TimeInterval($0) * 60) }
         allowedUntil = [:]
         persist()
@@ -75,6 +86,7 @@ final class FocusMode: ObservableObject {
     func end() {
         isOn = false
         endsAt = nil
+        startedAt = nil
         allowedUntil = [:]
         persist()
     }
@@ -115,6 +127,7 @@ final class FocusMode: ObservableObject {
     private func persist() {
         defaults.set(isOn, forKey: Self.activeKey)
         defaults.set(endsAt, forKey: Self.endsAtKey)
+        defaults.set(startedAt, forKey: Self.startedAtKey)
         defaults.set(blockedDomains, forKey: Self.domainsKey)
     }
 }

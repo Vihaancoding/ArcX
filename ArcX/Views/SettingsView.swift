@@ -20,6 +20,10 @@ struct SettingsView: View {
                 .tabItem { Label("Screen Time", systemImage: "hourglass") }
             FocusSettingsView()
                 .tabItem { Label("Focus", systemImage: "scope") }
+            BriefingSettingsView()
+                .tabItem { Label("Briefing", systemImage: "sun.horizon") }
+            DeveloperSettingsView()
+                .tabItem { Label("Developer", systemImage: "hammer") }
         }
         .frame(width: 560, height: 560)
     }

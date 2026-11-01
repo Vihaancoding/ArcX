@@ -461,6 +461,28 @@ struct SiteControlsMenu: View {
                 Label("Site Permissions…", systemImage: "hand.raised")
             }
             .disabled(state.siteOrigin(of: state.selectedTab) == nil)
+            Divider()
+            if state.briefing.enabled {
+                Button { state.showBriefing() } label: { Label("Morning Briefing", systemImage: "scope") }
+            }
+            Button { state.saveCurrentPageToReadingQueue() } label: { Label("Save to Reading Queue", systemImage: "book") }
+                .disabled(state.selectedTab?.url == nil)
+            Button { state.beginNote() } label: { Label("Add Note to This Page…", systemImage: "note.text.badge.plus") }
+                .disabled(PageIdentity.key(state.selectedTab?.url) == nil)
+            if state.briefing.developerMode {
+                Menu {
+                    ForEach(DevAction.allCases, id: \.rawValue) { action in
+                        Button { state.perform(action) } label: { Label(action.title, systemImage: action.symbol) }
+                            .disabled(state.selectedTab?.url == nil && action != .diagnostics)
+                    }
+                    Divider()
+                    Button("JavaScript Console") { state.openDevPanel(.console) }
+                    Button("Viewport Tools") { state.openDevPanel(.viewport) }
+                } label: {
+                    Label("Developer", systemImage: "hammer")
+                }
+            }
+            Divider()
             Button {
                 state.historySection = .history
                 openWindow(id: "history")

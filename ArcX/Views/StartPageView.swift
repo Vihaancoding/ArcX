@@ -60,6 +60,24 @@ struct StartPageView: View {
                 .padding(.top, DS.Spacing.lg)
             }
 
+            if state.briefing.enabled {
+                Button {
+                    state.showBriefing()
+                } label: {
+                    Label("Morning Briefing", systemImage: "scope")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(DS.Palette.textSecondary)
+                        .padding(.horizontal, DS.Spacing.sm)
+                        .frame(height: 28)
+                        .background(Capsule().fill(DS.Palette.fill))
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .padding(.top, DS.Spacing.md)
+                .help("Your day at a glance  ⇧⌘B")
+                .accessibilityIdentifier("start-briefing")
+            }
+
             Spacer(minLength: DS.Spacing.xxl)
 
             destinations
