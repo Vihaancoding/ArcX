@@ -520,7 +520,8 @@ final class BriefingInsightsTests: XCTestCase {
         XCTAssertNil(BriefingInsights.readNext([done]))
 
         var calendar = Calendar(identifier: .gregorian); calendar.timeZone = TimeZone(identifier: "UTC")!
-        let noon = Date(timeIntervalSince1970: 1_800_000_000 - 1_800_000_000 % 86_400 + 43_200)
+        let base: Int = 1_800_000_000 - 1_800_000_000 % 86_400 + 43_200
+        let noon = Date(timeIntervalSince1970: TimeInterval(base))
         XCTAssertNil(BriefingInsights.carryOver(since: noon, now: noon.addingTimeInterval(3_600), calendar: calendar))
         XCTAssertEqual(BriefingInsights.carryOver(since: noon.addingTimeInterval(-86_400), now: noon, calendar: calendar), "From yesterday")
         XCTAssertEqual(BriefingInsights.carryOver(since: noon.addingTimeInterval(-3 * 86_400), now: noon, calendar: calendar), "From 3 days ago")
