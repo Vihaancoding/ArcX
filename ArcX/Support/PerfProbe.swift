@@ -23,12 +23,30 @@ enum PerfProbe {
         return result
     }
 
-    /// "name n=… mean=… max=…" per measurement, sorted by name.
+    private static var switchStart: UInt64?
+
+    /// A Space switch just began; later `since…` calls measure from here (once each).
+    static func beginSwitch() { switchStart = DispatchTime.now().uptimeNanoseconds }
+
+    /// Milliseconds from the start of the switch to now, recorded under `name`. The first call after
+    /// `beginSwitch` for a given name counts; the rest of that switch's calls are ignored.
+    private static var recordedThisSwitch: Set<String> = []
+    static func sinceSwitch(_ name: String) {
+        guard let start = switchStart else { return }
+        let ms = Double(DispatchTime.now().uptimeNanoseconds - start) / 1_000_000
+        guard ms < 3_000, recordedThisSwitch.insert(name).inserted else { return }
+        samples[name, default: []].append(ms)
+        log.notice("\(name, privacy: .public): \(ms, format: .fixed(precision: 2)) ms since the switch began")
+    }
+
+    static func resetSwitchMarks() { recordedThisSwitch = [] }
+
+    /// "name n=… first=… mean=… max=…" per measurement, sorted by name.
     static var summary: String {
         samples.keys.sorted().map { key in
             let values = samples[key] ?? []
             let mean = values.reduce(0, +) / Double(max(values.count, 1))
-            return String(format: "%@ n=%d mean=%.2fms max=%.2fms", key, values.count, mean, values.max() ?? 0)
+            return String(format: "%@ n=%d first=%.1fms mean=%.1fms max=%.1fms", key, values.count, values.first ?? 0, mean, values.max() ?? 0)
         }.joined(separator: " | ")
     }
 }

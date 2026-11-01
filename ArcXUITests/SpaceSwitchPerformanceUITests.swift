@@ -8,7 +8,7 @@ final class SpaceSwitchPerformanceUITests: XCTestCase {
     override func setUpWithError() throws {
         continueAfterFailure = false
         app = XCUIApplication()
-        app.launchArguments = ["-ArcXUITest", "-ArcXScenario", "stress", "-ArcXWindow", "1280x800"]
+        app.launchArguments = ["-ArcXUITest", "-ArcXScenario", "switching", "-ArcXWindow", "1280x800"]
         app.launch()
         app.activate()
     }

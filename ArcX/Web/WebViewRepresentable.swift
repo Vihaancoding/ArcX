@@ -42,6 +42,7 @@ final class WebViewContainer: NSView {
             webView.bottomAnchor.constraint(equalTo: bottomAnchor)
         ])
         hosted = webView
+        PerfProbe.sinceSwitch("switchToPageAttached")
         Task { @MainActor [weak webView] in
             guard let webView, let window = webView.window else { return }
             if !(window.firstResponder is NSTextView) {

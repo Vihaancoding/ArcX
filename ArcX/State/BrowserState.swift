@@ -264,6 +264,7 @@ final class BrowserState: ObservableObject {
         switch UITestSupport.scenario {
         case "stress": seedStress(); return
         case "favorites": seedFavorites(); return
+        case "switching": seedSwitching(); return
         default: break
         }
         let defaultProfile = Profile(name: "Default")
@@ -300,6 +301,15 @@ final class BrowserState: ObservableObject {
     /// Realistic load for the UI audit: eight spaces (one with a very long name, one with an
     /// emoji icon), 24 favorites with emoji, symbols, long names and unreachable sites, four
     /// pinned tabs, 55 Today tabs with long titles, and archived tabs.
+    /// Two Spaces that each have a selected tab, so a switch has a page to show (and, the first time,
+    /// a sleeping tab to wake). Used by the Space-switch timing test.
+    private func seedSwitching() {
+        seedStress()
+        if let school = spaces.first(where: { $0.name == "School" }), let first = school.tabs.first {
+            school.selectedTabID = first.id
+        }
+    }
+
     private func seedStress() {
         let profile = Profile(name: "Default")
         profiles = [profile]
@@ -1225,6 +1235,8 @@ final class BrowserState: ObservableObject {
     /// `animated: false` is for a swipe that already slid the pages into place.
     func selectSpace(_ space: Space, animated: Bool = true) {
         guard space.id != selectedSpaceID else { return }
+        PerfProbe.resetSwitchMarks()
+        PerfProbe.beginSwitch()
         PerfProbe.measure("selectSpace") { performSelectSpace(space, animated: animated) }
         if UITestSupport.isActive { perfSummary = PerfProbe.summary }
     }

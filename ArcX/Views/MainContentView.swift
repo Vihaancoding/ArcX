@@ -142,7 +142,10 @@ struct TabPane: View {
             .animation(.easeOut(duration: 0.2), value: tab.showSnapshotOverlay)
             .animation(DS.Motion.quick, value: tab.passwordPrompt?.id)
         }
-        .onAppear { state.wake(tab) }
+        .onAppear {
+            PerfProbe.sinceSwitch("switchToTabPaneAppeared")
+            state.wake(tab)
+        }
     }
 }
 
