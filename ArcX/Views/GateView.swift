@@ -54,7 +54,7 @@ struct GateView: View {
             Button("Close Tab") { state.closeTab(tab) }
                 .buttonStyle(.borderedProminent)
                 .accessibilityIdentifier("gate-close")
-            Text("Opens \(host) for \(gate.unlockMinutes) minutes. The page may load behind this screen.")
+            Text("Opens \(host) for up to \(gate.unlockMinutes) minutes (the judge may give less). The page may load behind this screen.")
                 .font(.caption).foregroundStyle(DS.Palette.textTertiary)
         }
         .padding(DS.Spacing.xl)
@@ -64,7 +64,7 @@ struct GateView: View {
         .accessibilityIdentifier("gate-screen")
     }
 
-    private func open() { gate.unlock(host: host) }
+    private func open(minutes: Int? = nil) { gate.unlock(host: host, minutes: minutes) }
 
     // MARK: Wait
 
@@ -152,7 +152,7 @@ struct GateView: View {
             }
             HStack {
                 if let verdict, verdict.approved {
-                    Button("Fine. Go.") { open() }
+                    Button("Fine. Go.\(verdict.minutes.map { " (\(min($0, gate.unlockMinutes)) min)" } ?? "")") { open(minutes: verdict.minutes) }
                         .buttonStyle(.borderedProminent)
                         .accessibilityIdentifier("gate-open")
                 } else {

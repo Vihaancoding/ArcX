@@ -107,9 +107,16 @@ private struct GateSections: View {
             Toggle("Make these sites hard to open", isOn: $gate.enabled)
             Stepper("Wait: \(gate.waitSeconds / 60) min \(gate.waitSeconds % 60 == 0 ? "" : "\(gate.waitSeconds % 60) s")",
                     value: $gate.waitSeconds, in: 30...600, step: 30)
-            Stepper("Stays open for \(gate.unlockMinutes) min", value: $gate.unlockMinutes, in: 5...120, step: 5)
+            Stepper("Stays open for up to \(gate.unlockMinutes) min", value: $gate.unlockMinutes, in: 5...120, step: 5)
             ForEach(gate.domains, id: \.self) { domain in
-                LabeledContent(domain) { Button("Remove") { gate.removeDomain(domain) } }
+                LabeledContent(domain) {
+                    HStack {
+                        Toggle("Open in school hours", isOn: Binding(get: { gate.openDuringSchool.contains(domain) },
+                                                                    set: { gate.setOpenDuringSchool(domain, $0) }))
+                            .toggleStyle(.checkbox)
+                        Button("Remove") { gate.removeDomain(domain) }
+                    }
+                }
             }
             HStack {
                 TextField("Add a site, such as instagram.com", text: $newDomain).onSubmit(add)
@@ -118,6 +125,21 @@ private struct GateSections: View {
             if invalid { Text("That doesn’t look like a website address.").font(.caption).foregroundStyle(.red) }
         } header: { Text("Site gate") } footer: {
             Text("A gated site shows a gate page. To get in: wait, finish a priority or task you wrote at least ten minutes ago, or give a reason the judge accepts. Unlocks last until the time above and reset when you quit ArcX. The page may load behind the gate screen.")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+
+        Section {
+            HStack(spacing: 6) {
+                ForEach([(2, "M"), (3, "T"), (4, "W"), (5, "T"), (6, "F"), (7, "S"), (1, "S")], id: \.0) { day, label in
+                    Toggle(label, isOn: Binding(get: { gate.schoolDays.contains(day) },
+                                                set: { if $0 { gate.schoolDays.insert(day) } else { gate.schoolDays.remove(day) } }))
+                        .toggleStyle(.button)
+                }
+            }
+            DatePicker("From", selection: minutesBinding($gate.schoolStart), displayedComponents: .hourAndMinute)
+            DatePicker("Until", selection: minutesBinding($gate.schoolEnd), displayedComponents: .hourAndMinute)
+        } header: { Text("School hours") } footer: {
+            Text("Sites ticked “Open in school hours” are not gated on these days between these times (for example YouTube for lessons) and are gated the rest of the time. Hours that end before they start mean no hours.")
                 .font(.caption).foregroundStyle(.secondary)
         }
 
@@ -165,6 +187,11 @@ private struct GateSections: View {
             Text("By default a built-in judge decides, on this Mac, with rules and attitude. For a sharper one, get a free key at console.groq.com (no card needed), paste it here and turn this on. Then the site name and the reason you type (nothing else, no history) are sent to the service above, under its terms. Any OpenAI-style service works, such as OpenRouter, OpenAI, or Ollama at http://localhost:11434/v1 (no key needed there: enter any text as the key). If the service can't be reached, the built-in judge steps in. Model names change; if it stops working, check the service's model list.")
                 .font(.caption).foregroundStyle(.secondary)
         }
+    }
+
+    private func minutesBinding(_ minutes: Binding<Int>) -> Binding<Date> {
+        Binding(get: { Calendar.current.date(bySettingHour: minutes.wrappedValue / 60, minute: minutes.wrappedValue % 60, second: 0, of: Date()) ?? Date() },
+                set: { let parts = Calendar.current.dateComponents([.hour, .minute], from: $0); minutes.wrappedValue = (parts.hour ?? 0) * 60 + (parts.minute ?? 0) })
     }
 
     private func add() {

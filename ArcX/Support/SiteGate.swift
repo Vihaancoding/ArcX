@@ -14,6 +14,10 @@ final class SiteGate: ObservableObject {
     nonisolated static let useAIKey = "gateUseAI"
     nonisolated static let useOllamaKey = "gateUseOllama"
     nonisolated static let ollamaModelKey = "gateOllamaModel"
+    nonisolated static let schoolDaysKey = "gateSchoolDays"
+    nonisolated static let schoolStartKey = "gateSchoolStart"
+    nonisolated static let schoolEndKey = "gateSchoolEnd"
+    nonisolated static let openDuringSchoolKey = "gateOpenDuringSchool"
     nonisolated static let apiBaseKey = "gateAPIBase"
     nonisolated static let apiModelKey = "gateAPIModel"
 
@@ -23,6 +27,13 @@ final class SiteGate: ObservableObject {
     @Published var unlockMinutes: Int { didSet { defaults.set(unlockMinutes, forKey: Self.unlockKey) } }
     /// Ask an AI service (with the user's own key) to judge reasons, instead of the built-in judge.
     @Published var useAI: Bool { didSet { defaults.set(useAI, forKey: Self.useAIKey) } }
+    /// School hours: the days (1 = Sunday … 7 = Saturday) and the times of day (minutes after midnight)
+    /// when sites marked "open during school hours" are not gated.
+    @Published var schoolDays: Set<Int> { didSet { defaults.set(Array(schoolDays).sorted(), forKey: Self.schoolDaysKey) } }
+    @Published var schoolStart: Int { didSet { defaults.set(schoolStart, forKey: Self.schoolStartKey) } }
+    @Published var schoolEnd: Int { didSet { defaults.set(schoolEnd, forKey: Self.schoolEndKey) } }
+    @Published private(set) var openDuringSchool: [String]
+    var calendar: Calendar = .current
     /// Judge with Llama on this Mac through Ollama (no key, nothing leaves the Mac).
     @Published var useOllama: Bool { didSet { defaults.set(useOllama, forKey: Self.useOllamaKey) } }
     @Published var ollamaModel: String { didSet { defaults.set(ollamaModel, forKey: Self.ollamaModelKey) } }
@@ -40,6 +51,10 @@ final class SiteGate: ObservableObject {
         waitSeconds = max(5, defaults.object(forKey: Self.waitKey) as? Int ?? 120)
         unlockMinutes = max(1, defaults.object(forKey: Self.unlockKey) as? Int ?? 15)
         useAI = defaults.object(forKey: Self.useAIKey) as? Bool ?? false
+        schoolDays = Set((defaults.array(forKey: Self.schoolDaysKey) as? [Int]) ?? [2, 3, 4, 5, 6])
+        schoolStart = defaults.object(forKey: Self.schoolStartKey) as? Int ?? 8 * 60 + 30
+        schoolEnd = defaults.object(forKey: Self.schoolEndKey) as? Int ?? 15 * 60 + 30
+        openDuringSchool = defaults.stringArray(forKey: Self.openDuringSchoolKey) ?? []
         useOllama = defaults.object(forKey: Self.useOllamaKey) as? Bool ?? false
         ollamaModel = defaults.string(forKey: Self.ollamaModelKey) ?? OllamaJudge.defaultModel
         apiBase = defaults.string(forKey: Self.apiBaseKey) ?? ChatJudge.defaultBase
@@ -70,13 +85,33 @@ final class SiteGate: ObservableObject {
     func isLocked(host: String, now: Date = Date()) -> Bool {
         guard enabled, let domain = gatedDomain(for: host) else { return false }
         if let until = unlockedUntil[domain], until > now { return false }
+        if openDuringSchool.contains(domain), isSchoolTime(now) { return false }
         return true
     }
 
-    func unlock(host: String, now: Date = Date()) {
-        guard let domain = gatedDomain(for: host) else { return }
-        unlockedUntil[domain] = now.addingTimeInterval(TimeInterval(unlockMinutes) * 60)
+    /// Inside the school days and hours. An end at or before the start means "no hours".
+    func isSchoolTime(_ now: Date = Date()) -> Bool {
+        let parts = calendar.dateComponents([.weekday, .hour, .minute], from: now)
+        guard let weekday = parts.weekday, schoolDays.contains(weekday), schoolEnd > schoolStart else { return false }
+        let minute = (parts.hour ?? 0) * 60 + (parts.minute ?? 0)
+        return minute >= schoolStart && minute < schoolEnd
+    }
+
+    func setOpenDuringSchool(_ domain: String, _ open: Bool) {
+        guard domains.contains(domain) else { return }
+        openDuringSchool.removeAll { $0 == domain }
+        if open { openDuringSchool.append(domain) }
+        defaults.set(openDuringSchool, forKey: Self.openDuringSchoolKey)
+    }
+
+    /// Opens `host` for `minutes` (as the judge decided), never longer than the "Stays open" setting.
+    @discardableResult
+    func unlock(host: String, minutes: Int? = nil, now: Date = Date()) -> Int {
+        guard let domain = gatedDomain(for: host) else { return 0 }
+        let granted = min(max(1, minutes ?? unlockMinutes), unlockMinutes)
+        unlockedUntil[domain] = now.addingTimeInterval(TimeInterval(granted) * 60)
         waitingUntil[domain] = nil
+        return granted
     }
 
     func lockAgain(host: String) {
@@ -109,6 +144,8 @@ final class SiteGate: ObservableObject {
         domains.removeAll { $0 == domain }
         unlockedUntil[domain] = nil
         waitingUntil[domain] = nil
+        openDuringSchool.removeAll { $0 == domain }
+        defaults.set(openDuringSchool, forKey: Self.openDuringSchoolKey)
         defaults.set(domains, forKey: Self.domainsKey)
     }
 }

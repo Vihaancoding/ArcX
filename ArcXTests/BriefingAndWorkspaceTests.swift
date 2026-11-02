@@ -962,3 +962,84 @@ final class BritishVoiceTests: XCTestCase {
         XCTAssertTrue(LocalJudge.excuse.allSatisfy { $0.contains("{host}") })
     }
 }
+
+
+@MainActor
+final class GateTimeAndSchoolHoursTests: XCTestCase {
+    private func gate() -> SiteGate {
+        let suite = "arcx.tests.\(UUID().uuidString)"
+        let g = SiteGate(defaults: UserDefaults(suiteName: suite)!)
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        g.calendar = calendar
+        return g
+    }
+    /// 2026-11-02 is a Monday.
+    private func date(day: Int, hour: Int, minute: Int = 0, gate: SiteGate) -> Date {
+        gate.calendar.date(from: DateComponents(year: 2026, month: 11, day: day, hour: hour, minute: minute))!
+    }
+
+    func testSchoolHoursOpenASiteOnlyOnSchoolDaysInsideTheWindow() {
+        let g = gate()
+        g.addDomain("youtube.com")
+        g.addDomain("instagram.com")
+        g.setOpenDuringSchool("youtube.com", true)
+        let mondayMorning = date(day: 2, hour: 10, gate: g)
+        XCTAssertFalse(g.isLocked(host: "www.youtube.com", now: mondayMorning), "YouTube is open in school hours")
+        XCTAssertTrue(g.isLocked(host: "instagram.com", now: mondayMorning), "a site not marked stays gated")
+        XCTAssertTrue(g.isLocked(host: "youtube.com", now: date(day: 2, hour: 16, gate: g)), "gated after school")
+        XCTAssertTrue(g.isLocked(host: "youtube.com", now: date(day: 2, hour: 8, minute: 29, gate: g)), "gated before school")
+        XCTAssertFalse(g.isLocked(host: "youtube.com", now: date(day: 2, hour: 8, minute: 30, gate: g)), "the start is inside")
+        XCTAssertTrue(g.isLocked(host: "youtube.com", now: date(day: 2, hour: 15, minute: 30, gate: g)), "the end is outside")
+        XCTAssertTrue(g.isLocked(host: "youtube.com", now: date(day: 7, hour: 10, gate: g)), "Saturday isn't a school day")
+        g.schoolDays.insert(7)
+        XCTAssertFalse(g.isLocked(host: "youtube.com", now: date(day: 7, hour: 10, gate: g)), "unless you add it")
+        g.schoolEnd = g.schoolStart
+        XCTAssertTrue(g.isLocked(host: "youtube.com", now: mondayMorning), "no hours means never open")
+    }
+
+    func testSchoolSettingsPersistAndFollowTheSite() {
+        let suite = "arcx.tests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        let a = SiteGate(defaults: defaults)
+        XCTAssertEqual(a.schoolDays, [2, 3, 4, 5, 6]); XCTAssertEqual(a.schoolStart, 510); XCTAssertEqual(a.schoolEnd, 930)
+        a.addDomain("youtube.com"); a.setOpenDuringSchool("youtube.com", true); a.schoolStart = 9 * 60
+        a.setOpenDuringSchool("unlisted.com", true)
+        let b = SiteGate(defaults: defaults)
+        XCTAssertEqual(b.openDuringSchool, ["youtube.com"], "only gated sites can be marked")
+        XCTAssertEqual(b.schoolStart, 540)
+        b.removeDomain("youtube.com")
+        XCTAssertTrue(b.openDuringSchool.isEmpty)
+    }
+
+    func testTheJudgeCanGiveLessThanTheMaximumButNeverMore() {
+        let g = gate()
+        g.addDomain("instagram.com")
+        let t0 = Date(timeIntervalSince1970: 1_800_000_000)
+        XCTAssertEqual(g.unlock(host: "instagram.com", minutes: 5, now: t0), 5)
+        XCTAssertTrue(g.isLocked(host: "instagram.com", now: t0.addingTimeInterval(5 * 60 + 1)), "five minutes means five")
+        XCTAssertEqual(g.unlock(host: "instagram.com", minutes: 30, now: t0), g.unlockMinutes, "capped at the setting")
+        XCTAssertEqual(g.unlock(host: "instagram.com", minutes: nil, now: t0), g.unlockMinutes)
+        XCTAssertEqual(g.unlock(host: "instagram.com", minutes: 0, now: t0), 1, "at least a minute")
+        XCTAssertEqual(g.unlock(host: "other.com", minutes: 5, now: t0), 0, "an ungated site isn't touched")
+    }
+
+    func testTheBuiltInJudgeScalesTimeToTheErrand() async {
+        XCTAssertEqual(LocalJudge.minutes(for: "I need to reply to a client message"), 5)
+        XCTAssertEqual(LocalJudge.minutes(for: "I need to finish my homework research for tomorrow"), 15)
+        XCTAssertEqual(LocalJudge.minutes(for: "I have to sort something out with a thing today"), 10)
+        let verdict = await LocalJudge().judge(reason: "I need to reply to a client message about the invoice deadline today", host: "x.com")
+        XCTAssertTrue(verdict.approved); XCTAssertEqual(verdict.minutes, 5)
+        let rejected = await LocalJudge().judge(reason: "bored", host: "x.com")
+        XCTAssertNil(rejected.minutes)
+    }
+
+    func testTheAIsMinutesAreReadAndClamped() {
+        XCTAssertEqual(ChatJudge.verdict(fromText: #"{"approved":true,"minutes":7,"reply":"Go."}"#)?.minutes, 7)
+        XCTAssertEqual(ChatJudge.verdict(fromText: #"{"approved":true,"minutes":9999,"reply":"Go."}"#)?.minutes, 120)
+        XCTAssertEqual(ChatJudge.verdict(fromText: #"{"approved":true,"minutes":-4,"reply":"Go."}"#)?.minutes, 1)
+        XCTAssertNil(ChatJudge.verdict(fromText: #"{"approved":true,"reply":"Go."}"#)?.minutes)
+        XCTAssertNil(ChatJudge.verdict(fromText: #"{"approved":false,"minutes":10,"reply":"No."}"#)?.minutes, "a refusal grants nothing")
+        XCTAssertTrue(ChatJudge.system.contains("\"minutes\""))
+    }
+}
