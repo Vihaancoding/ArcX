@@ -256,7 +256,7 @@ extension BrowserState {
                 skipped += 1
                 continue
             }
-            if let tab = newTab(url: entry.url, in: target, select: false) {
+            if let tab = newTab(url: entry.url, in: target, select: false, loadNow: false) {
                 if tab.title.isEmpty || tab.title == entry.url.host() { tab.title = entry.title }
                 opened += 1
             }

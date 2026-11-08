@@ -496,8 +496,14 @@ final class BrowserState: ObservableObject {
 
     // MARK: Web views
 
+    /// One process pool for every tab. Without it each tab's configuration brings its own pool, and
+    /// WebKit can't put two tabs of the same site into one web content process (three Google tabs
+    /// become three full processes). Website data stays per profile: that is the data store's job.
+    private(set) lazy var sharedProcessPool = WKProcessPool()
+
     func makeConfiguration(for profile: Profile) -> WKWebViewConfiguration {
         let configuration = WKWebViewConfiguration()
+        configuration.processPool = sharedProcessPool
         // Tabs only ever see their profile's storage, so logins never leak between profiles.
         configuration.websiteDataStore = profile.dataStore
         configuration.allowsAirPlayForMediaPlayback = true
@@ -705,14 +711,15 @@ final class BrowserState: ObservableObject {
     }
 
     @discardableResult
-    func newTab(url: URL?, in target: Space? = nil, select shouldSelect: Bool = true) -> BrowserTab? {
+    /// `loadNow: false` creates the tab asleep: it costs no web view and no memory until you open it.
+    func newTab(url: URL?, in target: Space? = nil, select shouldSelect: Bool = true, loadNow: Bool = true) -> BrowserTab? {
         guard let space = target ?? currentSpace else { return nil }
         let tab = BrowserTab(url: url, title: url?.host() ?? "New Tab")
         space.tabs.insert(tab, at: 0)
         extensions.tabOpened(tab)
         if shouldSelect && space === currentSpace {
             select(tab)
-        } else {
+        } else if loadNow {
             wake(tab)
         }
         scheduleSave()

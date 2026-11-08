@@ -1043,3 +1043,39 @@ final class GateTimeAndSchoolHoursTests: XCTestCase {
         XCTAssertTrue(ChatJudge.system.contains("\"minutes\""))
     }
 }
+
+
+@MainActor
+final class MemoryEconomyTests: XCTestCase {
+    private func makeState() -> BrowserState {
+        BrowserState(session: SessionRecord(version: SessionRecord.currentVersion, spaces: [], favorites: [], sidebarVisible: true).normalized())
+    }
+
+    func testEveryTabSharesOneProcessPool() throws {
+        let state = makeState()
+        let profile = try XCTUnwrap(state.currentProfile)
+        let a = state.makeConfiguration(for: profile)
+        let b = state.makeConfiguration(for: profile)
+        XCTAssertTrue(a.processPool === b.processPool, "tabs share a pool, so same-site tabs can share a process")
+        XCTAssertTrue(a.processPool === state.sharedProcessPool)
+        XCTAssertTrue(a.websiteDataStore === b.websiteDataStore, "data stays per profile")
+    }
+
+    func testRestoredSessionTabsStayAsleepUntilYouOpenThem() throws {
+        let state = makeState()
+        let space = try XCTUnwrap(state.currentSpace)
+        let session = SavedSession(name: "S", savedAt: Date(), profileID: space.profileID, entries: (1...5).map {
+            .init(url: URL(string: "https://e\($0).example/")!, title: "T\($0)", spaceName: space.name, spaceID: space.id, pinned: false)
+        })
+        XCTAssertEqual(state.restoreSession(session).opened, 5)
+        XCTAssertEqual(space.tabs.filter { $0.webView != nil }.count, 0, "no page loads and no web view exists yet")
+        XCTAssertEqual(space.tabs.count, 5)
+        XCTAssertEqual(space.tabs.compactMap { $0.title }.sorted(), ["T1", "T2", "T3", "T4", "T5"], "they still show their titles")
+
+        let awake = try XCTUnwrap(state.newTab(url: URL(string: "https://now.example/")!, select: false))
+        XCTAssertNotNil(awake.webView, "an ordinary new tab still loads at once")
+        let lazy = try XCTUnwrap(state.newTab(url: URL(string: "https://later.example/")!, select: false, loadNow: false))
+        XCTAssertNil(lazy.webView)
+        XCTAssertTrue(lazy.isAsleep)
+    }
+}
