@@ -50,7 +50,10 @@ final class PasswordManager: NSObject, WKScriptMessageHandlerWithReply {
     func apply(to webViews: [WKWebView]) {
         for webView in webViews {
             let controller = webView.configuration.userContentController
+            // WebKit can only remove every script at once, so keep the other features' scripts.
+            let others = controller.userScripts.filter { $0.source != Self.script }
             controller.removeAllUserScripts()
+            others.forEach(controller.addUserScript)
             controller.removeScriptMessageHandler(forName: Self.handlerName, contentWorld: Self.world)
             install(in: controller)
         }

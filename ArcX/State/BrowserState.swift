@@ -85,6 +85,7 @@ final class BrowserState: ObservableObject {
     let swipe = SpaceSwipeController()
     let extensions = ExtensionManager()
     let passwords = PasswordManager()
+    let passkeys = PasskeyManager()
     /// Focus and limits settings. UI tests use a throwaway suite so they never touch real preferences.
     nonisolated static let preferences: UserDefaults = {
         guard UITestSupport.isActive, let suite = UserDefaults(suiteName: "local.arcx.uitest") else { return .standard }
@@ -506,6 +507,7 @@ final class BrowserState: ObservableObject {
         }
         extensions.configure(configuration)
         passwords.install(in: configuration.userContentController)
+        passkeys.install(in: configuration.userContentController)
         permissionBridge.install(in: configuration.userContentController)
         return configuration
     }

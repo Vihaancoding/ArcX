@@ -118,6 +118,12 @@ your free *Personal Team* (Xcode › Settings › Accounts › add your Apple ID
   on the next page) are recognised. Focusing a sign-in field lists the saved accounts for that site;
   picking one fills the username and password. Settings › Passwords lists, searches, copies and
   deletes saved and imported passwords, and can turn the feature off.
+* **Passkeys.** ArcX has its own passkey authenticator. When a site offers "Create a passkey", ArcX
+  makes the key on this Mac (in the Secure Enclave where available), asks for Touch ID or your Mac
+  password, and hands the site a standard WebAuthn credential. Signing in with it works the same
+  way, with an account chooser if you have several. Settings › Passkeys lists and deletes them.
+  These passkeys live only in ArcX: passkeys in iCloud Keychain or on your phone can't be used,
+  so add a new passkey in each site's security settings.
 * **Picture in Picture.** ⌥⌘P floats the page's main video. Leaving a tab whose video plays with
   sound moves it into Picture in Picture automatically; coming back puts it back in the page
   (Settings › General).
@@ -187,6 +193,16 @@ into a profile of its own that keeps the space's old data store, so nobody is si
   only real clicks. The site is taken from WebKit's `WKFrameInfo.securityOrigin`, not from the page,
   so a frame only gets its own site's passwords, and https passwords are never offered to http
   pages. Settings › Passwords turns it off, and then nothing is injected.
+* **Passkey script.** WebKit only gives third-party browsers passkeys through Apple's restricted
+  *Web Browser Public Key Credential* entitlement (`com.apple.developer.web-browser.public-key-credential`),
+  which a "Sign to Run Locally" build can't carry. So, like a password manager's extension, ArcX
+  replaces `navigator.credentials.create/get` for `publicKey` requests with a page-world script
+  that forwards them to `PasskeyManager`. Everything that matters happens natively: the origin
+  comes from `WKFrameInfo`, the RP ID must be that host or a parent domain (never a public
+  suffix), embedded frames from other sites are refused, the client data is built natively, and
+  nothing is signed until you confirm with Touch ID or your password. Responses are ES256 with
+  "none" attestation and a zero sign counter, like Apple's passkeys. A build that *is* signed
+  with the entitlement injects nothing and uses WebKit's own passkeys.
 * **Tab sleeping.** `TabSleepManager` destroys the `WKWebView` of background tabs after N minutes
   (default 10, set in Settings › General). This frees the tab's WebContent process. A sleeping
   tab keeps its URL, title, favicon, scroll position, WebKit `interactionState` (back/forward list)
@@ -251,6 +267,9 @@ switch away from a few tabs. Then press *Run Sleep Check Now*, or wait. In Activ
 * Password saving is heuristic: it reacts to form submits, submit-button clicks and Enter in a
   password field. Sign-ins that do none of these won't be offered for saving. WebKit has no public
   API for the system's own password AutoFill (Safari/iCloud Keychain) in third-party browsers.
+* ArcX passkeys don't sync and can't use iCloud Keychain passkeys, a phone (QR code) or security
+  keys, and there's no passkey autofill in sign-in fields: sites get a passkey when you press
+  their "Sign in with a passkey" button.
 
 ## Screen Time, limits and Focus
 
