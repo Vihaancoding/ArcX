@@ -39,10 +39,6 @@ final class PasskeyManager: NSObject, WKScriptMessageHandlerWithReply {
         controller.addScriptMessageHandler(self, contentWorld: .page, name: Self.handlerName)
     }
 
-    func uninstall(from controller: WKUserContentController) {
-        controller.removeScriptMessageHandler(forName: Self.handlerName, contentWorld: .page)
-    }
-
     // MARK: Errors
 
     /// Becomes a `DOMException` with this name in the page.

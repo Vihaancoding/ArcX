@@ -142,3 +142,30 @@ final class FavoritesTests: XCTestCase {
         XCTAssertTrue(active(classroom), "Back in School the outline reflects the tab again")
     }
 }
+
+/// Switching spaces only changes which space is current: each space's favorites keep their order
+/// and identity (what the sidebar keys its tiles on), so nothing can be duplicated or carried over.
+@MainActor
+final class FavoritesSpaceSwitchingTests: XCTestCase {
+    func testSwitchingBackAndForthKeepsFavoriteIdentities() throws {
+        let profile = UUID()
+        func space(_ name: String, _ titles: [String]) -> SpaceRecord {
+            SpaceRecord(id: UUID(), name: name, colorHex: Space.palette[0], icon: "star.fill", profileID: profile,
+                        pinned: [], tabs: [],
+                        favorites: titles.map { Bookmark(title: $0, url: URL(string: "https://\($0.lowercased()).example/")!) })
+        }
+        let session = SessionRecord(version: SessionRecord.currentVersion,
+                                    profiles: [ProfileRecord(id: profile, name: "Default")],
+                                    spaces: [space("A", ["One", "Two", "Three"]), space("B", []), space("C", ["Four"])],
+                                    favorites: [], sidebarVisible: true)
+        let state = BrowserState(session: session)
+        let ids = state.spaces.map { $0.favorites.map(\.id) }
+
+        for index in [1, 2, 0, 2, 1, 0] {
+            state.selectSpace(state.spaces[index], animated: false)
+            XCTAssertEqual(state.favorites.map(\.id), ids[index], "Only the current space's favorites are shown")
+        }
+        XCTAssertEqual(state.spaces.map { $0.favorites.map(\.id) }, ids, "Switching never edits any space's favorites")
+        XCTAssertTrue(state.spaces[1].favorites.isEmpty, "An empty space stays empty")
+    }
+}

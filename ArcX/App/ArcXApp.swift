@@ -16,7 +16,10 @@ struct ArcXApp: App {
         }
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1280, height: 820)
-        .commands { BrowserCommands(state: state) }
+        .commands {
+            BrowserCommands(state: state)
+            WorkspaceCommands(state: state)
+        }
 
         Window("History & Bookmarks", id: "history") {
             HistoryView()
@@ -49,6 +52,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         state?.saveNow(synchronously: true)
+        state?.screenTimeTracker.flush()
+        state?.workspace.flush()
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {

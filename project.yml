@@ -36,6 +36,12 @@ targets:
         LSApplicationCategoryType: public.app-category.productivity
         LSMinimumSystemVersion: "15.0"
         NSHumanReadableCopyright: "ArcX — a WebKit browser"
+        NSCameraUsageDescription: "Websites you allow in ArcX can use your camera, for example for video calls. ArcX asks you each time a site first requests it."
+        NSMicrophoneUsageDescription: "Websites you allow in ArcX can use your microphone, for example for calls and voice recording. ArcX asks you each time a site first requests it."
+        NSCalendarsFullAccessUsageDescription: "If you turn on Your Day in the Morning Briefing, ArcX shows today's calendar events. They are read on this Mac and never uploaded."
+        NSRemindersFullAccessUsageDescription: "If you turn on Your Day in the Morning Briefing, ArcX shows reminders due today. They are read on this Mac and never uploaded."
+        NSLocationUsageDescription: "Websites you allow in ArcX can use your location, for example to show nearby results."
+        NSLocationWhenInUseUsageDescription: "Websites you allow in ArcX can use your location, for example to show nearby results."
     entitlements:
       path: ArcX/ArcX.entitlements
       properties:
@@ -43,6 +49,10 @@ targets:
         com.apple.security.network.client: true
         com.apple.security.files.user-selected.read-write: true
         com.apple.security.files.downloads.read-write: true
+        com.apple.security.device.camera: true
+        com.apple.security.device.audio-input: true
+        com.apple.security.personal-information.location: true
+        com.apple.security.personal-information.calendars: true
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: local.arcx.browser

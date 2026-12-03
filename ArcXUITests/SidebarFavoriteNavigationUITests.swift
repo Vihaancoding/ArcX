@@ -72,6 +72,24 @@ final class SidebarFavoriteNavigationUITests: XCTestCase {
         attachScreenshot("fav 4 Back in Personal")
     }
 
+    /// The sidebar's page must always be the current space's, however the space was reached and
+    /// whether or not the sidebar was hidden meanwhile (a stale page once survived this).
+    func testSidebarPageAlwaysMatchesTheCurrentSpace() throws {
+        XCTAssertTrue(element("favorite-Fav Alpha").waitForExistence(timeout: 20))
+        for round in 1...6 {
+            app.typeKey("s", modifierFlags: .command)          // hide
+            app.typeKey("2", modifierFlags: .control)          // Work, while hidden
+            app.typeKey("s", modifierFlags: .command)          // show
+            XCTAssertTrue(element("favorite-Fav Gamma").waitForExistence(timeout: 5), "Round \(round): Work's page")
+            XCTAssertTrue(waitUntil { !self.element("favorite-Fav Alpha").exists }, "Round \(round): no stale Personal page")
+
+            app.typeKey("1", modifierFlags: .control)          // back to Personal, sidebar visible
+            XCTAssertTrue(element("favorite-Fav Alpha").waitForExistence(timeout: 5), "Round \(round): Personal's page")
+            XCTAssertTrue(waitUntil { !self.element("favorite-Fav Gamma").exists }, "Round \(round): no stale Work page")
+        }
+        attachScreenshot("fav 5 after repeated hide, switch, show")
+    }
+
     // MARK: Helpers
 
     private func isActive(_ favorite: XCUIElement) -> Bool {

@@ -270,3 +270,14 @@ switch away from a few tabs. Then press *Run Sleep Check Now*, or wait. In Activ
 * ArcX passkeys don't sync and can't use iCloud Keychain passkeys, a phone (QR code) or security
   keys, and there's no passkey autofill in sign-in fields: sites get a passkey when you press
   their "Sign in with a passkey" button.
+
+## Screen Time, limits and Focus
+
+All of this runs inside ArcX and stays on your Mac. Nothing is sent anywhere.
+
+- **Screen Time** (Settings › Screen Time) counts time on web pages while ArcX is the active app, a window is visible, the Mac is awake and you used the keyboard or pointer in the last five minutes. Background tabs are not counted; each moment belongs to one site, so split view and Peek never double count. Days run midnight to midnight in your Mac's time zone, and 90 days are kept in `screentime.json`.
+- **Limits** (same pane): an optional daily limit and per-site limits (a site covers its subdomains). ArcX warns in the sidebar when about a fifth of a limit (at most 10 minutes) is left. At the limit the page is replaced by a calm interruption screen with *Close Tab*, *Continue for 15 Minutes* and *Change Limits…*; limits can be paused or turned off in Settings. Accuracy: time is credited every 30 seconds and on every tab or focus change, so a limit can overrun by up to about 30 seconds.
+- **Focus** (command bar: *Start Focus…*, the site-controls menu, or Settings › Focus): optional 25/50 minute timer or until you stop it, a list of sites to avoid, and an option to hold back website notifications. A blocked site shows the interruption screen with *Allow for 10 Minutes* and *End Focus*. It only affects ArcX; it does not turn on macOS Focus. It applies to every Space and Profile, survives a restart, and a timed session ends by itself at its end date. Focus has no timer of its own and shares Screen Time's clock; a page behind an interruption screen is not counted.
+- **Archive** is the one recovery list of closed tabs: tabs you close, archive, tidy, clear, or leave unused are kept with their Space, reason and time (Library › Archive). It is separate from History (a record of visits). Favorites are bookmarks, not tabs, and never appear in it.
+
+See `docs/PERMISSIONS.md` for website permissions.

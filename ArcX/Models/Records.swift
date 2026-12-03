@@ -129,7 +129,23 @@ struct HistoryEntry: Codable, Identifiable, Hashable, Sendable {
     var profileID: UUID?
 }
 
-/// A "Today" tab that was archived automatically after a period of inactivity.
+/// Why a tab left the sidebar. Shown in the Archive so a closed tab is never a mystery.
+enum ClosedReason: String, Codable, Sendable {
+    case closed, archived, tidied, cleared, inactive
+
+    var label: String {
+        switch self {
+        case .closed: return "Closed"
+        case .archived: return "Archived"
+        case .tidied: return "Tidied"
+        case .cleared: return "Cleared"
+        case .inactive: return "Unused for a while"
+        }
+    }
+}
+
+/// A tab that left the sidebar: closed by hand, archived, tidied, cleared or unused for a while.
+/// This is the one persistent closed-tab list (History is a separate list of visits).
 struct ArchivedTab: Codable, Identifiable, Hashable, Sendable {
     var id = UUID()
     var title: String
@@ -140,4 +156,9 @@ struct ArchivedTab: Codable, Identifiable, Hashable, Sendable {
     var customIcon: String?
     var customIconColor: String?
     var customTitle: String?
+    // Added later; optional so archives saved by older versions still decode.
+    var tabID: UUID? = nil
+    var spaceID: UUID? = nil
+    var reason: ClosedReason? = nil
+    var wasPinned: Bool? = nil
 }

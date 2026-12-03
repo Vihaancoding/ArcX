@@ -42,7 +42,7 @@ enum DS {
         /// User-adjustable width (drag the sidebar's edge, or Settings › Appearance).
         static let widthKey = "sidebarWidth"
         static let defaultWidth: Double = 264
-        static let minWidth: Double = 200
+        static let minWidth: Double = 224
         static let maxWidth: Double = 420
         static let rowHeight: CGFloat = 36
         static let rowSpacing: CGFloat = 2
@@ -96,7 +96,10 @@ enum DS {
     /// (background → sidebar → content → floating → active item) is a step lighter.
     enum Palette {
         static let content = dynamic(light: NSColor(white: 1.0, alpha: 1), dark: NSColor(white: 0.135, alpha: 1))
-        static let floating = dynamic(light: NSColor(white: 0.995, alpha: 0.92), dark: NSColor(white: 0.17, alpha: 0.92))
+        static let floating = dynamic(light: NSColor(white: 0.995, alpha: 1), dark: NSColor(white: 0.17, alpha: 1))
+        /// Edge of a floating surface (command bar, Peek, cards): a touch firmer than a hairline,
+        /// since it separates the surface from arbitrary page content behind it.
+        static let floatingEdge = dynamic(light: NSColor(white: 0, alpha: 0.14), dark: NSColor(white: 1, alpha: 0.14))
         static let textPrimary = dynamic(light: NSColor(white: 0.12, alpha: 1), dark: NSColor(white: 0.93, alpha: 1))
         /// Unselected sidebar rows: clearly readable, one step quieter than the selected row.
         static let rowText = dynamic(light: NSColor(white: 0.22, alpha: 1), dark: NSColor(white: 0.84, alpha: 1))
@@ -132,26 +135,68 @@ enum DS {
         }
     }
 
-    /// Space theme: the space color washes the whole sidebar as a soft vertical gradient.
+    /// Space theme: the space color washes the sidebar as one soft vertical gradient.
     enum Tint {
-        static let topLight: Double = 0.28
-        static let bottomLight: Double = 0.14
-        static let topDark: Double = 0.40
-        static let bottomDark: Double = 0.20
-        /// Softens bright palette colors slightly while keeping them recognisably the space's color.
-        static let saturation: Double = 0.95
-        /// Darkening wash at the bottom in dark mode (navy depth instead of flat color).
-        static let shadeDark: Double = 0.22
+        static let topLight: Double = 0.26
+        static let bottomLight: Double = 0.10
+        static let topDark: Double = 0.38
+        static let bottomDark: Double = 0.16
+        /// Keeps palette colors recognisably the space's own while taking the edge off the
+        /// brightest ones. Applied to the color itself: a `.saturation` filter on a
+        /// translucent layer forces an offscreen pass and repaints in stages on a space change.
+        static let saturation: CGFloat = 0.9
+        /// Darkening wash toward the bottom in dark mode (depth instead of flat color).
+        static let shadeDark: Double = 0.20
+
+        /// The space color, muted for use as a background wash.
+        static func wash(_ color: Color) -> Color {
+            guard let rgb = NSColor(color).usingColorSpace(.sRGB) else { return color }
+            var hue: CGFloat = 0, sat: CGFloat = 0, bri: CGFloat = 0, alpha: CGFloat = 0
+            rgb.getHue(&hue, saturation: &sat, brightness: &bri, alpha: &alpha)
+            return Color(hue: Double(hue), saturation: Double(sat * saturation), brightness: Double(bri))
+        }
+
+        /// Stops easing from `top` to `bottom` opacity along a smoothstep curve. A straight
+        /// two-stop ramp has a visible crease where it starts and ends (Mach bands); eased
+        /// stops flatten both ends, so the wash reads as one continuous surface.
+        static func stops(_ color: Color, top: Double, bottom: Double, steps: Int = 8) -> [Gradient.Stop] {
+            (0...steps).map { index in
+                let t = Double(index) / Double(steps)
+                let eased = t * t * (3 - 2 * t)
+                return Gradient.Stop(color: color.opacity(top + (bottom - top) * eased), location: t)
+            }
+        }
     }
 
-    /// Short, system-like motion. Nothing loops; nothing runs while idle.
+    /// Motion, by kind of change. Each is a single curve with no overshoot, so nothing bounces
+    /// and nothing settles late. With "Reduce motion" on they all become instant.
     enum Motion {
-        static let hover = Animation.easeOut(duration: 0.12)
-        static let quick = Animation.easeOut(duration: 0.16)
-        static let standard = Animation.spring(response: 0.28, dampingFraction: 0.88)
-        static let space = Animation.spring(response: 0.32, dampingFraction: 0.9)
-        static let surface = Animation.spring(response: 0.26, dampingFraction: 0.86)
-        static let tint = Animation.easeInOut(duration: 0.25)
+        static var reducesMotion: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
+
+        private static func curve(_ animation: Animation) -> Animation? {
+            reducesMotion ? nil : animation
+        }
+
+        /// Pointer hover feedback.
+        static var hover: Animation? { curve(.easeOut(duration: 0.12)) }
+        /// Selection and small state changes: tab selected, favorite activated.
+        static var quick: Animation? { curve(.easeOut(duration: 0.16)) }
+        /// Layout changes: rows added or removed, Tidy, Clear, section appearing.
+        static var standard: Animation? { curve(.easeInOut(duration: 0.22)) }
+        /// Switching space: pages slide, tint cross-fades. Same duration as the swipe settle.
+        static var space: Animation? { curve(.easeInOut(duration: 0.30)) }
+        /// Floating surfaces (command bar, Peek) appearing and leaving.
+        static var surface: Animation? { curve(.easeOut(duration: 0.18)) }
+        /// Background tint following a space color edit.
+        static var tint: Animation? { curve(.easeInOut(duration: 0.30)) }
+    }
+
+    /// Strokes. Borders group, separate, focus or select; they are never decoration.
+    enum Border {
+        /// Edge of a surface against the window: content panel, floating surfaces.
+        static let hairline: CGFloat = 0.5
+        /// A selection or focus ring.
+        static let ring: CGFloat = 1
     }
 }
 
@@ -209,10 +254,13 @@ struct EmptyStateView: View {
     }
 }
 
-/// Quiet text button for the sidebar's secondary actions (Tidy, Clear): no fill until hovered.
+/// Quiet button for the sidebar's secondary actions (Tidy, Clear): no fill until hovered. It
+/// shows a symbol and a label, or just the symbol when `iconOnly` (the label then stays as the
+/// tooltip and the accessibility label, so the action keeps its name).
 struct SidebarTextButton: View {
     let title: String
     var symbol: String? = nil
+    var iconOnly = false
     let help: String
     let action: () -> Void
     @State private var hovering = false
@@ -222,14 +270,19 @@ struct SidebarTextButton: View {
             HStack(spacing: 4) {
                 if let symbol {
                     Image(systemName: symbol)
-                        .font(.system(size: DS.Icon.micro + 1, weight: .medium))
+                        .font(.system(size: DS.Icon.inline, weight: .medium))
                 }
-                Text(title)
+                if !iconOnly || symbol == nil {
+                    Text(title)
+                        .lineLimit(1)
+                        .fixedSize()
+                }
             }
             .font(DS.Font.sidebarAction)
             .foregroundStyle(hovering ? DS.Palette.textPrimary : DS.Palette.textSecondary)
-            .padding(.horizontal, DS.Spacing.xs)
-            .frame(height: 22)
+            .padding(.horizontal, iconOnly ? 0 : DS.Spacing.xs)
+            .frame(minWidth: iconOnly ? 26 : nil)
+            .frame(height: 24)
             .background(
                 RoundedRectangle(cornerRadius: DS.Radius.control, style: .continuous)
                     .fill(hovering ? DS.Palette.sidebarHover : Color.clear)
@@ -238,7 +291,50 @@ struct SidebarTextButton: View {
         }
         .buttonStyle(.plain)
         .help(help)
+        .accessibilityLabel(title)
+        .accessibilityHint(help)
+        .accessibilityIdentifier("sidebar-button-\(title.lowercased())")
         .onHover { hovering = $0 }
         .animation(DS.Motion.hover, value: hovering)
+    }
+}
+
+/// The one look for surfaces that float over the page: an opaque fill, a single hairline edge and
+/// a single shadow. No material, no second stroke, nothing translucent to stack.
+struct FloatingSurface: ViewModifier {
+    var radius: CGFloat = DS.Radius.floating
+    var fill: Color = DS.Palette.floating
+    var shadowRadius: CGFloat = 24
+
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        content
+            .background(fill, in: shape)
+            .clipShape(shape)
+            .overlay(shape.strokeBorder(DS.Palette.floatingEdge, lineWidth: DS.Border.hairline))
+            .shadow(color: DS.Palette.shadow, radius: shadowRadius, y: shadowRadius / 3)
+    }
+}
+
+extension View {
+    func floatingSurface(radius: CGFloat = DS.Radius.floating, fill: Color = DS.Palette.floating,
+                         shadowRadius: CGFloat = 24) -> some View {
+        modifier(FloatingSurface(radius: radius, fill: fill, shadowRadius: shadowRadius))
+    }
+}
+
+extension View {
+    /// Fades the leading and trailing edges of a horizontally scrolling strip, so content that
+    /// continues past the edge dissolves instead of being cut through the middle of an icon.
+    func horizontalEdgeFade(_ width: CGFloat = 10) -> some View {
+        mask {
+            HStack(spacing: 0) {
+                LinearGradient(colors: [.clear, .black], startPoint: .leading, endPoint: .trailing)
+                    .frame(width: width)
+                Rectangle()
+                LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing)
+                    .frame(width: width)
+            }
+        }
     }
 }

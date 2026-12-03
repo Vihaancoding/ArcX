@@ -7,7 +7,7 @@ struct BrowserCommands: Commands {
 
     var body: some Commands {
         CommandGroup(replacing: .newItem) {
-            Button("New Tab") { state.showCommandBar(newTab: true) }
+            Button("New Tab") { state.toggleCommandBar() }
                 .keyboardShortcut("t")
             Button("Open Location…") { state.showCommandBar(newTab: false) }
                 .keyboardShortcut("l")

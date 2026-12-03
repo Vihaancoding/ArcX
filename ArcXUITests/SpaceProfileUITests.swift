@@ -38,6 +38,12 @@ final class SpaceProfileUITests: XCTestCase {
         XCTAssertTrue(nameField.waitForExistence(timeout: 5))
         nameField.click()
         nameField.typeText("School")
+        // A system dialog (e.g. the Caps Lock notice) can swallow keystrokes mid-typing on a
+        // developer's Mac; retype once from a clean field rather than failing on the environment.
+        if (nameField.value as? String) != "School" {
+            nameField.typeKey("a", modifierFlags: .command)
+            nameField.typeText("School")
+        }
         attachScreenshot("2 Creating a profile from Space Settings")
         app.buttons["Save"].click()
         XCTAssertTrue(waitForNonExistence(of: picker, timeout: 5))

@@ -25,6 +25,11 @@ final class BrowserTab: ObservableObject, Identifiable {
 
     @Published var isLoading = false
     @Published var progress: Double = 0
+    /// How the chrome presents the load (debounced, forward-only, fades when done). `isLoading`
+    /// stays the raw truth, e.g. for the Reload / Stop button.
+    @Published private(set) var loadIndicator = LoadIndicator()
+    private var loadPresentation = LoadPresentation()
+    private var loadIndicatorTask: Task<Void, Never>?
     @Published var canGoBack = false
     @Published var canGoForward = false
     @Published var zoom: Double = 1
@@ -129,6 +134,20 @@ final class BrowserTab: ObservableObject, Identifiable {
         return url?.host() ?? "New Tab"
     }
 
+    /// Call whenever `isLoading` or `progress` may have changed.
+    func refreshLoadIndicator() {
+        let next = loadPresentation.update(isLoading: isLoading, estimated: progress, now: Date())
+        if loadIndicator != loadPresentation.indicator { loadIndicator = loadPresentation.indicator }
+        loadIndicatorTask?.cancel()
+        loadIndicatorTask = nil
+        guard let next else { return }
+        loadIndicatorTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(max(0.01, next.timeIntervalSinceNow)))
+            guard !Task.isCancelled else { return }
+            self?.refreshLoadIndicator()
+        }
+    }
+
     func attach(webView: WKWebView, controller: WebViewController) {
         detachWebView()
         self.webView = webView
@@ -147,6 +166,10 @@ final class BrowserTab: ObservableObject, Identifiable {
         controller = nil
         isLoading = false
         progress = 0
+        loadPresentation = LoadPresentation()
+        loadIndicator = LoadIndicator()
+        loadIndicatorTask?.cancel()
+        loadIndicatorTask = nil
         sleptAt = Date()
     }
 
