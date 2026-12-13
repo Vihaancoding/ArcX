@@ -110,6 +110,10 @@ final class BrowserState: ObservableObject {
     @Published var devPanel: DevPanelTab?
     @Published var viewport: ViewportSize?
     @Published var noteDraft: NoteDraft?
+    /// The summary panel for the current page (⌥⌘S); nil when closed.
+    @Published var summary: SummaryPanel?
+    /// Summaries already made this run, by page and model, so asking again costs no model call.
+    var summaryCache: [String: [String]] = [:]
     /// Smart Tidy's last grouping per Space, so tidying unchanged tabs again doesn't ask the model again.
     var tidyTopicCache: [UUID: (signature: String, named: [(name: String, ids: [UUID])])] = [:]
     @Published var sessionNameDraft: String?
@@ -665,14 +669,29 @@ final class BrowserState: ObservableObject {
         passwords.apply(to: (allTabs + [peekTab].compactMap { $0 }).compactMap(\.webView))
     }
 
-    func applyContentBlocker() {
+    /// Puts the current rule list on every open tab (or takes it off when blocking is off).
+    /// `old` is a list that was replaced, e.g. after the allow list changed.
+    func applyContentBlocker(replacing old: WKContentRuleList? = nil) {
         guard let list = contentBlocker.ruleList else { return }
         let enabled = contentBlocker.isEnabled
         for tab in allTabs + [peekTab].compactMap({ $0 }) {
             guard let webView = tab.webView else { continue }
             let controller = webView.configuration.userContentController
+            if let old, old !== list { controller.remove(old) }
             controller.remove(list)
             if enabled { controller.add(list) }
+        }
+    }
+
+    /// Tools › Allow Ads on This Site: for sites that break with blocking on. Reloads the page.
+    func setAdsAllowed(_ allowed: Bool) {
+        guard let host = selectedTab?.url?.siteHost else { return }
+        Task { [weak self] in
+            guard let self else { return }
+            let old = await self.contentBlocker.setAllowed(host, allowed)
+            self.applyContentBlocker(replacing: old)
+            self.selectedTab?.webView?.reload()
+            self.showNotice(allowed ? "Ads allowed on \(host)" : "Blocking ads on \(host) again")
         }
     }
 

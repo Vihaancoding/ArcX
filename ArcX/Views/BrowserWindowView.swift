@@ -140,6 +140,15 @@ struct BrowserWindowView: View {
                 }
             }
             .sheet(isPresented: Binding(
+                get: { state.summary != nil },
+                set: { if !$0 { state.summary = nil } }
+            )) {
+                if let panel = state.summary {
+                    SummarySheet(panel: panel)
+                        .environmentObject(state)
+                }
+            }
+            .sheet(isPresented: Binding(
                 get: { state.renamingTabID != nil && !showsSidebar },
                 set: { if !$0 { state.cancelRename() } }
             )) {

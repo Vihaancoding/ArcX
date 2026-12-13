@@ -130,6 +130,7 @@ private struct PrivacySettingsView: View {
             Section("Content blocking") {
                 Toggle("Block common ads and trackers", isOn: $blockerEnabled)
                 BlockerStatus(blocker: state.contentBlocker)
+                AllowedAdSites(blocker: state.contentBlocker)
                 Text("Uses WebKit’s compiled content rule lists (WKContentRuleList). Blocking happens inside WebKit — no JavaScript is injected into pages.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -490,5 +491,29 @@ private struct DefaultBrowserSection: View {
                 .font(.caption).foregroundStyle(.secondary)
         }
         .onAppear { isDefault = DefaultBrowser.isDefault }
+    }
+}
+
+/// Sites where Tools › Allow Ads on This Site turned blocking off, each with a way to block again.
+private struct AllowedAdSites: View {
+    @EnvironmentObject private var state: BrowserState
+    @ObservedObject var blocker: ContentBlocker
+
+    var body: some View {
+        if blocker.allowedSites.isEmpty {
+            Text("If a site breaks, use Tools › Allow Ads on This Site.")
+                .font(.caption).foregroundStyle(.secondary)
+        } else {
+            ForEach(blocker.allowedSites, id: \.self) { site in
+                LabeledContent("Ads allowed on \(site)") {
+                    Button("Block Again") {
+                        Task {
+                            let old = await blocker.setAllowed(site, false)
+                            state.applyContentBlocker(replacing: old)
+                        }
+                    }
+                }
+            }
+        }
     }
 }
