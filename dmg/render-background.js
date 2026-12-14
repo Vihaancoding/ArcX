@@ -7,10 +7,10 @@ const path = require("path");
   const browser = await chromium.launch();
   const url = "file://" + path.join(__dirname, "background.html");
   for (const [scale, name] of [[1, "background.png"], [2, "background@2x.png"]]) {
-    const page = await browser.newPage({ viewport: { width: 660, height: 400 }, deviceScaleFactor: scale });
+    const page = await browser.newPage({ viewport: { width: 660, height: 520 }, deviceScaleFactor: scale });
     await page.goto(url);
     await page.evaluate(() => document.fonts.ready);
-    await page.screenshot({ path: path.join(__dirname, name), clip: { x: 0, y: 0, width: 660, height: 400 } });
+    await page.screenshot({ path: path.join(__dirname, name), clip: { x: 0, y: 0, width: 660, height: 520 } });
     await page.close();
   }
   await browser.close();

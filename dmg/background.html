@@ -4,14 +4,14 @@
 <meta charset="utf-8">
 <title>ArcX DMG background</title>
 <!--
-  Source for dmg/background.png (660x400) and dmg/background@2x.png (1320x800).
+  Source for dmg/background.png (660x520) and dmg/background@2x.png (1320x1040).
   Re-render with: node dmg/render-background.js
   Keep the icon wells in step with dmg/settings.py (icons at x=170 and x=490, y=185).
-  The Finder window frame may cover up to ~28 px of the bottom, so nothing important sits below y=372.
+  The Finder window frame may cover up to ~28 px of the bottom, so nothing important sits below y=492.
 -->
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
-  html, body { width: 660px; height: 400px; overflow: hidden; }
+  html, body { width: 660px; height: 520px; overflow: hidden; }
   body {
     font-family: "Inter", -apple-system, "SF Pro Text", "Helvetica Neue", Arial, sans-serif;
     color: #2a2540;
@@ -34,10 +34,11 @@
   }
   .well.left  { left: 95px; }   /* centre x = 170 */
   .well.right { left: 415px; }  /* centre x = 490 */
+  .well.mid   { left: 255px; top: 330px; }  /* centre (330, 405): the Open ArcX First file */
 
   .arrow { position: absolute; left: 0; top: 0; width: 660px; height: 400px; }
 
-  .foot { position: absolute; top: 318px; left: 0; right: 0; display: flex; justify-content: center; }
+  .foot { position: absolute; top: 292px; left: 0; right: 0; display: flex; justify-content: center; }
   .pill {
     font-size: 12px; color: #5a5478; background: rgba(255, 255, 255, 0.7);
     border: 1px solid rgba(111, 81, 251, 0.16); border-radius: 999px; padding: 7px 14px;
@@ -53,6 +54,7 @@
 
   <div class="well left"></div>
   <div class="well right"></div>
+  <div class="well mid"></div>
 
   <svg class="arrow" viewBox="0 0 660 400" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
     <defs>
@@ -68,7 +70,7 @@
   </svg>
 
   <div class="foot">
-    <div class="pill">Blocked on first launch? <b>System Settings › Privacy &amp; Security › Open Anyway</b></div>
+    <div class="pill">macOS blocks ArcX the first time? <b>Double-click “Open ArcX First” below</b></div>
   </div>
 </body>
 </html>

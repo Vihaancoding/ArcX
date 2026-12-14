@@ -11,7 +11,7 @@ application = defines.get("app", "ArcX.app")  # noqa: F821
 appname = os.path.basename(application)
 
 format = "UDZO"
-files = [application]
+files = [application, ("dmg/Open ArcX First.command", "Open ArcX First.command")]  # paths are relative to the repo root
 symlinks = {"Applications": "/Applications"}
 
 background = defines.get("background", "dmg/background.tiff")  # noqa: F821
@@ -28,7 +28,7 @@ show_tab_view = False
 show_toolbar = False
 show_pathbar = False
 show_sidebar = False
-window_rect = ((200, 120), (660, 400))
+window_rect = ((200, 120), (660, 520))
 
 icon_size = 128
 text_size = 13
@@ -37,4 +37,5 @@ arrange_by = None
 icon_locations = {
     appname: (170, 185),
     "Applications": (490, 185),
+    "Open ArcX First.command": (330, 405),
 }

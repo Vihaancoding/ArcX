@@ -117,6 +117,7 @@ jobs:
           ls -laO "$MNT"
           test -d "$MNT/ArcX.app"
           test -L "$MNT/Applications"
+          test -x "$MNT/Open ArcX First.command"
           if [ -f "$MNT/.DS_Store" ] && [ -f "$MNT/.background.tiff" ]; then
             echo "Installer window layout and background are present."
           else
@@ -144,6 +145,10 @@ jobs:
           **Install:** open the `.dmg`, then drag **ArcX** onto **Applications**.
 
           **First launch.** ArcX is signed with an ad-hoc ("Sign to Run Locally") signature and is not notarized by Apple, so macOS blocks it the first time:
+
+          Easiest: double-click **Open ArcX First** in the disk image. It installs ArcX, clears the block and opens it.
+
+          Otherwise:
 
           1. Open ArcX from Applications. macOS says it cannot be opened.
           2. Open **System Settings › Privacy & Security**, scroll down, and click **Open Anyway** next to ArcX.
