@@ -172,6 +172,14 @@ if a site doesn't work.
 **Screen Time and Focus:** ArcX can show how long you spend on websites (**Settings › Screen Time**),
 set daily or per-site limits, and start a Focus session that blocks distracting sites. All of this stays on your Mac.
 
+**Updates:** once a day, a few seconds after it opens, ArcX asks GitHub (api.github.com) whether a newer
+version has been released. It sends no personal information, and this is the only request ArcX makes
+on its own. If there is one, a small card in the corner offers *Download*, *Later* or *Skip This Version*.
+*Download* saves the disk image to your Downloads folder, checks it against its published checksum and
+opens it: quit ArcX, then drag the new ArcX to Applications and replace the old one. Because ArcX isn't
+notarized, macOS may ask you to allow it again under **System Settings › Privacy & Security › Open Anyway**.
+Check by hand with **ArcX › Check for Updates…**, or turn automatic checks off in **Settings › General › Updates**.
+
 ---
 
 ## 6. Customization

@@ -49,6 +49,30 @@ icon positions live in `dmg/` (`background.html` is the source, `render-backgrou
 `settings.py` sets the window layout). ArcX is not notarized, so on first launch macOS asks you to allow it
 under System Settings › Privacy & Security › Open Anyway.
 
+## Updates
+
+ArcX looks for a newer release on GitHub Releases. It asks
+`https://api.github.com/repos/Vihaancoding/ArcX/releases/latest` for the latest published release
+(drafts and pre-releases are ignored) and compares its tag with the running version.
+
+* **When.** Automatically a few seconds after launch, at most once every 24 hours, and silently: you
+  only see something when there is a newer version. **ArcX › Check for Updates…** and **Check Now** in
+  Settings › General › Updates check right away and always show the result.
+* **Privacy.** ArcX contacts GitHub (api.github.com) to look for a newer version. It sends no personal
+  information: the request carries only `User-Agent: ArcX` and an `Accept` header, no cookies and no
+  identifiers. This is the one network request ArcX makes on its own; everything else is a page you
+  open, a feed you add or a feature you turn on.
+* **Turning it off.** Settings › General › Updates › *Check for updates automatically*. Manual checks
+  still work.
+* **What happens.** A small card in the corner says "ArcX 1.0.2 is available" with the first lines of
+  the release notes (as plain text) and *Download*, *Later* and *Skip This Version*. It waits while the
+  Welcome Tour or the command bar is open. *Download* saves `ArcX-X.Y.Z.dmg` to your Downloads folder
+  (never overwriting a different file: it adds " (1)"), checks it against the release's `.sha256` file
+  and deletes it if they don't match, then opens it so the usual drag-to-Applications window appears.
+* **What it can't do.** ArcX is ad-hoc signed and not notarized, so it can't install itself the way
+  Sparkle-based apps do. Quit ArcX, drag the new copy to Applications and replace the old one. macOS
+  may then ask you to allow ArcX again under System Settings › Privacy & Security › Open Anyway.
+
 ## Design: Apple × Arc
 
 * **Design tokens.** `Support/DesignSystem.swift` holds the 4-pt spacing scale, the radius hierarchy
@@ -208,7 +232,8 @@ ArcX/
   Import/     ArcImporter, DiaImporter, ChromiumProfileData (shared Chromium reading), ArcSidebarParser,
               SQLite wrapper, ChromiumDecryptor, KeychainStore
   Support/    Persistence, URL parsing, favicons, colors, visual effect, memory stats,
-              PageSummary (providers, prompt, parser, cache), Citation (formatters, pasteboard)
+              PageSummary (providers, prompt, parser, cache), Citation (formatters, pasteboard),
+              UpdateChecker (release check, version compare, checksum), UpdateController
 ```
 
 The tab model is `BrowserTab` and not `Tab`, because SwiftUI on macOS 15 already has a `Tab` type.
