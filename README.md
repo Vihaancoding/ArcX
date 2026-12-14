@@ -121,9 +121,14 @@ your free *Personal Team* (Xcode › Settings › Accounts › add your Apple ID
 * **Picture in Picture.** ⌥⌘P floats the page's main video. Leaving a tab whose video plays with
   sound moves it into Picture in Picture automatically; coming back puts it back in the page
   (Settings › General).
-* **Welcome tour.** The first time ArcX opens, a short card-by-card tour covers the sidebar, the command
-  bar, pinned tabs, Spaces and profiles, Peek and split view, and privacy, and offers *Import from Arc…*.
-  Skip it at any time with Esc. Replay it from Help › Welcome Tour or ⌘K › *Show Welcome Tour*.
+* **Welcome tour.** On a brand-new install ArcX shows a small card in the corner of the window; it
+  doesn't block the sidebar, the address pill or the page. *Start Browsing* (Return) closes it. *New to
+  ArcX* has you try two things for real (open the command bar, pin a tab), and each step moves on when
+  you do it or skip it. *Coming from Arc* goes straight to *Import from Arc…*. Spaces and profiles, Peek
+  and split view, and privacy are optional *More Tips*. Close it at any time with Esc or the close
+  button. Installs that already had saved data are not shown it. Whether it was seen, the last step and
+  how it ended stay in this Mac's preferences only. Replay it from Help › Welcome Tour or ⌘K › *Show
+  Welcome Tour*.
 * **Search engine.** Google is the default. DuckDuckGo, Bing and Ecosia can be chosen in Settings.
 
 Not possible in this build: dragging tabs into *another window*, because ArcX is a single-window app.
