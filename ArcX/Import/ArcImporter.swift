@@ -355,6 +355,9 @@ final class ArcImporter: ObservableObject {
 enum PasswordCSV {
     /// RFC 4180-style CSV parser (quoted fields, escaped quotes, embedded newlines).
     static func parse(_ text: String) -> [[String]] {
+        // Excel and some password managers start the file with a UTF-8 byte order mark, which
+        // would otherwise stick to the first header ("\u{FEFF}url") and hide the url column.
+        let text = text.hasPrefix("\u{FEFF}") ? String(text.dropFirst()) : text
         var rows: [[String]] = []
         var row: [String] = []
         var field = ""
@@ -400,7 +403,9 @@ enum PasswordCSV {
     }
 
     static func importRows(_ rows: [[String]]) -> (saved: Int, skipped: Int, error: String?) {
-        guard let header = rows.first?.map({ $0.trimmingCharacters(in: .whitespaces).lowercased() }) else {
+        guard let header = rows.first?.map({
+            $0.trimmingCharacters(in: CharacterSet.whitespaces.union(CharacterSet(charactersIn: "\u{FEFF}"))).lowercased()
+        }) else {
             return (0, 0, "The CSV file is empty.")
         }
         func column(_ names: [String]) -> Int? { header.firstIndex { names.contains($0) } }

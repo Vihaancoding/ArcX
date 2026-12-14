@@ -231,10 +231,11 @@ struct CitationMetadata: Equatable {
         }
     }
 
-    /// Query parameters that only track where a click came from.
+    /// Query parameters that only track where a click came from. Plain `ref` is not one of them:
+    /// GitHub (and others) use `?ref=branch` to choose what the page shows.
     private static let trackingParameters: Set<String> = [
         "fbclid", "gclid", "dclid", "msclkid", "yclid", "mc_cid", "mc_eid", "igshid", "_hsenc", "_hsmi",
-        "ref", "ref_src", "cmpid", "ocid", "spm",
+        "ref_src", "cmpid", "ocid", "spm",
     ]
 
     /// The address without tracking parameters or a fragment.
