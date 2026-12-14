@@ -1,6 +1,6 @@
 # ArcX launch video — plan
 
-**Format:** 1080×1920, 30 fps, 20.0 s, H.264, silent (add trending audio in-app when posting).
+**Format:** 1080×1920, 30 fps, 20.0 s, H.264 + AAC. Original synthesised score and SFX (see Audio).
 **Tone:** confident, a bit cheeky. **Brand purple:** #6F51FB, used as a solid field. Space colours are the app's own palette (#7C5CFF, #2EB8E6, #FF8A3D…).
 All pages are placeholders (“Example Article Title”, example.com). No real browsing data, no numbers, no reviews.
 
@@ -31,3 +31,10 @@ Redesigned after v1 read as generic AI output (dark gradient, glow blobs, gradie
 Reworked against the Impeccable design skill's craft floor (used as guidance only; none of its code was run):
 solid #6F51FB field, cream display type in Bricolage Grotesque (OFL, bundled in `video-source/fonts/`), masked line reveals with exponential ease-out,
 drawn SVG icons, light-mode app at real 13 px proportions scaled up, app bleeding off the bottom edge, flat offset shadows, no gradient text.
+
+## Audio
+Fully synthesised in `video-source/make_audio.py` (numpy, no samples, no third-party music, so nothing to license). 120 bpm, A minor (Am–F–C–G–Am).
+Sparse kick pulse and riser in the hook, beat drops as the app rises at 2.0 s, plucked arp + bass + hats, clap from 6 s, impact on the end card at 18.3 s.
+SFX are timed to the visuals: line-reveal whooshes, keycap ticks, typing ticks, a low thunk when the private tab locks in, pings on the three summary points,
+a chime on "Citation copied", blips on the imports finishing. Mastered to about -15 LUFS, true peak under -2 dB. Re-run with `python3 make_audio.py audio.wav`, then mux.
+You can drop a licensed/trending track in-app over the music bed if you prefer; the SFX stand on their own.
