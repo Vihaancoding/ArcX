@@ -10,6 +10,8 @@ on:
   push:
     tags:
       - "v*"
+    branches:
+      - "m14/**"
   workflow_dispatch:
     inputs:
       tag:
@@ -84,7 +86,7 @@ jobs:
           # A designed installer window: background art, icon positions, Applications shortcut.
           # dmgbuild writes the window layout directly, so it needs no Finder or GUI session.
           if python3 -m venv .dmgenv \
-             && .dmgenv/bin/pip install --quiet dmgbuild \
+             && .dmgenv/bin/pip install --quiet "dmgbuild==1.6.7" \
              && tiffutil -cathidpicheck dmg/background.png dmg/background@2x.png -out dmg/background.tiff \
              && .dmgenv/bin/dmgbuild -s dmg/settings.py \
                   -D app="$APP" -D background=dmg/background.tiff -D icon="$ICON" \
@@ -101,6 +103,10 @@ jobs:
           fi
 
           hdiutil verify "$DMG"
+          # dmgbuild 2.x writes a bare volume with no partition map, which newer macOS reports as
+          # "The disk you attached was not readable". The image must carry a real partition map.
+          hdiutil imageinfo "$DMG" | tee imageinfo.txt
+          grep -Eq "Apple_HFS|Apple_APFS" imageinfo.txt || { echo "::error::Disk image has no partition map"; exit 1; }
           shasum -a 256 "$DMG" | tee "$DMG.sha256"
 
       - name: Check the disk image contents
