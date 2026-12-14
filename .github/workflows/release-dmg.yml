@@ -134,14 +134,14 @@ jobs:
         run: |
           TAG="${{ steps.ver.outputs.tag }}"
           DMG="ArcX-${{ steps.ver.outputs.version }}.dmg"
-          NOTES=$(cat <<'EOF'
+          cat > release-notes.md <<'EOF'
           ## ArcX for macOS
 
           **Install:** open the `.dmg`, then drag **ArcX** onto **Applications**.
 
           **First launch.** ArcX is signed with an ad-hoc ("Sign to Run Locally") signature and is not notarized by Apple, so macOS blocks it the first time:
 
-          1. Open ArcX from Applications. macOS will say it can't be opened.
+          1. Open ArcX from Applications. macOS says it cannot be opened.
           2. Open **System Settings › Privacy & Security**, scroll down, and click **Open Anyway** next to ArcX.
           3. Confirm with your password or Touch ID. After that it opens normally.
 
@@ -153,10 +153,9 @@ jobs:
 
           Requires macOS 15 or later on an Apple silicon Mac. The `.sha256` file is the checksum of the disk image.
           EOF
-          )
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "$DMG" "$DMG.sha256" --clobber
           else
             gh release create "$TAG" "$DMG" "$DMG.sha256" \
-              --target "$GITHUB_SHA" --title "ArcX $TAG" --notes "$NOTES"
+              --target "$GITHUB_SHA" --title "ArcX $TAG" --notes-file release-notes.md
           fi
