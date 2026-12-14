@@ -6,6 +6,10 @@ struct BrowserCommands: Commands {
     @Environment(\.openWindow) private var openWindow
 
     var body: some Commands {
+        CommandGroup(after: .appInfo) {
+            Button("Check for Updates…") { state.checkForUpdatesFromMenu() }
+        }
+
         CommandGroup(replacing: .newItem) {
             Button("New Tab") { state.toggleCommandBar() }
                 .keyboardShortcut("t")

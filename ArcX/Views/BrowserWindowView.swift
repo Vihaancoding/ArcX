@@ -111,6 +111,9 @@ struct BrowserWindowView: View {
                     OnboardingView()
                         .transition(.opacity)
                 }
+
+                // Waits while the Welcome Tour or the command bar is showing.
+                UpdateCardHost(updates: state.updates)
             }
             .animation(DS.Motion.standard, value: showsSidebar)
             // With the sidebar tucked away the traffic lights would sit on the page, so they

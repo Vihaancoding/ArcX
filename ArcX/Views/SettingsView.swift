@@ -111,6 +111,7 @@ private struct GeneralSettingsView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
+            UpdateSettingsSection(updates: state.updates)
         }
         .formStyle(.grouped)
         .onChange(of: sleepMinutes) {

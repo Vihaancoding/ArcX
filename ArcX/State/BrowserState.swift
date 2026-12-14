@@ -108,6 +108,8 @@ final class BrowserState: ObservableObject {
     @Published var sidebarHolds: Set<String> = []
     /// Whether the tour has been seen, and how it ended. Tests replace it with a throwaway store.
     var onboardingProgress = OnboardingProgress(defaults: BrowserState.preferences)
+    /// Update checks against GitHub Releases (see `BrowserState+Updates.swift`).
+    let updates = UpdateController(defaults: BrowserState.preferences)
     /// True when this launch found none of ArcX's saved files: a brand-new install, the only case
     /// that shows the tour on its own. False for updates and for states built from a given session.
     private(set) var isNewInstall = false
@@ -287,6 +289,7 @@ final class BrowserState: ObservableObject {
         screenTimeTracker.start()
         launchBriefingIfDue()
         showOnboardingIfFirstRun()
+        scheduleAutomaticUpdateCheck()
         swipe.start()
         startDragEndMonitor()
         Task {
