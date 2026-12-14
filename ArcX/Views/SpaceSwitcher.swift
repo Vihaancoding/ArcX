@@ -80,6 +80,9 @@ struct SpaceBar: View {
             SpaceEditorView(sheet: sheet)
                 .environmentObject(state)
         }
+        // With the sidebar auto-hidden it is only an overlay that closes when the pointer leaves it;
+        // without this the sheet (and so a half-edited color or name) disappeared with it.
+        .holdsSidebarOpen("space-editor", while: state.spaceSheet != nil || spaceToDelete != nil)
         .alert("Delete “\(spaceToDelete?.name ?? "")”?", isPresented: Binding(
             get: { spaceToDelete != nil },
             set: { if !$0 { spaceToDelete = nil } }

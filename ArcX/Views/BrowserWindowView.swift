@@ -177,6 +177,9 @@ struct BrowserWindowView: View {
         .onChange(of: state.libraryAnchor) {
             if state.libraryAnchor == nil { closeOverlayIfIdle() }
         }
+        .onChange(of: state.sidebarHeldOpen) {
+            if !state.sidebarHeldOpen { closeOverlayIfIdle() }
+        }
         .task {
             state.start()
             if UITestSupport.isActive {
@@ -189,7 +192,7 @@ struct BrowserWindowView: View {
 }
 
 extension BrowserWindowView {
-    fileprivate var holdsOverlayOpen: Bool { menuTracking || state.libraryVisible }
+    fileprivate var holdsOverlayOpen: Bool { menuTracking || state.libraryVisible || state.sidebarHeldOpen }
 
     /// After a menu or popover closes, the pointer may be anywhere. Give hover tracking a
     /// moment to report that it is back over the overlay before deciding to dismiss it.

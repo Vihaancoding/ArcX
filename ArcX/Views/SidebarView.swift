@@ -534,6 +534,7 @@ struct SiteControlsMenu: View {
         .popover(isPresented: $state.showingSitePermissions, arrowEdge: .bottom) {
             if let tab = state.selectedTab { SitePermissionsView(tab: tab) }
         }
+        .holdsSidebarOpen("site-permissions", while: state.showingSitePermissions)
     }
 }
 

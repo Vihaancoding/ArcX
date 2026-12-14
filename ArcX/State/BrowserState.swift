@@ -103,6 +103,9 @@ final class BrowserState: ObservableObject {
     @Published var showingSitePermissions = false
     /// The first-run tour is showing (see `BrowserState+Onboarding.swift`).
     @Published var onboardingVisible = false
+    /// Sheets, popovers and alerts owned by the sidebar that are open right now. The hover-revealed
+    /// sidebar (auto-hide) stays up while any is (see `BrowserState+SidebarHold.swift`).
+    @Published var sidebarHolds: Set<String> = []
     /// Whether the tour has been seen, and how it ended. Tests replace it with a throwaway store.
     var onboardingProgress = OnboardingProgress(defaults: BrowserState.preferences)
     /// True when this launch found none of ArcX's saved files: a brand-new install, the only case
