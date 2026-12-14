@@ -22,6 +22,7 @@ struct BrowserCommands: Commands {
                 .disabled(state.privateTabs.isEmpty)
             Divider()
             Button("Import from Arc…") { openWindow(id: "arc-import") }
+            Button("Import from Dia…") { openWindow(id: "dia-import") }
         }
 
         // Replaces File > Close (Cmd+W) and Save (Cmd+S).
@@ -165,6 +166,7 @@ struct BrowserCommands: Commands {
             Button("Tab Memory (Debug)") { openWindow(id: "memory") }
                 .keyboardShortcut("m", modifiers: [.command, .option])
             Button("Import from Arc…") { openWindow(id: "arc-import") }
+            Button("Import from Dia…") { openWindow(id: "dia-import") }
             Button("Add Extension…") { state.extensions.chooseAndInstall() }
         }
     }

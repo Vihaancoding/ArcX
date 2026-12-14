@@ -69,17 +69,8 @@ final class ArcImporter: ObservableObject {
     }
 
     private func profileDirectories(in folder: URL, preferred: [String]) -> [(name: String, url: URL)] {
-        let userData = folder.appendingPathComponent("User Data", isDirectory: true)
-        var names = ["Default"] + preferred
-        if let contents = try? FileManager.default.contentsOfDirectory(atPath: userData.path) {
-            names += contents.filter { $0.hasPrefix("Profile ") }.sorted()
-        }
-        var seen = Set<String>()
-        return names.compactMap { name in
-            guard seen.insert(name).inserted else { return nil }
-            let url = userData.appendingPathComponent(name, isDirectory: true)
-            return FileManager.default.fileExists(atPath: url.path) ? (name, url) : nil
-        }
+        ChromiumProfileData.profileDirectories(in: folder.appendingPathComponent("User Data", isDirectory: true),
+                                               preferred: preferred)
     }
 
     // MARK: Standard import (spaces, tabs, bookmarks, history)
@@ -121,7 +112,7 @@ final class ArcImporter: ObservableObject {
                 guard FileManager.default.fileExists(atPath: file.path) else { continue }
                 do {
                     let items = try await Task.detached(priority: .userInitiated) {
-                        try ChromiumBookmarksParser.parse(data: Data(contentsOf: file))
+                        try ChromiumProfileData.readBookmarks(at: file)
                     }.value
                     total += items
                 } catch {
@@ -142,7 +133,7 @@ final class ArcImporter: ObservableObject {
                 let profileID = (state.profile(forArcProfile: profile.name, creating: false) ?? state.profiles.first)?.id
                 do {
                     let read = try await Task.detached(priority: .userInitiated) {
-                        try Self.readHistory(at: file)
+                        try ChromiumProfileData.readHistory(at: file)
                     }.value
                     entries += read.map { entry in
                         var entry = entry
@@ -241,26 +232,6 @@ final class ArcImporter: ObservableObject {
         state.scheduleSave()
     }
 
-    nonisolated private static func readHistory(at file: URL) throws -> [HistoryEntry] {
-        let copy = try ChromiumFiles.copyDatabase(file)
-        defer { try? FileManager.default.removeItem(at: copy.directory) }
-        let database = try SQLiteDatabase(path: copy.file.path)
-        var entries: [HistoryEntry] = []
-        let handler: (SQLiteRow) -> Void = { row in
-            guard let string = row.string(0), let url = URL(string: string),
-                  let scheme = url.scheme, scheme == "http" || scheme == "https",
-                  let date = ChromiumFiles.date(fromChromeTime: row.int64(2)) else { return }
-            entries.append(HistoryEntry(url: url, title: row.string(1) ?? "", date: date))
-        }
-        do {
-            try database.query("SELECT url, title, last_visit_time FROM urls WHERE hidden = 0 ORDER BY last_visit_time DESC LIMIT 10000", row: handler)
-        } catch {
-            entries.removeAll()
-            try database.query("SELECT url, title, last_visit_time FROM urls ORDER BY last_visit_time DESC LIMIT 10000", row: handler)
-        }
-        return entries
-    }
-
     // MARK: Sensitive import (passwords & cookies)
 
     func runSensitiveImport(into state: BrowserState, passwords: Bool, cookies: Bool) async {
@@ -302,7 +273,7 @@ final class ArcImporter: ObservableObject {
                 let file = profile.url.appendingPathComponent("Login Data")
                 guard FileManager.default.fileExists(atPath: file.path) else { continue }
                 let outcome = await Task.detached(priority: .userInitiated) {
-                    Self.importPasswords(from: file, decryptor: decryptor)
+                    ChromiumProfileData.importPasswords(from: file, decryptor: decryptor)
                 }.value
                 saved += outcome.saved
                 skipped += outcome.skipped
@@ -328,7 +299,7 @@ final class ArcImporter: ObservableObject {
                     continue
                 }
                 let outcome = await Task.detached(priority: .userInitiated) {
-                    Self.readCookies(from: file, decryptor: decryptor)
+                    ChromiumProfileData.readCookies(from: file, decryptor: decryptor)
                 }.value
                 if let error = outcome.error { report.errors.append("Cookies (\(profile.name)): \(error)") }
                 skipped += outcome.skipped
@@ -343,116 +314,6 @@ final class ArcImporter: ObservableObject {
             }
             report.imported.append("Cookies: \(imported) imported (open tabs may need a reload)")
             if skipped > 0 { report.skipped.append("Cookies that were expired or couldn’t be decrypted: \(skipped)") }
-        }
-    }
-
-    nonisolated private static func importPasswords(from file: URL, decryptor: ChromiumDecryptor) -> (saved: Int, skipped: Int, error: String?) {
-        do {
-            let copy = try ChromiumFiles.copyDatabase(file)
-            defer { try? FileManager.default.removeItem(at: copy.directory) }
-            let database = try SQLiteDatabase(path: copy.file.path)
-            var saved = 0
-            var skipped = 0
-            var firstError: String?
-            try database.query("SELECT origin_url, username_value, password_value FROM logins") { row in
-                guard let origin = row.string(0), let url = URL(string: origin), let host = url.host(),
-                      let blob = row.data(2), let password = decryptor.decrypt(blob), !password.isEmpty else {
-                    skipped += 1
-                    return
-                }
-                do {
-                    try KeychainStore.savePassword(server: host, account: row.string(1) ?? "", password: password,
-                                                   secure: url.scheme != "http")
-                    saved += 1
-                } catch {
-                    skipped += 1
-                    if firstError == nil { firstError = error.localizedDescription }
-                }
-            }
-            return (saved, skipped, firstError)
-        } catch {
-            return (0, 0, error.localizedDescription)
-        }
-    }
-
-    nonisolated private static func readCookies(from file: URL, decryptor: ChromiumDecryptor) -> (cookies: [HTTPCookie], skipped: Int, error: String?) {
-        do {
-            let copy = try ChromiumFiles.copyDatabase(file)
-            defer { try? FileManager.default.removeItem(at: copy.directory) }
-            let database = try SQLiteDatabase(path: copy.file.path)
-
-            // Cookie DB schema 24+ prefixes the plaintext with SHA256(host) (32 bytes).
-            var schemaVersion = 0
-            try? database.query("SELECT value FROM meta WHERE key = 'version'") { row in
-                schemaVersion = Int(row.string(0) ?? "") ?? 0
-            }
-
-            var cookies: [HTTPCookie] = []
-            var skipped = 0
-            let now = Date()
-            let handler: (SQLiteRow, Bool) -> Void = { row, hasSameSite in
-                guard let host = row.string(0), let name = row.string(1) else {
-                    skipped += 1
-                    return
-                }
-                var value = row.string(2) ?? ""
-                if value.isEmpty, let blob = row.data(3) {
-                    guard var plain = decryptor.decrypt(blob) else {
-                        skipped += 1
-                        return
-                    }
-                    if schemaVersion >= 24 && plain.count >= 32 { plain = plain.dropFirst(32) }
-                    guard let string = String(data: Data(plain), encoding: .utf8) else {
-                        skipped += 1
-                        return
-                    }
-                    value = string
-                }
-                var properties: [HTTPCookiePropertyKey: Any] = [
-                    .domain: host,
-                    .path: (row.string(4).flatMap { $0.isEmpty ? nil : $0 }) ?? "/",
-                    .name: name,
-                    .value: value
-                ]
-                if let expires = ChromiumFiles.date(fromChromeTime: row.int64(5)) {
-                    guard expires > now else {
-                        skipped += 1
-                        return
-                    }
-                    properties[.expires] = expires
-                } else {
-                    properties[.discard] = "TRUE"
-                }
-                if row.int64(6) != 0 { properties[.secure] = "TRUE" }
-                if row.int64(7) != 0 { properties[HTTPCookiePropertyKey("HttpOnly")] = "TRUE" }
-                if hasSameSite {
-                    switch row.int64(8) {
-                    case 1: properties[.sameSitePolicy] = HTTPCookieStringPolicy.sameSiteLax.rawValue
-                    case 2: properties[.sameSitePolicy] = HTTPCookieStringPolicy.sameSiteStrict.rawValue
-                    default: break
-                    }
-                }
-                if let cookie = HTTPCookie(properties: properties) {
-                    cookies.append(cookie)
-                } else {
-                    skipped += 1
-                }
-            }
-
-            do {
-                try database.query("SELECT host_key, name, value, encrypted_value, path, expires_utc, is_secure, is_httponly, samesite FROM cookies") { row in
-                    handler(row, true)
-                }
-            } catch {
-                cookies.removeAll()
-                skipped = 0
-                try database.query("SELECT host_key, name, value, encrypted_value, path, expires_utc, is_secure, is_httponly FROM cookies") { row in
-                    handler(row, false)
-                }
-            }
-            return (cookies, skipped, nil)
-        } catch {
-            return ([], 0, error.localizedDescription)
         }
     }
 

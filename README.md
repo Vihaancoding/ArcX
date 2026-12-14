@@ -124,7 +124,7 @@ your free *Personal Team* (Xcode › Settings › Accounts › add your Apple ID
 * **Welcome tour.** On a brand-new install ArcX shows a small card in the corner of the window; it
   doesn't block the sidebar, the address pill or the page. *Start Browsing* (Return) closes it. *New to
   ArcX* has you try two things for real (open the command bar, pin a tab), and each step moves on when
-  you do it or skip it. *Coming from Arc* goes straight to *Import from Arc…*. Spaces and profiles, Peek
+  you do it or skip it. *Coming from Arc or Dia* goes straight to *Import from Arc…* and *Import from Dia…*. Spaces and profiles, Peek
   and split view, and privacy are optional *More Tips*. Close it at any time with Esc or the close
   button. Installs that already had saved data are not shown it. Whether it was seen, the last step and
   how it ended stay in this Mac's preferences only. Replay it from Help › Welcome Tour or ⌘K › *Show
@@ -196,8 +196,9 @@ ArcX/
               ContentBlocker (WKContentRuleList), PasswordManager (save + autofill),
               ExtensionManager (WKWebExtensionController + tab/window adapters)
   Views/      Sidebar, CommandBar, MainContent (split view, find bar), Peek, PasswordPrompt, Settings,
-              History, MemoryDebug, ArcImport, SpaceSwitcher (+ downloads popover)
-  Import/     ArcImporter, ArcSidebarParser, SQLite wrapper, ChromiumDecryptor, KeychainStore
+              History, MemoryDebug, ArcImport, DiaImport, SummaryPanel, SpaceSwitcher (+ downloads popover)
+  Import/     ArcImporter, DiaImporter, ChromiumProfileData (shared Chromium reading), ArcSidebarParser,
+              SQLite wrapper, ChromiumDecryptor, KeychainStore
   Support/    Persistence, URL parsing, favicons, colors, visual effect, memory stats,
               PageSummary (providers, prompt, parser, cache), Citation (formatters, pasteboard)
 ```
@@ -267,7 +268,7 @@ switch away from a few tabs. Then press *Run Sleep Check Now*, or wait. In Activ
    **Safer alternative:** export passwords from Arc as CSV and use **Import Passwords CSV…**, then delete the CSV.
 4. A summary lists what was imported, what was skipped, and any errors.
 
-### What can't be imported
+### What can't be imported from Arc
 
 * **Extensions.** Arc doesn't export them. Add each one again in Settings › Extensions (see below).
 * **Boosts.** These are Arc-specific page modifications. Re-creating them would mean injecting user
@@ -277,6 +278,32 @@ switch away from a few tabs. Then press *Run Sleep Check Now*, or wait. In Activ
 * Little Arc, Air Traffic Control and Arc Max features.
 * **Keychain access from the sandbox.** If macOS refuses access to "Arc Safe Storage" for a
   sandboxed, locally signed app, the importer reports this clearly. Use the CSV route instead.
+
+## Importing from Dia (File › Import from Dia…)
+
+Dia (from The Browser Company) is built on Chromium, so ArcX reads the same standard Chromium files
+as for Arc, with the same code (`Import/ChromiumProfileData.swift`).
+
+1. **Choose Dia Folder…** opens an `NSOpenPanel` at `~/Library/Application Support/Dia`. That location
+   is where Dia is expected to keep its data but isn't verified for every Dia version, so the panel
+   says so: pick the folder that contains `User Data` if it's elsewhere. ArcX reads only inside the folder
+   you grant (security-scoped access). If Dia has several profiles (`Default`, `Profile 1`, …), each one
+   is listed by its name from `Preferences` and you choose which to import.
+2. **Import** reads, for each chosen profile, `User Data/<profile>/Bookmarks` and
+   `User Data/<profile>/History` (copied to a temp folder first, newest 10,000 entries). Both go into the
+   profile of the Space you are in.
+3. **Optional and sensitive: Passwords & Cookies**, behind the same confirmation screen as Arc. It reads
+   the "Dia Safe Storage" Keychain item (macOS asks you), uses the same PBKDF2-SHA1 / AES-128-CBC `v10`
+   decryption, saves passwords only to your login Keychain and cookies only to the current Space's
+   profile. If macOS refuses Keychain access to the sandboxed app, the summary says so; use **Import
+   Passwords CSV…** with a CSV exported from Dia instead, then delete the CSV.
+
+### What can't be imported from Dia
+
+* **Spaces and open tabs.** Dia keeps them in Chromium's binary session files, which have no documented
+  format, so ArcX doesn't read them. The summary lists this as skipped.
+* **Extensions.** Add each one again in Settings › Extensions.
+* **Dia's assistant, Skills and chat history.** Dia-only features with no ArcX equivalent.
 
 ## Known limitations
 

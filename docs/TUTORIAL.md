@@ -6,8 +6,8 @@ ArcX is built, for anyone who wants to make a browser like it.
 
 The first time you open ArcX it shows a small **Welcome Tour** card in the corner of the window. It
 doesn't block anything, so you can start browsing straight away (press Return or Esc to close it).
-Choose *New to ArcX* to try opening the command bar and pinning a tab, or *Coming from Arc* to import
-your Spaces, pinned tabs, bookmarks and history. *More Tips* covers the sidebar, Spaces, Peek and split
+Choose *New to ArcX* to try opening the command bar and pinning a tab, or *Coming from Arc or Dia* to
+import from either browser (see "Coming from Arc or Dia" in section 3). *More Tips* covers the sidebar, Spaces, Peek and split
 view, and privacy. You can replay it any time from **Help › Welcome Tour**, or by pressing ⌘K and
 choosing *Show Welcome Tour*.
 
@@ -84,6 +84,18 @@ show up in the command bar, so you can type part of a name to find one.
 Use the search box to find a page. Archived tabs are listed under History › Archived.
 
 **Clearing history:** in the History window, click **Clear History…**. Confirm to remove it.
+
+**Coming from Arc or Dia:** use **File › Import from Arc…** or **File › Import from Dia…**, then
+**Choose … Folder** (ArcX opens the usual place: `~/Library/Application Support/Arc` or
+`~/Library/Application Support/Dia`) and **Import**. ArcX reads only the folder you choose and uploads nothing.
+
+- From **Arc**: Spaces, pinned tabs and folders, favorites, open tabs, bookmarks and history.
+- From **Dia**: bookmarks and history, into the profile of the Space you're in. If Dia has several
+  profiles, tick the ones you want. Dia's spaces and open tabs can't be imported, because Dia keeps them
+  in files with no documented format. Dia's assistant and Skills have no ArcX equivalent.
+- From either, optionally: saved **passwords and cookies**. This shows a warning first, and macOS asks
+  whether ArcX may read "Arc Safe Storage" or "Dia Safe Storage" from your Keychain. The safer choice is
+  to export your passwords as a CSV file, use **Import Passwords CSV…**, then delete the CSV.
 
 ---
 

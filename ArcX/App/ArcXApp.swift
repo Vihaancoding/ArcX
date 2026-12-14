@@ -39,6 +39,12 @@ struct ArcXApp: App {
         }
         .defaultSize(width: 600, height: 720)
 
+        Window("Import from Dia", id: "dia-import") {
+            DiaImportView()
+                .environmentObject(state)
+        }
+        .defaultSize(width: 600, height: 720)
+
         Settings {
             SettingsView()
                 .environmentObject(state)

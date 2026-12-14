@@ -339,7 +339,12 @@ private struct ImportSettingsView: View {
                     .font(.callout)
                 Button("Import from Arc…") { openWindow(id: "arc-import") }
             }
-            Section("What can’t be imported") {
+            Section("Dia") {
+                Text("Import bookmarks and history from Dia. Passwords and cookies are optional and need extra confirmation. Dia’s spaces and open tabs can’t be read.")
+                    .font(.callout)
+                Button("Import from Dia…") { openWindow(id: "dia-import") }
+            }
+            Section("What can’t be imported from Arc") {
                 ForEach(ArcImporter.notImportable, id: \.self) { line in
                     Text("• " + line)
                         .font(.caption)

@@ -3,7 +3,7 @@ import AppKit
 
 /// One page of the Welcome Tour. Raw values are saved as the last step reached, so keep them stable.
 enum OnboardingStep: String, CaseIterable, Identifiable {
-    // The first-run path, and the "Coming from Arc" import step.
+    // The first-run path, and the "Coming from Arc or Dia" import step.
     case welcome, commandBar, pinTab, importArc, ready
     // "More tips": optional, from the last page or the welcome page.
     case sidebar, spaces, peekAndSplit, privacy
@@ -70,7 +70,7 @@ enum OnboardingStep: String, CaseIterable, Identifiable {
         case .welcome: "Welcome to ArcX"
         case .commandBar: "Go anywhere from one box"
         case .pinTab: "Pin what you keep coming back to"
-        case .importArc: "Bring your Arc setup across"
+        case .importArc: "Bring your Arc or Dia setup across"
         case .ready: "You're all set"
         case .sidebar: "Everything is in the sidebar"
         case .spaces: "Spaces keep your life apart"
@@ -89,7 +89,7 @@ enum OnboardingStep: String, CaseIterable, Identifiable {
         case .pinTab:
             "Pinned tabs stay at the top of the sidebar and remember the page you pinned."
         case .importArc:
-            "Import your Spaces, pinned tabs, bookmarks and history from Arc. Nothing is uploaded."
+            "Import bookmarks and history from Arc or Dia, and Spaces and pinned tabs from Arc."
         case .ready:
             "Open a new tab and go to the site you use most."
         case .sidebar:
@@ -103,9 +103,11 @@ enum OnboardingStep: String, CaseIterable, Identifiable {
         }
     }
 
-    /// Extra detail. Only the optional "More tips" pages have any.
+    /// Extra detail. Only the import step and the optional "More tips" pages have any.
     var detail: String? {
         switch self {
+        case .importArc:
+            "Nothing is uploaded. You can import again later from the File menu."
         case .sidebar:
             "Hide it for a full-width page, then hover the left edge to bring it back. Tabs you leave alone move to the Archive after 12 hours by default, and you can get them back."
         case .spaces:
@@ -183,7 +185,7 @@ struct OnboardingProgress {
         case skipped
         /// Closed with Esc.
         case escaped
-        /// Opened Import from Arc.
+        /// Opened Import from Arc or Import from Dia.
         case imported
         /// Never shown: the install already had saved data when the tour was added.
         case existingInstall
@@ -304,6 +306,9 @@ struct OnboardingView: View {
                 if step == .welcome {
                     choices
                 }
+                if step == .importArc {
+                    importButtons
+                }
             }
             .id(step)
             .transition(.opacity)
@@ -381,7 +386,7 @@ struct OnboardingView: View {
         VStack(spacing: DS.Spacing.xs) {
             choiceButton(title: "New to ArcX", subtitle: "Try the two things that matter most",
                          symbol: "sparkles", identifier: "onboarding-new") { begin(.newUser) }
-            choiceButton(title: "Coming from Arc", subtitle: "Import your Spaces, pinned tabs and history",
+            choiceButton(title: "Coming from Arc or Dia", subtitle: "Import your bookmarks, history and more",
                          symbol: "arrow.down.circle", identifier: "onboarding-from-arc") { begin(.arc) }
         }
         .padding(.top, DS.Spacing.xxs)
@@ -501,9 +506,6 @@ struct OnboardingView: View {
             if step == .importArc {
                 Button("Continue") { go(1) }
                     .accessibilityIdentifier("onboarding-next")
-                Button("Import from Arc…") { importFromArc() }
-                    .buttonStyle(.borderedProminent)
-                    .accessibilityIdentifier("onboarding-import")
             } else {
                 Button(primaryTitle) { primaryAction() }
                     .buttonStyle(.borderedProminent)
@@ -577,6 +579,23 @@ struct OnboardingView: View {
     private func importFromArc() {
         openWindow(id: "arc-import")
         end(.imported)
+    }
+
+    private func importFromDia() {
+        openWindow(id: "dia-import")
+        end(.imported)
+    }
+
+    /// The two importers, side by side. Return picks Arc.
+    private var importButtons: some View {
+        HStack(spacing: DS.Spacing.xs) {
+            Button("Import from Arc…") { importFromArc() }
+                .buttonStyle(.borderedProminent)
+                .accessibilityIdentifier("onboarding-import")
+            Button("Import from Dia…") { importFromDia() }
+                .accessibilityIdentifier("onboarding-import-dia")
+        }
+        .padding(.top, DS.Spacing.xxs)
     }
 
     /// The close button or Esc. Esc arrives as the key event behind the button's shortcut.

@@ -517,6 +517,9 @@ struct CommandBarView: View {
         add("Import from Arc…", "square.and.arrow.down", nil, keywords: "migrate passwords bookmarks") {
             openWindow(id: "arc-import")
         }
+        add("Import from Dia…", "square.and.arrow.down", nil, keywords: "migrate passwords bookmarks dia browser company") {
+            openWindow(id: "dia-import")
+        }
         add("Tab Memory", "memorychip", "⌥⌘M", keywords: "debug sleep performance") { openWindow(id: "memory") }
         add("Passwords…", "key", nil, keywords: "keychain autofill login sign in") {
             NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil)

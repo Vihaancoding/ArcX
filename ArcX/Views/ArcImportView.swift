@@ -105,16 +105,18 @@ struct ArcImportView: View {
         .formStyle(.grouped)
         .frame(minWidth: 560, minHeight: 600)
         .sheet(isPresented: $showingSensitiveConfirmation) {
-            SensitiveImportConfirmation { passwords, cookies in
+            SensitiveImportConfirmation(browser: "Arc", keychainItem: "Arc Safe Storage") { passwords, cookies in
                 Task { await importer.runSensitiveImport(into: state, passwords: passwords, cookies: cookies) }
             }
         }
     }
 }
 
-/// Confirmation screen shown before reading "Arc Safe Storage".
-private struct SensitiveImportConfirmation: View {
+/// Confirmation screen shown before reading a browser's "… Safe Storage" Keychain item (Arc, Dia).
+struct SensitiveImportConfirmation: View {
     @Environment(\.dismiss) private var dismiss
+    let browser: String
+    let keychainItem: String
     let onConfirm: (_ passwords: Bool, _ cookies: Bool) -> Void
 
     @State private var passwords = true
@@ -123,16 +125,16 @@ private struct SensitiveImportConfirmation: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Label("Import passwords and cookies from Arc", systemImage: "exclamationmark.shield.fill")
+            Label("Import passwords and cookies from \(browser)", systemImage: "exclamationmark.shield.fill")
                 .font(.title3.weight(.semibold))
                 .foregroundStyle(.orange)
 
             VStack(alignment: .leading, spacing: 8) {
-                bullet("macOS will ask whether ArcX may read the “Arc Safe Storage” Keychain item. That key can decrypt every password and cookie Arc has saved.")
+                bullet("macOS will ask whether ArcX may read the “\(keychainItem)” Keychain item. That key can decrypt every password and cookie \(browser) has saved.")
                 bullet("ArcX derives the decryption key in memory only, decrypts each item and writes it straight into your macOS Keychain (passwords) or the space’s WebKit cookie store (cookies).")
-                bullet("Decrypted values are never logged, written to other files, or sent over the network. Temporary copies of Arc’s databases contain only encrypted data and are deleted right after.")
-                bullet("Imported cookies keep you signed in. Anyone with access to your Mac user account could use them, exactly as with Arc.")
-                bullet("Safer alternative: export passwords from Arc as CSV and use “Import Passwords CSV…” instead.")
+                bullet("Decrypted values are never logged, written to other files, or sent over the network. Temporary copies of \(browser)’s databases contain only encrypted data and are deleted right after.")
+                bullet("Imported cookies keep you signed in. Anyone with access to your Mac user account could use them, exactly as with \(browser).")
+                bullet("Safer alternative: export passwords from \(browser) as CSV and use “Import Passwords CSV…” instead.")
             }
             .font(.callout)
 
