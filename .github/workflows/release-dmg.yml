@@ -10,8 +10,6 @@ on:
   push:
     tags:
       - "v*"
-    branches:
-      - "m14/**"
   workflow_dispatch:
     inputs:
       tag:
