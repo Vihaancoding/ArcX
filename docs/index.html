@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ArcX: a native browser for the Mac</title>
+<meta name="description" content="ArcX is a fast, private browser built for the Mac with WebKit and SwiftUI. Spaces, a command bar, private tabs, on-device page summaries and citations.">
+<link rel="icon" href="icon.png">
+<meta property="og:title" content="ArcX: a native browser for the Mac">
+<meta property="og:description" content="Spaces, a command bar, private tabs, on-device summaries. Built for the Mac.">
+<meta property="og:image" content="icon.png">
+<style>
+  :root {
+    --bg: #f8f7ff; --bg2: #eeeaff; --card: #ffffff; --ink: #1f1a38; --muted: #5f5a7c;
+    --line: rgba(111, 81, 251, 0.16); --accent: #6f51fb; --accent-ink: #ffffff; --shadow: 0 10px 30px rgba(80, 60, 200, 0.10);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #0f0d1c; --bg2: #181432; --card: #1a1730; --ink: #f1eefc; --muted: #a8a3c6;
+            --line: rgba(160, 140, 255, 0.20); --accent: #8f78ff; --accent-ink: #0f0d1c; --shadow: none; }
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html { scroll-behavior: smooth; }
+  body { font: 16px/1.55 -apple-system, "SF Pro Text", Inter, "Helvetica Neue", Arial, sans-serif; color: var(--ink);
+         background: radial-gradient(900px 500px at 15% -5%, var(--bg2), transparent 70%), var(--bg); }
+  a { color: var(--accent); }
+  .wrap { max-width: 1040px; margin: 0 auto; padding: 0 20px; }
+  nav { display: flex; align-items: center; justify-content: space-between; padding: 18px 0; }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 650; color: var(--ink); text-decoration: none; }
+  .brand img { width: 30px; height: 30px; }
+  nav a.link { color: var(--muted); text-decoration: none; font-size: 14px; margin-left: 20px; }
+  .hero { text-align: center; padding: 64px 0 40px; }
+  .hero img.icon { width: 112px; height: 112px; filter: drop-shadow(0 14px 26px rgba(111, 81, 251, 0.35)); }
+  h1 { font-size: clamp(34px, 6vw, 58px); line-height: 1.08; letter-spacing: -0.02em; margin: 22px auto 14px; max-width: 14em; }
+  .lede { color: var(--muted); font-size: clamp(17px, 2.4vw, 20px); max-width: 34em; margin: 0 auto 28px; }
+  .btn { display: inline-block; padding: 13px 22px; border-radius: 999px; background: var(--accent); color: var(--accent-ink);
+         font-weight: 600; text-decoration: none; margin: 4px; }
+  .btn.ghost { background: transparent; color: var(--ink); border: 1px solid var(--line); }
+  .fine { color: var(--muted); font-size: 13px; margin-top: 14px; }
+  section { padding: 44px 0; }
+  h2 { font-size: clamp(24px, 4vw, 34px); letter-spacing: -0.01em; margin-bottom: 8px; }
+  .sub { color: var(--muted); margin-bottom: 26px; max-width: 40em; }
+  .grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 20px; box-shadow: var(--shadow); }
+  .card h3 { font-size: 17px; margin-bottom: 6px; }
+  .card p { color: var(--muted); font-size: 15px; }
+  kbd { font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--bg2); border: 1px solid var(--line);
+        border-radius: 6px; padding: 1px 6px; }
+  ol.steps { padding-left: 1.2em; color: var(--muted); }
+  ol.steps li { margin: 8px 0; }
+  ol.steps b { color: var(--ink); }
+  footer { padding: 36px 0 56px; color: var(--muted); font-size: 14px; border-top: 1px solid var(--line); margin-top: 24px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <nav>
+    <a class="brand" href="#"><img src="icon.png" alt="">ArcX</a>
+    <div><a class="link" href="#features">Features</a><a class="link" href="#install">Install</a>
+      <a class="link" href="https://github.com/Vihaancoding/ArcX">GitHub</a></div>
+  </nav>
+
+  <header class="hero">
+    <img class="icon" src="icon.png" alt="ArcX app icon">
+    <h1>A fast, private browser built for the Mac.</h1>
+    <p class="lede">Spaces, a command bar, private tabs and page summaries that stay on your Mac. Native and built on WebKit, so it's light on battery and memory.</p>
+    <a class="btn" href="https://github.com/Vihaancoding/ArcX/releases/latest">Download for macOS</a>
+    <a class="btn ghost" href="#install">How to install</a>
+    <p class="fine">Free. Needs macOS 15 or later on an Apple silicon Mac.</p>
+  </header>
+
+  <section id="features">
+    <h2>Everything in one calm sidebar</h2>
+    <p class="sub">Tabs live on the side, grouped into Spaces. Everything else is a keystroke away.</p>
+    <div class="grid">
+      <div class="card"><h3>Spaces</h3><p>Separate Spaces for work, school and home, each with its own colour and its own sign-ins. Pin the tabs you always need.</p></div>
+      <div class="card"><h3>Command bar</h3><p>Press <kbd>⌘T</kbd> to open a site, search, jump to a tab or run a command. Everything starts from one box.</p></div>
+      <div class="card"><h3>Private tabs</h3><p>Press <kbd>⇧⌘N</kbd> for a tab that leaves nothing behind. It isn't saved with your session, history or favorites.</p></div>
+      <div class="card"><h3>Summarise this page</h3><p>Press <kbd>⌥⌘S</kbd> for three short points. It uses a local model by default, so the page stays on your Mac. A cloud model is only used if you turn it on.</p></div>
+      <div class="card"><h3>Copy citation</h3><p>Press <kbd>⌥⌘C</kbd> to copy MLA 9, APA 7 or Harvard from the page, with italics kept when you paste into Docs, Word or Pages.</p></div>
+      <div class="card"><h3>Split view and Peek</h3><p>Two pages side by side. Peek a link in a floating window, then close it or open it as a tab.</p></div>
+      <div class="card"><h3>Screen Time and Focus</h3><p>See where your time goes, set limits on sites, and start a focus session that blocks distractions.</p></div>
+      <div class="card"><h3>Coming from Arc or Dia?</h3><p>Import your bookmarks and history from either one. Passwords and cookies can come across too.</p></div>
+      <div class="card"><h3>Private by default</h3><p>No account and no analytics. The only thing ArcX does on its own is check GitHub for a new version.</p></div>
+    </div>
+  </section>
+
+  <section id="install">
+    <h2>Install</h2>
+    <p class="sub">ArcX isn't notarized by Apple yet, so macOS asks you to approve it once.</p>
+    <ol class="steps">
+      <li><b>Download</b> the latest <code>.dmg</code> from the <a href="https://github.com/Vihaancoding/ArcX/releases/latest">Releases page</a>.</li>
+      <li><b>Open it</b> and drag ArcX onto Applications.</li>
+      <li><b>Open ArcX.</b> macOS will say it can't be opened.</li>
+      <li>Go to <b>System Settings › Privacy &amp; Security</b>, scroll down and click <b>Open Anyway</b>, then confirm. After that it opens normally.</li>
+    </ol>
+  </section>
+
+  <footer>
+    <div>ArcX is an independent project and isn't affiliated with or endorsed by any other browser maker.</div>
+    <div style="margin-top:6px"><a href="https://github.com/Vihaancoding/ArcX">Source on GitHub</a> ·
+      <a href="https://github.com/Vihaancoding/ArcX/blob/main/docs/TUTORIAL.md">Tutorial</a></div>
+  </footer>
+</div>
+</body>
+</html>
