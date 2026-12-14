@@ -90,6 +90,7 @@ final class BrowserState: ObservableObject {
     let contentBlocker = ContentBlocker()
     let sleepManager = TabSleepManager()
     let swipe = SpaceSwipeController()
+    let fullScreenEscape = FullScreenEscape()
     let extensions = ExtensionManager()
     let passwords = PasswordManager()
     /// Focus and limits settings. UI tests use a throwaway suite so they never touch real preferences.
@@ -294,6 +295,7 @@ final class BrowserState: ObservableObject {
         showOnboardingIfFirstRun()
         scheduleAutomaticUpdateCheck()
         swipe.start()
+        if !UITestSupport.isActive { fullScreenEscape.start(state: self) }
         startDragEndMonitor()
         Task {
             await contentBlocker.load()
