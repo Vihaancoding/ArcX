@@ -19,6 +19,7 @@ struct ArcXApp: App {
         .commands {
             BrowserCommands(state: state)
             WorkspaceCommands(state: state)
+            UpdateCommands(state: state)
         }
 
         Window("History & Bookmarks", id: "history") {

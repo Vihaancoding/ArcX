@@ -6,10 +6,6 @@ struct BrowserCommands: Commands {
     @Environment(\.openWindow) private var openWindow
 
     var body: some Commands {
-        CommandGroup(after: .appInfo) {
-            Button("Check for Updates…") { state.checkForUpdatesFromMenu() }
-        }
-
         CommandGroup(replacing: .newItem) {
             Button("New Tab") { state.toggleCommandBar() }
                 .keyboardShortcut("t")
@@ -172,6 +168,17 @@ struct BrowserCommands: Commands {
             Button("Import from Arc…") { openWindow(id: "arc-import") }
             Button("Import from Dia…") { openWindow(id: "dia-import") }
             Button("Add Extension…") { state.extensions.chooseAndInstall() }
+        }
+    }
+}
+
+/// ArcX › Check for Updates…, kept apart because a `Commands` body takes at most ten groups.
+struct UpdateCommands: Commands {
+    @ObservedObject var state: BrowserState
+
+    var body: some Commands {
+        CommandGroup(after: .appInfo) {
+            Button("Check for Updates…") { state.checkForUpdatesFromMenu() }
         }
     }
 }
