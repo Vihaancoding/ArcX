@@ -161,8 +161,15 @@ struct TabIconView: View {
 
 extension TabIconView {
     init(tab: BrowserTab, size: CGFloat = 16) {
-        self.init(customIcon: tab.customIcon, customIconColor: tab.customIconColor,
-                  faviconURL: tab.faviconURL, pageURL: tab.url, size: size, fallbackText: tab.displayTitle)
+        if tab.isPrivate {
+            // A letter tile, never a network fetch, so nothing about the site reaches a disk cache.
+            self.init(customIcon: tab.customIcon, customIconColor: tab.customIconColor,
+                      faviconURL: nil, pageURL: nil, size: size,
+                      fallbackText: tab.url?.host() ?? tab.displayTitle, prefersFallbackText: true)
+        } else {
+            self.init(customIcon: tab.customIcon, customIconColor: tab.customIconColor,
+                      faviconURL: tab.faviconURL, pageURL: tab.url, size: size, fallbackText: tab.displayTitle)
+        }
     }
 }
 

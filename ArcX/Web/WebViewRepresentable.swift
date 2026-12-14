@@ -63,6 +63,8 @@ struct DeveloperMenu {
 final class BrowserWebView: WKWebView {
     /// Set while WebKit opens the link chosen with "Open Link in Peek".
     private var peekRequestedAt: Date?
+    /// Set while WebKit opens the link chosen with "Open Link in Private Tab".
+    private var privateRequestedAt: Date?
 
     /// Set by the browser; adds the Developer submenu to the page's context menu in Developer Mode.
     var developerActions: DeveloperMenu?
@@ -79,6 +81,10 @@ final class BrowserWebView: WKWebView {
         peek.target = self
         peek.representedObject = newWindow
         menu.insertItem(peek, at: index + 1)
+        let privateItem = NSMenuItem(title: "Open Link in Private Tab", action: #selector(openLinkInPrivateTab(_:)), keyEquivalent: "")
+        privateItem.target = self
+        privateItem.representedObject = newWindow
+        menu.insertItem(privateItem, at: index + 2)
     }
 
     private func addDeveloperItems(to menu: NSMenu) {
@@ -119,6 +125,21 @@ final class BrowserWebView: WKWebView {
         guard let original = sender.representedObject as? NSMenuItem, let action = original.action else { return }
         peekRequestedAt = Date()
         NSApp.sendAction(action, to: original.target, from: original)
+    }
+
+    /// Same trick as Peek: WebKit's own action knows the clicked link. The browser then opens
+    /// the link's URL in a new private tab instead of adopting WebKit's window.
+    @objc private func openLinkInPrivateTab(_ sender: NSMenuItem) {
+        guard let original = sender.representedObject as? NSMenuItem, let action = original.action else { return }
+        privateRequestedAt = Date()
+        NSApp.sendAction(action, to: original.target, from: original)
+    }
+
+    /// True once, right after "Open Link in Private Tab".
+    func takePrivateRequest() -> Bool {
+        defer { privateRequestedAt = nil }
+        guard let privateRequestedAt else { return false }
+        return Date().timeIntervalSince(privateRequestedAt) < 5
     }
 
     /// True once, right after "Open Link in Peek".
@@ -323,7 +344,8 @@ final class WebViewController: NSObject, WKNavigationDelegate, WKUIDelegate {
     }
 
     private func applyFavicon(href: String?, pageURL: URL?) {
-        guard let tab else { return }
+        // Private tabs never fetch favicons: the fetch would go through the shared URL cache on disk.
+        guard let tab, !tab.isPrivate else { return }
         let icon: URL?
         if let href, !href.isEmpty, let url = URL(string: href) {
             icon = url
@@ -342,6 +364,12 @@ final class WebViewController: NSObject, WKNavigationDelegate, WKUIDelegate {
         guard let state, let tab else { return nil }
         // window.open / target=_blank: WebKit requires us to use the supplied configuration.
         let url = navigationAction.request.url
+        if (webView as? BrowserWebView)?.takePrivateRequest() == true {
+            // The supplied configuration holds the opener's store, so don't use it: load the URL
+            // in a fresh private tab and decline WebKit's window.
+            if let url { state.newPrivateTab(url: url, in: state.owner(of: tab)) }
+            return nil
+        }
         let newWebView = state.makeWebView(configuration: configuration)
         // Sized popups (usually "Sign in with…" windows) and pinned tabs' links to other sites
         // open in a Peek, which keeps window.opener working.

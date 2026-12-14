@@ -166,11 +166,12 @@ final class PermissionCoordinator {
             switch answer {
             case .aborted: return .dismissed
             case .deny(let remember):
-                if remember { undecided.forEach { store.set(.deny, for: $0, origin: origin, profile: profile) } }
+                // A private tab's answers last only for this session.
+                if remember && !tab.isPrivate { undecided.forEach { store.set(.deny, for: $0, origin: origin, profile: profile) } }
                 return .denied
             case .allow(let remember):
                 undecided.forEach {
-                    if remember { store.set(.allow, for: $0, origin: origin, profile: profile) }
+                    if remember && !tab.isPrivate { store.set(.allow, for: $0, origin: origin, profile: profile) }
                     else { store.allowForSession($0, origin: origin, profile: profile) }
                 }
             }

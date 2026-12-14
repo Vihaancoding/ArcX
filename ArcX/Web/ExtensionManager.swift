@@ -241,12 +241,16 @@ final class ExtensionManager: ObservableObject {
 
     // MARK: Tab events (keep extensions' view of tabs in sync)
 
+    // Private tabs are never shown to extensions.
+
     func tabOpened(_ tab: BrowserTab) {
+        guard !tab.isPrivate else { return }
         guard #available(macOS 15.4, *), let host, host.isActive else { return }
         host.controller.didOpenTab(host.adapter(for: tab))
     }
 
     func tabClosed(_ tab: BrowserTab) {
+        guard !tab.isPrivate else { return }
         guard #available(macOS 15.4, *), let host else { return }
         if host.isActive {
             host.controller.didCloseTab(host.adapter(for: tab), windowIsClosing: false)
@@ -255,11 +259,14 @@ final class ExtensionManager: ObservableObject {
     }
 
     func tabActivated(_ tab: BrowserTab, previous: BrowserTab?) {
+        guard !tab.isPrivate else { return }
         guard #available(macOS 15.4, *), let host, host.isActive else { return }
-        host.controller.didActivateTab(host.adapter(for: tab), previousActiveTab: previous.map(host.adapter(for:)))
+        let shownPrevious = previous?.isPrivate == true ? nil : previous
+        host.controller.didActivateTab(host.adapter(for: tab), previousActiveTab: shownPrevious.map(host.adapter(for:)))
     }
 
     func tabChanged(_ tab: BrowserTab) {
+        guard !tab.isPrivate else { return }
         guard #available(macOS 15.4, *), let host, host.isActive else { return }
         host.controller.didChangeTabProperties([.URL, .title, .loading], for: host.adapter(for: tab))
     }
@@ -411,8 +418,8 @@ final class ExtensionHost: NSObject, WKWebExtensionControllerDelegate {
         controller.didOpenWindow(window)
         controller.didFocusWindow(window)
         guard let state else { return }
-        for tab in state.allTabs { controller.didOpenTab(adapter(for: tab)) }
-        if let selected = state.selectedTab {
+        for tab in state.allTabs where !tab.isPrivate { controller.didOpenTab(adapter(for: tab)) }
+        if let selected = state.selectedTab, !selected.isPrivate {
             controller.didActivateTab(adapter(for: selected), previousActiveTab: nil)
         }
     }
@@ -518,11 +525,11 @@ final class ExtensionWindowAdapter: NSObject, WKWebExtensionWindow {
 
     func tabs(for context: WKWebExtensionContext) -> [any WKWebExtensionTab] {
         guard let host, let state = host.state else { return [] }
-        return state.allTabs.map { host.adapter(for: $0) }
+        return state.allTabs.filter { !$0.isPrivate }.map { host.adapter(for: $0) }
     }
 
     func activeTab(for context: WKWebExtensionContext) -> (any WKWebExtensionTab)? {
-        guard let host, let tab = host.state?.selectedTab else { return nil }
+        guard let host, let tab = host.state?.selectedTab, !tab.isPrivate else { return nil }
         return host.adapter(for: tab)
     }
 

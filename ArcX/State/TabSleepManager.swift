@@ -85,7 +85,8 @@ final class TabSleepManager: ObservableObject {
         lastSweep = Date()
         let now = Date()
         let candidates = state.allTabs.filter { tab in
-            tab.webView != nil && !state.isVisible(tab) && now.timeIntervalSince(tab.lastActive) >= limit
+            // Private tabs are exempt: they never sleep.
+            !tab.isPrivate && tab.webView != nil && !state.isVisible(tab) && now.timeIntervalSince(tab.lastActive) >= limit
         }
         guard !candidates.isEmpty else { return }
         Task {
@@ -101,7 +102,7 @@ final class TabSleepManager: ObservableObject {
     func sleepAllBackgroundTabs() async -> Int {
         guard let state else { return 0 }
         var count = 0
-        for tab in state.allTabs where tab.webView != nil && !state.isVisible(tab) {
+        for tab in state.allTabs where !tab.isPrivate && tab.webView != nil && !state.isVisible(tab) {
             if await state.sleepTab(tab) { count += 1 }
         }
         tabsSleptTotal += count

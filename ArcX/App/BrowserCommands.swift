@@ -13,9 +13,13 @@ struct BrowserCommands: Commands {
                 .keyboardShortcut("l")
             Button("Command Bar…") { state.showCommandBar(newTab: false) }
                 .keyboardShortcut("k")
+            Button("New Private Tab") { state.newPrivateTab() }
+                .keyboardShortcut("n", modifiers: [.command, .shift])
             Button("Reopen Closed Tab") { state.reopenClosedTab() }
                 .keyboardShortcut("t", modifiers: [.command, .shift])
                 .disabled(state.closedTabs.isEmpty)
+            Button("Close All Private Tabs") { state.closeAllPrivateTabs() }
+                .disabled(state.privateTabs.isEmpty)
             Divider()
             Button("Import from Arc…") { openWindow(id: "arc-import") }
         }

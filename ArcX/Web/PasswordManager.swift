@@ -83,6 +83,8 @@ final class PasswordManager: NSObject, WKScriptMessageHandlerWithReply {
         guard isEnabled, let body = message.body as? [String: Any], let type = body["type"] as? String else {
             return (nil, nil)
         }
+        // Private tabs never get the script; refuse anything that claims to come from one anyway.
+        if state?.tab(showing: message.webView)?.isPrivate == true { return (nil, nil) }
         let origin = message.frameInfo.securityOrigin
         let scheme = origin.protocol.lowercased()
         let host = origin.host.lowercased()

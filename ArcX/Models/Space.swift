@@ -26,6 +26,8 @@ final class Space: ObservableObject, Identifiable {
     @Published var selectedTabID: UUID?
     /// The grid at the top of the sidebar. Every space has its own favorites, like its pinned tabs.
     @Published var favorites: [Bookmark]
+    /// Private tabs opened in this space. Memory only: never part of `record`, so never saved.
+    @Published var privateTabs: [BrowserTab] = []
 
     init(id: UUID = UUID(), name: String, colorHex: String, icon: String, profileID: UUID,
          pinnedTabs: [BrowserTab] = [], tabs: [BrowserTab] = [], selectedTabID: UUID? = nil,
@@ -65,12 +67,14 @@ final class Space: ObservableObject, Identifiable {
             profileID: profileID,
             pinned: pinnedTabs.map { $0.record },
             tabs: tabs.map { $0.record },
-            selectedTabID: selectedTabID,
+            // A private tab's id is never written, not even as the selection.
+            selectedTabID: privateTabs.contains(where: { $0.id == selectedTabID }) ? nil : selectedTabID,
             favorites: favorites
         )
     }
 
-    var allTabs: [BrowserTab] { pinnedTabs + tabs }
+    /// Pinned, Today and private tabs. Persistence uses `pinnedTabs` and `tabs` only.
+    var allTabs: [BrowserTab] { pinnedTabs + tabs + privateTabs }
 
     var selectedTab: BrowserTab? {
         guard let selectedTabID else { return nil }

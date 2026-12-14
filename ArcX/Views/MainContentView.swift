@@ -143,6 +143,10 @@ struct TabPane: View {
                     WebViewRepresentable(tab: tab)
                 }
 
+                if tab.isPrivate && tab.url == nil {
+                    PrivateStartPage(tab: tab)
+                }
+
                 if let snapshot = tab.snapshot, tab.showSnapshotOverlay || tab.webView == nil {
                     Image(nsImage: snapshot)
                         .resizable()

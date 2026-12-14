@@ -49,7 +49,7 @@ enum TabTools {
         var byKey: [String: [BrowserTab]] = [:]
         var order: [String] = []
         for space in spaces where profileID == nil || space.profileID == profileID {
-            for tab in space.allTabs {
+            for tab in space.allTabs where !tab.isPrivate {
                 guard let key = PageIdentity.key(tab.url) else { continue }
                 if byKey[key] == nil { order.append(key) }
                 byKey[key, default: []].append(tab)

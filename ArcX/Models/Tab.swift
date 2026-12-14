@@ -6,6 +6,9 @@ import WebKit
 @MainActor
 final class BrowserTab: ObservableObject, Identifiable {
     let id: UUID
+    /// A private tab: it uses BrowserState's shared, non-persistent data store and is never saved,
+    /// recorded in history or the Archive, slept, archived or shown to extensions.
+    let isPrivate: Bool
 
     @Published var url: URL?
     @Published var title: String
@@ -58,8 +61,10 @@ final class BrowserTab: ObservableObject, Identifiable {
 
     private var controller: WebViewController?
 
-    init(id: UUID = UUID(), url: URL?, title: String, faviconURL: URL? = nil, isPinned: Bool = false, folder: String? = nil) {
+    init(id: UUID = UUID(), url: URL?, title: String, faviconURL: URL? = nil, isPinned: Bool = false, folder: String? = nil,
+         isPrivate: Bool = false) {
         self.id = id
+        self.isPrivate = isPrivate
         self.url = url
         self.title = title
         self.faviconURL = faviconURL

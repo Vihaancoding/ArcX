@@ -71,6 +71,11 @@ final class BrowserState: ObservableObject {
     @Published private(set) var peekTab: BrowserTab?
     private var peekSpaceID: UUID?
 
+    /// The one ephemeral (`nonPersistent`) website data store every private tab shares. Created
+    /// with the first private tab and dropped with the last, so its cookies, logins and storage
+    /// go with it and the next private tab starts empty. Never a profile's persistent store.
+    private(set) var privateDataStore: WKWebsiteDataStore?
+
     /// The sidebar tab or favorite being dragged right now, recorded when the drag starts so
     /// drops can resolve it without waiting on the pasteboard. Cleared on drop, or on the next
     /// mouse-down / key-down if the drag was cancelled.
@@ -220,6 +225,20 @@ final class BrowserState: ObservableObject {
     /// The space a tab belongs to, including a favorite's tab, which belongs to the favorite's space.
     func owner(of tab: BrowserTab) -> Space? {
         space(containing: tab)
+    }
+
+    /// The shared private store, created on first use.
+    func privateStore() -> WKWebsiteDataStore {
+        if let privateDataStore { return privateDataStore }
+        let store = WKWebsiteDataStore.nonPersistent()
+        privateDataStore = store
+        return store
+    }
+
+    /// Drops the private store once no private tab is left (and none is in a Peek).
+    func releasePrivateStoreIfUnused() {
+        guard privateTabs.isEmpty, peekTab?.isPrivate != true else { return }
+        privateDataStore = nil
     }
 
     /// The profile whose storage the tab uses: its space's.
@@ -432,7 +451,8 @@ final class BrowserState: ObservableObject {
         focus.expireIfNeeded()
         // A page hidden behind the interruption screen isn't being used, so it doesn't count.
         let shown = peekTab ?? selectedTab
-        context.page = pageBlock(for: shown) == nil ? shown?.url : nil
+        // Private tabs are never counted per site.
+        context.page = (pageBlock(for: shown) == nil && shown?.isPrivate != true) ? shown?.url : nil
         return context
     }
 
@@ -501,10 +521,12 @@ final class BrowserState: ObservableObject {
 
     // MARK: Web views
 
-    func makeConfiguration(for profile: Profile) -> WKWebViewConfiguration {
+    /// `isPrivate` uses the shared ephemeral store instead of the profile's, and leaves out the
+    /// extension controller and the password script. Content blocking still applies.
+    func makeConfiguration(for profile: Profile, isPrivate: Bool = false) -> WKWebViewConfiguration {
         let configuration = WKWebViewConfiguration()
         // Tabs only ever see their profile's storage, so logins never leak between profiles.
-        configuration.websiteDataStore = profile.dataStore
+        configuration.websiteDataStore = isPrivate ? privateStore() : profile.dataStore
         configuration.allowsAirPlayForMediaPlayback = true
         configuration.preferences.isElementFullscreenEnabled = true
         configuration.preferences.isFraudulentWebsiteWarningEnabled = true
@@ -514,8 +536,10 @@ final class BrowserState: ObservableObject {
         if contentBlocker.isEnabled, let list = contentBlocker.ruleList {
             configuration.userContentController.add(list)
         }
-        extensions.configure(configuration)
-        passwords.install(in: configuration.userContentController)
+        if !isPrivate {
+            extensions.configure(configuration)
+            passwords.install(in: configuration.userContentController)
+        }
         permissionBridge.install(in: configuration.userContentController)
         return configuration
     }
@@ -575,7 +599,7 @@ final class BrowserState: ObservableObject {
     func wake(_ tab: BrowserTab) {
         tab.lastActive = Date()
         guard tab.webView == nil, let profile = profile(containing: tab) else { return }
-        let webView = makeWebView(configuration: makeConfiguration(for: profile))
+        let webView = makeWebView(configuration: makeConfiguration(for: profile, isPrivate: tab.isPrivate))
         install(webView, on: tab)
         tab.showSnapshotOverlay = tab.snapshot != nil
         if let saved = tab.savedInteractionState {
@@ -595,7 +619,9 @@ final class BrowserState: ObservableObject {
     /// tabs in Picture in Picture / fullscreen, tabs capturing camera/mic, or downloading tabs.
     @discardableResult
     func sleepTab(_ tab: BrowserTab) async -> Bool {
-        guard let webView = tab.webView, !isVisible(tab) else { return false }
+        // Private tabs never sleep: sleeping keeps a snapshot and session state, and waking would
+        // need the private store to still hold their logins.
+        guard !tab.isPrivate, let webView = tab.webView, !isVisible(tab) else { return false }
         guard await canSleep(tab, webView: webView) else { return false }
         if let y = await evaluateDouble("window.scrollY", in: webView) {
             tab.scrollY = y
@@ -639,7 +665,7 @@ final class BrowserState: ObservableObject {
 
     /// Takes a small JPEG-compressed snapshot while the tab is still on screen.
     func captureSnapshot(of tab: BrowserTab) {
-        guard let webView = tab.webView, webView.window != nil, !tab.isLoading else { return }
+        guard !tab.isPrivate, let webView = tab.webView, webView.window != nil, !tab.isLoading else { return }
         let configuration = WKSnapshotConfiguration()
         configuration.snapshotWidth = NSNumber(value: 700)
         tab.snapshotRequest += 1
@@ -661,7 +687,7 @@ final class BrowserState: ObservableObject {
     }
 
     func applyPasswordSettings() {
-        passwords.apply(to: (allTabs + [peekTab].compactMap { $0 }).compactMap(\.webView))
+        passwords.apply(to: (allTabs + [peekTab].compactMap { $0 }).filter { !$0.isPrivate }.compactMap(\.webView))
     }
 
     func applyContentBlocker() {
@@ -725,14 +751,25 @@ final class BrowserState: ObservableObject {
     }
 
     func openInNewTab(_ url: URL, from opener: BrowserTab, select shouldSelect: Bool) {
-        newTab(url: url, in: owner(of: opener), select: shouldSelect)
+        // A link from a private tab stays private.
+        if opener.isPrivate {
+            newPrivateTab(url: url, in: owner(of: opener), select: shouldSelect)
+        } else {
+            newTab(url: url, in: owner(of: opener), select: shouldSelect)
+        }
     }
 
     /// Adopts a WKWebView created by WebKit for window.open / target=_blank.
     func adoptPopup(_ webView: WKWebView, opener: BrowserTab, url: URL?) {
         guard let space = owner(of: opener) ?? currentSpace else { return }
-        let tab = BrowserTab(url: url, title: url?.host() ?? "New Tab")
-        space.tabs.insert(tab, at: 0)
+        // WebKit built the popup from the opener's configuration, so a private opener's popup
+        // already uses the private store; it must be listed as private too.
+        let tab = BrowserTab(url: url, title: url?.host() ?? "New Tab", isPrivate: opener.isPrivate)
+        if tab.isPrivate {
+            space.privateTabs.append(tab)
+        } else {
+            space.tabs.insert(tab, at: 0)
+        }
         install(webView, on: tab)
         extensions.tabOpened(tab)
         select(tab)
@@ -775,6 +812,10 @@ final class BrowserState: ObservableObject {
     func closeTab(_ tab: BrowserTab, reason: ClosedReason = .closed) {
         defer { screenTimeTracker.refresh() }
         guard let space = space(containing: tab) else { return }
+        if tab.isPrivate {
+            closePrivateTab(tab, in: space)
+            return
+        }
         recordClosed(tab, in: space, reason: reason)
         let wasSelected = space.selectedTabID == tab.id
         if splitTabID == tab.id { splitTabID = nil }
@@ -800,6 +841,73 @@ final class BrowserState: ObservableObject {
             selectNextTab(in: space, near: nextIndex)
         }
         scheduleSave()
+    }
+
+    // MARK: Private tabs
+
+    /// Every private tab, in space order.
+    var privateTabs: [BrowserTab] { spaces.flatMap { $0.privateTabs } }
+
+    /// ⇧⌘N. A private tab goes at the end of the space's Private group. `url == nil` shows the
+    /// private start page.
+    @discardableResult
+    func newPrivateTab(url: URL? = nil, in target: Space? = nil, select shouldSelect: Bool = true) -> BrowserTab? {
+        guard let space = target ?? currentSpace else { return nil }
+        let tab = BrowserTab(url: url, title: url?.host() ?? "Private Tab", isPrivate: true)
+        space.privateTabs.append(tab)
+        if shouldSelect && space === currentSpace {
+            select(tab)
+        } else {
+            wake(tab)
+        }
+        return tab
+    }
+
+    /// Closes a private tab for good: no Archive entry, nothing for ⇧⌘T. The last one to close
+    /// takes the private store (cookies, logins, storage) with it.
+    private func closePrivateTab(_ tab: BrowserTab, in space: Space) {
+        let wasSelected = space.selectedTabID == tab.id
+        let index = space.privateTabs.firstIndex { $0 === tab } ?? 0
+        if splitTabID == tab.id { splitTabID = nil }
+        if iconPickerTabID == tab.id { iconPickerTabID = nil }
+        if renamingTabID == tab.id { renamingTabID = nil }
+        space.privateTabs.removeAll { $0 === tab }
+        tab.passwordPrompt = nil
+        tab.detachWebView()
+        releasePrivateStoreIfUnused()
+        if wasSelected {
+            space.selectedTabID = nil
+            let next: BrowserTab? = space.privateTabs.isEmpty
+                ? space.tabs.first
+                : space.privateTabs[min(index, space.privateTabs.count - 1)]
+            if let next {
+                if space === currentSpace { select(next) } else { space.selectedTabID = next.id }
+            }
+        }
+    }
+
+    /// Closes every private tab in every space and drops the private store.
+    func closeAllPrivateTabs() {
+        defer { screenTimeTracker.refresh() }
+        for space in spaces where !space.privateTabs.isEmpty {
+            let closing = space.privateTabs
+            let selectedWasPrivate = closing.contains { $0.id == space.selectedTabID }
+            for tab in closing {
+                if splitTabID == tab.id { splitTabID = nil }
+                if iconPickerTabID == tab.id { iconPickerTabID = nil }
+                if renamingTabID == tab.id { renamingTabID = nil }
+                tab.passwordPrompt = nil
+                tab.detachWebView()
+            }
+            space.privateTabs = []
+            if selectedWasPrivate {
+                space.selectedTabID = nil
+                if space === currentSpace, let next = space.tabs.first ?? space.pinnedTabs.first {
+                    select(next)
+                }
+            }
+        }
+        privateDataStore = nil
     }
 
     /// Frees a pinned tab's web view but keeps it pinned (Arc's ⌘W on a pinned tab). Like Arc,
@@ -869,7 +977,7 @@ final class BrowserState: ObservableObject {
 
     func duplicate(_ tab: BrowserTab) {
         guard let url = tab.url else { return }
-        let copy = newTab(url: url, in: owner(of: tab))
+        let copy = tab.isPrivate ? newPrivateTab(url: url, in: owner(of: tab)) : newTab(url: url, in: owner(of: tab))
         copy?.customIcon = tab.customIcon
         copy?.customIconColor = tab.customIconColor
         copy?.customTitle = tab.customTitle
@@ -941,7 +1049,8 @@ final class BrowserState: ObservableObject {
     }
 
     func togglePin(_ tab: BrowserTab) {
-        guard let space = space(containing: tab) else { return }
+        // Pinning would save the tab; private tabs stay in their own group.
+        guard !tab.isPrivate, let space = space(containing: tab) else { return }
         if tab.isPinned {
             space.pinnedTabs.removeAll { $0 === tab }
             tab.isPinned = false
@@ -997,7 +1106,7 @@ final class BrowserState: ObservableObject {
     /// pins/unpins (by dropping into the other section) and moves tabs across spaces.
     /// `before == nil` appends to the end of the destination section.
     func moveTab(_ tab: BrowserTab, to target: Space, pinned: Bool, before anchor: BrowserTab?) {
-        guard anchor !== tab, let source = space(containing: tab) else { return }
+        guard anchor !== tab, !tab.isPrivate, let source = space(containing: tab) else { return }
         let crossSpace = source !== target
         let wasSelected = source.selectedTabID == tab.id
 
@@ -1229,7 +1338,7 @@ final class BrowserState: ObservableObject {
 
     /// Records a visit in the profile of the tab that made it.
     func recordHistory(url: URL, title: String, in tab: BrowserTab) {
-        guard let profileID = profile(containing: tab)?.id else { return }
+        guard !tab.isPrivate, let profileID = profile(containing: tab)?.id else { return }
         if let index = allHistory.lastIndex(where: { $0.profileID == profileID }),
            allHistory[index].url == url, Date().timeIntervalSince(allHistory[index].date) < 60 {
             if !title.isEmpty && allHistory[index].title != title {
@@ -1383,7 +1492,7 @@ final class BrowserState: ObservableObject {
     /// (no page, or about:blank) aren't worth recovering, and Favorites are bookmarks, never tabs, so they
     /// never come through here.
     func recordClosed(_ tab: BrowserTab, in space: Space, reason: ClosedReason, at date: Date = Date()) {
-        guard let url = tab.url, let scheme = url.scheme?.lowercased(), scheme != "about" else { return }
+        guard !tab.isPrivate, let url = tab.url, let scheme = url.scheme?.lowercased(), scheme != "about" else { return }
         archivedTabs.removeAll { $0.tabID == tab.id }
         archivedTabs.append(ArchivedTab(title: tab.displayTitle, url: url, faviconURL: tab.faviconURL,
                                         spaceName: space.name, archivedAt: date,
@@ -1523,7 +1632,8 @@ final class BrowserState: ObservableObject {
     /// profile's storage; the visible ones right away, the rest when they are next selected.
     func setProfile(_ profile: Profile, for space: Space) {
         guard space.profileID != profile.id, profiles.contains(where: { $0 === profile }) else { return }
-        for tab in space.allTabs {
+        // Private tabs use the private store whatever the profile, so they keep their pages.
+        for tab in space.allTabs where !tab.isPrivate {
             if let webView = tab.webView, let url = webView.url { tab.url = url }
             // WebKit session state belongs to the old profile's pages, so start fresh from the URL.
             tab.savedInteractionState = nil
@@ -1547,6 +1657,7 @@ final class BrowserState: ObservableObject {
             extensions.tabClosed(tab)
         }
         spaces.remove(at: index)
+        releasePrivateStoreIfUnused()
         if wasCurrent {
             selectedSpaceID = nil
             selectSpace(spaces[max(0, index - 1)])
@@ -1745,9 +1856,16 @@ final class BrowserState: ObservableObject {
 
     /// Zoom is remembered per site, like Chrome and Arc: every open tab on the same site follows.
     func setZoom(_ level: Double, for tab: BrowserTab) {
+        if tab.isPrivate {
+            // Remembering a site's zoom would record that it was visited: only this tab changes.
+            tab.zoom = level
+            tab.webView?.pageZoom = level
+            showZoomHUD()
+            return
+        }
         SiteZoom.set(level, for: tab.url)
         let site = SiteZoom.key(for: tab.url)
-        for other in allTabs where other === tab || (site != nil && SiteZoom.key(for: other.url) == site) {
+        for other in allTabs where other === tab || (!other.isPrivate && site != nil && SiteZoom.key(for: other.url) == site) {
             other.zoom = level
             other.webView?.pageZoom = level
         }
@@ -1874,7 +1992,7 @@ final class BrowserState: ObservableObject {
     /// Like Arc, links from a pinned or favorite tab to another site open in a Peek instead of
     /// navigating that tab away.
     func shouldPeek(_ url: URL?, from tab: BrowserTab) -> Bool {
-        guard tab.isPinned, tab !== peekTab, let url, let scheme = url.scheme?.lowercased(),
+        guard tab.isPinned, !tab.isPrivate, tab !== peekTab, let url, let scheme = url.scheme?.lowercased(),
               scheme == "http" || scheme == "https",
               UserDefaults.standard.object(forKey: Self.peekFromPinnedKey) as? Bool ?? true else { return false }
         return !URLParser.isSameSite(url, tab.url)
@@ -1883,6 +2001,11 @@ final class BrowserState: ObservableObject {
     /// Opens `url` in a Peek using the website data of the opener's space's profile.
     func openPeek(_ url: URL, from opener: BrowserTab?) {
         defer { screenTimeTracker.refresh() }
+        // A Peek uses the profile's store, so a link from a private tab opens as a private tab.
+        if let opener, opener.isPrivate {
+            newPrivateTab(url: url, in: owner(of: opener))
+            return
+        }
         guard let space = opener.flatMap({ self.owner(of: $0) }) ?? peekSpace ?? currentSpace else { return }
         let webView = makeWebView(configuration: makeConfiguration(for: profile(for: space)))
         showPeek(webView, url: url, space: space)
@@ -1893,7 +2016,7 @@ final class BrowserState: ObservableObject {
     /// Returns false when the opener is the Peek itself, so the caller opens a tab instead.
     @discardableResult
     func adoptPeek(_ webView: WKWebView, opener: BrowserTab, url: URL?) -> Bool {
-        guard opener !== peekTab, let space = owner(of: opener) ?? currentSpace else { return false }
+        guard opener !== peekTab, !opener.isPrivate, let space = owner(of: opener) ?? currentSpace else { return false }
         showPeek(webView, url: url, space: space)
         return true
     }

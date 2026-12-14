@@ -11,8 +11,9 @@ struct WorkspaceCommands: Commands {
             Button("Morning Briefing") { state.toggleBriefing() }
                 .keyboardShortcut("b", modifiers: [.command, .shift])
                 .disabled(!state.briefing.enabled)
+            // ⇧⌘N is New Private Tab, as in Safari.
             Button("Quick Capture…") { state.showCommandBar(newTab: true, text: "+ ") }
-                .keyboardShortcut("n", modifiers: [.command, .shift])
+                .keyboardShortcut("n", modifiers: [.command, .option])
             Button("Add Note to This Page…") { state.beginNote() }
                 .disabled(PageIdentity.key(state.selectedTab?.url) == nil)
             Button("Save Page to Reading Queue") { state.saveCurrentPageToReadingQueue() }

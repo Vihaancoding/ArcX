@@ -322,10 +322,13 @@ struct CommandBarView: View {
 
     private func tabItem(_ tab: BrowserTab) -> CommandItem {
         let spaceName = state.space(containing: tab)?.name
-        let subtitle = [spaceName, tab.isPinned ? "Pinned" : nil].compactMap { $0 }.joined(separator: " · ")
+        let subtitle = [spaceName, tab.isPinned ? "Pinned" : nil, tab.isPrivate ? "Private" : nil]
+            .compactMap { $0 }.joined(separator: " · ")
+        // Private tabs show a letter tile: no favicon fetch for them.
         return CommandItem(id: "tab:\(tab.id)", section: .tabs, title: tab.displayTitle,
                            subtitle: subtitle.isEmpty ? "Switch to tab" : subtitle,
-                           pageURL: tab.url, faviconURL: tab.faviconURL,
+                           icon: tab.isPrivate ? "eyeglasses" : nil,
+                           pageURL: tab.isPrivate ? nil : tab.url, faviconURL: tab.isPrivate ? nil : tab.faviconURL,
                            customIcon: tab.customIcon, customIconColor: tab.customIconColor, trailing: "Switch to Tab",
                            kind: .switchTab(tab))
     }
@@ -355,6 +358,13 @@ struct CommandBarView: View {
 
         add("Reopen Closed Tab", "arrow.uturn.backward", "⇧⌘T", keywords: "undo restore", enabled: !state.closedTabs.isEmpty) {
             state.reopenClosedTab()
+        }
+        add("New Private Tab", "eyeglasses", "⇧⌘N", keywords: "incognito private browsing secret") {
+            Task { @MainActor in state.newPrivateTab() }
+        }
+        add("Close All Private Tabs", "eyeglasses", nil, keywords: "incognito private browsing erase",
+            enabled: !state.privateTabs.isEmpty) {
+            state.closeAllPrivateTabs()
         }
         if state.focus.isActive() {
             add("End Focus", "moon.zzz", nil, keywords: "stop focus mode") { state.endFocus() }
@@ -415,7 +425,7 @@ struct CommandBarView: View {
                 state.showBriefing()
             }
         }
-        add("Quick Capture…", "plus.circle", nil, keywords: "capture save note task priority idea inbox +") {
+        add("Quick Capture…", "plus.circle", "⌥⌘N", keywords: "capture save note task priority idea inbox +") {
             Task { @MainActor in state.showCommandBar(newTab: true, text: "+ ") }
         }
         add("Capture This Page", "tray.and.arrow.down", nil, keywords: "capture save page link inbox", enabled: tab?.url != nil) {

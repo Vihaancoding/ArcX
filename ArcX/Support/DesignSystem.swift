@@ -128,6 +128,13 @@ enum DS {
         static let iconDisabled = dynamic(light: NSColor(white: 0.66, alpha: 1), dark: NSColor(white: 0.40, alpha: 1))
         static let notification = Color(red: 0.96, green: 0.27, blue: 0.27)
 
+        /// Private tabs: one calm indigo, used for the Private group's glyph and badge text…
+        static let privateTint = dynamic(light: NSColor(srgbRed: 0.33, green: 0.31, blue: 0.78, alpha: 1),
+                                         dark: NSColor(srgbRed: 0.66, green: 0.65, blue: 1.0, alpha: 1))
+        /// …and a soft wash of it behind the group and the address pill's "Private" badge.
+        static let privateWash = dynamic(light: NSColor(srgbRed: 0.33, green: 0.31, blue: 0.78, alpha: 0.10),
+                                         dark: NSColor(srgbRed: 0.55, green: 0.54, blue: 0.98, alpha: 0.18))
+
         private static func dynamic(light: NSColor, dark: NSColor) -> Color {
             Color(nsColor: NSColor(name: nil) { appearance in
                 appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? dark : light

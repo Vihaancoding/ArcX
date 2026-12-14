@@ -289,6 +289,9 @@ struct AddressField: View {
             .buttonStyle(.plain)
             .help("Search or enter website  ⌘L")
 
+            if let tab, tab.isPrivate {
+                PrivateBadge()
+            }
             if let tab {
                 ZoomBadge(tab: tab)
             }
@@ -336,6 +339,26 @@ private struct AddressLabel: View {
             return host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
         }
         return url.absoluteString
+    }
+}
+
+/// "Private" in the address pill while a private tab is selected.
+private struct PrivateBadge: View {
+    var body: some View {
+        HStack(spacing: 3) {
+            Image(systemName: "eyeglasses")
+                .font(.system(size: DS.Icon.micro + 1, weight: .semibold))
+            Text("Private")
+                .font(DS.Font.secondary.weight(.medium))
+        }
+        .foregroundStyle(DS.Palette.privateTint)
+        .padding(.horizontal, 6)
+        .frame(height: 20)
+        .background(Capsule().fill(DS.Palette.privateWash))
+        .fixedSize()
+        .help("Private tab: history, cookies and website data from it are not kept")
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("private-badge")
     }
 }
 
@@ -815,10 +838,14 @@ private struct SpaceTabList: View {
                 SpaceHeader(space: space)
                 pinnedSection
                 todaySection
+                if !space.privateTabs.isEmpty {
+                    privateSection
+                }
             }
             .padding(.horizontal, DS.Sidebar.gap)
             .animation(DS.Motion.standard, value: space.pinnedTabs.map(\.id))
             .animation(DS.Motion.standard, value: space.tabs.map(\.id))
+            .animation(DS.Motion.standard, value: space.privateTabs.map(\.id))
         }
         // Anywhere else in the list (including the empty space below the tabs) appends to the open tabs.
         .sidebarDrop("tab-list", isTargeted: $listTargeted) { item in
@@ -903,6 +930,28 @@ private struct SpaceTabList: View {
         .accessibilityIdentifier("today-drop-zone")
     }
 
+    // Private: its own group at the bottom, tinted, never a drop target (private tabs can't be
+    // pinned, moved or mixed with saved tabs).
+
+    private var privateSection: some View {
+        VStack(alignment: .leading, spacing: DS.Sidebar.rowSpacing) {
+            PrivateGroupHeader()
+            ForEach(space.privateTabs) { tab in
+                TabRow(tab: tab, isSelected: space.selectedTabID == tab.id, isSplitPartner: state.splitTabID == tab.id) { _ in }
+                    .id(tab.id)
+                    .transition(.opacity)
+            }
+        }
+        .padding(DS.Spacing.xxs)
+        .background(
+            RoundedRectangle(cornerRadius: DS.Radius.panel, style: .continuous)
+                .fill(DS.Palette.privateWash)
+        )
+        .padding(.bottom, DS.Spacing.md)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("private-tabs")
+    }
+
     private func row(_ tab: BrowserTab, pinned: Bool) -> some View {
         TabRow(tab: tab, isSelected: space.selectedTabID == tab.id, isSplitPartner: state.splitTabID == tab.id) { item in
             TabDrag.place(item, state: state, space: space, pinned: pinned, before: tab)
@@ -912,6 +961,32 @@ private struct SpaceTabList: View {
         // Rows fade; the rows around them slide to close or open the gap (layout, not a second
         // effect on the row itself).
         .transition(.opacity)
+    }
+}
+
+/// "Private" and Close All, above the private tabs.
+private struct PrivateGroupHeader: View {
+    @EnvironmentObject private var state: BrowserState
+
+    var body: some View {
+        HStack(spacing: DS.Spacing.xs) {
+            Image(systemName: "eyeglasses")
+                .font(.system(size: DS.Icon.inline, weight: .medium))
+                .foregroundStyle(DS.Palette.privateTint)
+                .frame(width: DS.Sidebar.favicon)
+            Text("Private")
+                .font(DS.Font.spaceHeader)
+                .foregroundStyle(DS.Palette.textPrimary)
+            Spacer(minLength: DS.Spacing.xxs)
+            SidebarTextButton(title: "Close All",
+                              help: "Close every private tab and erase their cookies and website data") {
+                withAnimation(DS.Motion.standard) { state.closeAllPrivateTabs() }
+            }
+        }
+        .padding(.leading, DS.Sidebar.rowPadding)
+        .padding(.trailing, DS.Spacing.xxs)
+        .frame(height: DS.Sidebar.rowHeight - 6)
+        .accessibilityElement(children: .contain)
     }
 }
 
@@ -1271,14 +1346,21 @@ struct TabRow: View {
         .onDrag {
             TabDrag.itemProvider(for: tab, state: state)
         } preview: {
-            DragPreview(title: tab.displayTitle, faviconURL: tab.faviconURL, pageURL: tab.url,
+            DragPreview(title: tab.displayTitle, faviconURL: tab.isPrivate ? nil : tab.faviconURL,
+                        pageURL: tab.isPrivate ? nil : tab.url,
                         customIcon: tab.customIcon, customIconColor: tab.customIconColor)
         }
         .sidebarDrop("tab-row", isTargeted: $dropTargeted, perform: onDrop)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isButton)
-        .accessibilityIdentifier((tab.isPinned ? "pinned-tab-" : "today-tab-") + tab.displayTitle)
-        .contextMenu { TabContextMenu(tab: tab) }
+        .accessibilityIdentifier((tab.isPrivate ? "private-tab-" : (tab.isPinned ? "pinned-tab-" : "today-tab-")) + tab.displayTitle)
+        .contextMenu {
+            if tab.isPrivate {
+                PrivateTabContextMenu(tab: tab)
+            } else {
+                TabContextMenu(tab: tab)
+            }
+        }
         .popover(isPresented: showsIconPicker, arrowEdge: .trailing) {
             TabIconPicker(tab: tab)
                 .environmentObject(state)
@@ -1466,6 +1548,35 @@ struct TabContextMenu: View {
             withAnimation(DS.Motion.standard) { state.closeTab(tab) }
         } label: {
             Label("Close Tab", systemImage: "xmark")
+        }
+    }
+}
+
+/// A private tab's menu: nothing that would save it (pin, favorites, spaces, archive).
+struct PrivateTabContextMenu: View {
+    @EnvironmentObject private var state: BrowserState
+    let tab: BrowserTab
+
+    var body: some View {
+        Button { state.beginRename(tab) } label: { Label("Rename Tab…", systemImage: "pencil") }
+        Button {
+            if let url = tab.url { copyToPasteboard(url.absoluteString) }
+        } label: {
+            Label("Copy Link", systemImage: "link")
+        }
+        .disabled(tab.url == nil)
+        Button { state.duplicate(tab) } label: { Label("Duplicate", systemImage: "plus.square.on.square") }
+            .disabled(tab.url == nil)
+        Divider()
+        Button(role: .destructive) {
+            withAnimation(DS.Motion.standard) { state.closeTab(tab) }
+        } label: {
+            Label("Close Tab", systemImage: "xmark")
+        }
+        Button(role: .destructive) {
+            withAnimation(DS.Motion.standard) { state.closeAllPrivateTabs() }
+        } label: {
+            Label("Close All Private Tabs", systemImage: "eyeglasses")
         }
     }
 }

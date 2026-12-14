@@ -111,7 +111,7 @@ enum OnboardingStep: String, CaseIterable, Identifiable {
         case .spaces:
             "Give a Space its own profile and its logins and cookies stay apart from your other Spaces."
         case .privacy:
-            "Sites ask before using your camera, microphone or location. There is no Incognito window; use a separate profile."
+            "Sites ask before using your camera, microphone or location. A private tab (⇧⌘N) keeps no history or cookies, though sites and your network can still see your visits."
         default:
             nil
         }
@@ -146,7 +146,8 @@ enum OnboardingStep: String, CaseIterable, Identifiable {
              Shortcut(keys: "⌘O", spoken: "Command O", label: "Keep it as a tab, while a Peek is open"),
              Shortcut(keys: "⌃⇧=", spoken: "Control Shift Equals", label: "Split view")]
         case .privacy:
-            [Shortcut(keys: "⌘,", spoken: "Command Comma", label: "Open Settings"),
+            [Shortcut(keys: "⇧⌘N", spoken: "Shift Command N", label: "New private tab"),
+             Shortcut(keys: "⌘,", spoken: "Command Comma", label: "Open Settings"),
              Shortcut(keys: "⌘Y", spoken: "Command Y", label: "History and bookmarks")]
         }
     }
