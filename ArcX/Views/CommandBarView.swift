@@ -467,6 +467,9 @@ struct CommandBarView: View {
                 state.perform(.clearSiteData)
             }
         }
+        add("Show Welcome Tour", "hand.wave", nil, keywords: "onboarding tutorial intro guide help getting started") {
+            state.showOnboarding()
+        }
         add("Add Extension…", "puzzlepiece.extension", nil, keywords: "install chrome safari plugin addon") {
             state.extensions.chooseAndInstall()
         }

@@ -121,6 +121,9 @@ your free *Personal Team* (Xcode › Settings › Accounts › add your Apple ID
 * **Picture in Picture.** ⌥⌘P floats the page's main video. Leaving a tab whose video plays with
   sound moves it into Picture in Picture automatically; coming back puts it back in the page
   (Settings › General).
+* **Welcome tour.** The first time ArcX opens, a short card-by-card tour covers the sidebar, the command
+  bar, pinned tabs, Spaces and profiles, Peek and split view, and privacy, and offers *Import from Arc…*.
+  Skip it at any time with Esc. Replay it from Help › Welcome Tour or ⌘K › *Show Welcome Tour*.
 * **Search engine.** Google is the default. DuckDuckGo, Bing and Ecosia can be chosen in Settings.
 
 Not possible in this build: dragging tabs into *another window*, because ArcX is a single-window app.

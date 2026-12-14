@@ -96,6 +96,10 @@ final class BrowserState: ObservableObject {
     /// ArcX's saved per-site permission choices, keyed by profile and origin.
     let sitePermissions = SitePermissionStore(persists: !UITestSupport.isActive)
     @Published var showingSitePermissions = false
+    /// The first-run tour is showing (see `BrowserState+Onboarding.swift`).
+    @Published var onboardingVisible = false
+    /// Whether the tour has been seen. Tests replace it with a throwaway store.
+    var onboardingProgress = OnboardingProgress(defaults: BrowserState.preferences)
 
     // Morning Briefing, notes, capture and developer tools (see BrowserState+Workspace.swift).
     let briefing = BriefingSettings(defaults: BrowserState.preferences)
@@ -244,6 +248,7 @@ final class BrowserState: ObservableObject {
         }
         screenTimeTracker.start()
         launchBriefingIfDue()
+        showOnboardingIfFirstRun()
         swipe.start()
         startDragEndMonitor()
         Task {

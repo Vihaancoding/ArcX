@@ -4,6 +4,9 @@ A short guide to ArcX, the Arc-style browser for macOS. It covers the interface,
 tabs, bookmarks and history, downloads, privacy and customization. The last part explains how
 ArcX is built, for anyone who wants to make a browser like it.
 
+The first time you open ArcX it shows a short in-app **Welcome Tour**. You can replay it any time from
+**Help › Welcome Tour**, or by pressing ⌘K and choosing *Show Welcome Tour*.
+
 Shortcuts are shown for the Mac (⌘ = Command, ⌥ = Option, ⇧ = Shift, ⌃ = Control).
 The full list is in the README.
 

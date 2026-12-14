@@ -106,6 +106,11 @@ struct BrowserWindowView: View {
                         .id(state.commandBarToken)
                         .transition(.opacity.combined(with: .offset(y: -6)))
                 }
+
+                if state.onboardingVisible {
+                    OnboardingView()
+                        .transition(.opacity)
+                }
             }
             .animation(DS.Motion.standard, value: showsSidebar)
             // With the sidebar tucked away the traffic lights would sit on the page, so they

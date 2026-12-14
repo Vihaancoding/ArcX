@@ -152,6 +152,10 @@ struct BrowserCommands: Commands {
             }
         }
 
+        CommandGroup(replacing: .help) {
+            Button("Welcome Tour") { state.showOnboarding() }
+        }
+
         CommandGroup(after: .windowArrangement) {
             Divider()
             Button("Tab Memory (Debug)") { openWindow(id: "memory") }
