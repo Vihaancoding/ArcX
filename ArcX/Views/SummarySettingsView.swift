@@ -33,9 +33,18 @@ private struct SummaryPane: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
 
-            Section("On this Mac (Ollama)") {
+            Section("Ollama") {
                 TextField("Ollama address", text: $settings.ollamaURL, prompt: Text(OllamaProvider.defaultURL))
                 TextField("Model", text: $settings.ollamaModel, prompt: Text("Automatic (first Llama model)"))
+                if let remote = remoteOllamaHost {
+                    Label {
+                        Text(verbatim: "This address is another computer (\(remote)), not this Mac. The text, title and address of each page you summarise are sent to it\(settings.ollamaBaseURL.scheme == "http" ? ", unencrypted" : "").")
+                    } icon: {
+                        Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                    }
+                    .font(.caption)
+                    .accessibilityIdentifier("summary-remote-warning")
+                }
                 Text("Install Ollama from ollama.com, then run “ollama pull llama3.2” in Terminal. The page text is sent only to this address.")
                     .font(.caption).foregroundStyle(.secondary)
             }
@@ -92,12 +101,21 @@ private struct SummaryPane: View {
     private var routeText: String {
         switch settings.route(hasKey: hasKey) {
         case .local:
+            if let remote = remoteOllamaHost {
+                return "Summaries are made by Ollama on \(remote). The page text is sent to that computer."
+            }
             return "Summaries run on this Mac. Nothing leaves it."
         case .cloud:
             return "Summaries are made by Anthropic. The page text is sent to them."
         case .cloudKeyMissing:
             return "Save an Anthropic API key below to use the cloud."
         }
+    }
+
+    /// The Ollama host when it is not this Mac's own address; nil for the default loopback one.
+    private var remoteOllamaHost: String? {
+        let url = settings.ollamaBaseURL
+        return OllamaProvider.isLoopback(url) ? nil : (url.host() ?? url.absoluteString)
     }
 
     private func refreshKey() {

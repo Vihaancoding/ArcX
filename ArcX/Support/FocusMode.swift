@@ -202,6 +202,14 @@ final class UsageLimits: ObservableObject {
         min(600, TimeInterval(minutes) * 60 * 0.2)
     }
 
+    /// The site limit that applies to `host`: the most specific matching domain, so with limits on
+    /// both reddit.com and old.reddit.com, old.reddit.com uses its own. Ties go to the first in
+    /// alphabetical order, so the answer never depends on dictionary order.
+    nonisolated static func limitDomain(for host: String, in domains: [String]) -> String? {
+        domains.filter { SiteRules.matches(host: host, domain: $0) }
+            .min { $0.count != $1.count ? $0.count > $1.count : $0 < $1 }
+    }
+
     /// Where `host` stands against the daily limit and its own site limit. A reached limit wins over
     /// a warning; the daily limit is checked first.
     func verdict(host: String?, store: ScreenTimeStore, now: Date = Date()) -> Verdict {
@@ -218,7 +226,7 @@ final class UsageLimits: ObservableObject {
             return nil
         }
         if let hit = consider(limitMinutes: dailyMinutes, used: store.total(on: now), scope: .daily) { return hit }
-        if let host, let domain = siteMinutes.keys.first(where: { SiteRules.matches(host: host, domain: $0) }),
+        if let host, let domain = Self.limitDomain(for: host, in: Array(siteMinutes.keys)),
            let hit = consider(limitMinutes: siteMinutes[domain] ?? 0, used: store.seconds(on: now, matching: domain), scope: .site(domain)) {
             return hit
         }

@@ -13,8 +13,29 @@ extension BrowserState {
         }
     }
 
+    /// Closing the panel stops a summary that is still running.
     func closeSummaryPanel() {
+        summarizer.cancel()
         withAnimation(DS.Motion.standard) { summaryPanelVisible = false }
+    }
+
+    /// The panel is about one page. Another tab is selected: stop and clear it, so Copy, Save as
+    /// Note and Regenerate can never act on a page that is no longer showing.
+    func summaryTabChanged() {
+        guard summaryPanelVisible || summarizer.phase != .idle else { return }
+        summarizer.reset()
+    }
+
+    /// Regenerate and Try Again: the page the panel is about, not whatever tab is selected now.
+    /// Without page text (the page could not be read) it reads the current page again.
+    func regenerateSummary() {
+        guard let page = summarizer.page, !page.text.isEmpty else {
+            summarizeCurrentPage(regenerate: true)
+            return
+        }
+        let cacheable = !summarizer.pageIsPrivate
+        summarizer.showLoading()
+        summarizer.start(page, cacheable: cacheable, regenerate: true)
     }
 
     /// Opens the panel and summarises the current tab. `regenerate` asks the model again.
@@ -29,7 +50,7 @@ extension BrowserState {
             summarizer.fail(.noPageText, page: PageText(title: tab.displayTitle, url: url, text: ""))
             return
         }
-        summarizer.showLoading()
+        let token = summarizer.showLoading()
         let cacheable = !tab.isPrivate
         let fallbackTitle = tab.displayTitle
         // One read of the page, only now, in ArcX's own script world. Nothing watches or polls it.
@@ -40,7 +61,8 @@ extension BrowserState {
             Task { @MainActor [weak self] in
                 guard let self else { return }
                 let page = PageText(title: pageTitle.isEmpty ? fallbackTitle : pageTitle, url: url, text: pageText)
-                await self.summarizer.summarize(page, cacheable: cacheable, regenerate: regenerate)
+                // Ignored if the request was cancelled (Cancel, panel closed, tab changed) meanwhile.
+                self.summarizer.start(page, cacheable: cacheable, regenerate: regenerate, token: token)
             }
         }
     }

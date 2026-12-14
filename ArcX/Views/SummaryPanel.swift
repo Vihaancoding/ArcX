@@ -68,15 +68,21 @@ struct SummaryPanel: View {
                 .font(DS.Font.body)
                 .foregroundStyle(DS.Palette.textSecondary)
         case .loading:
-            HStack(spacing: DS.Spacing.xs) {
-                ProgressView().controlSize(.small)
-                Text(summarizer.currentRoute == .cloud ? "Asking Anthropic…" : "Summarising on this Mac…")
-                    .font(DS.Font.body)
-                    .foregroundStyle(DS.Palette.textSecondary)
+            VStack(alignment: .leading, spacing: DS.Spacing.sm) {
+                HStack(spacing: DS.Spacing.xs) {
+                    ProgressView().controlSize(.small)
+                    Text(loadingText)
+                        .font(DS.Font.body)
+                        .foregroundStyle(DS.Palette.textSecondary)
+                }
+                Button("Cancel") { summarizer.cancel() }
+                    .controlSize(.small)
+                    .accessibilityIdentifier("summary-cancel")
             }
             .accessibilityIdentifier("summary-loading")
         case .done(let entry):
-            ModelChip(text: SummaryModelLabel.text(model: entry.model, isLocal: entry.isLocal), isLocal: entry.isLocal)
+            ModelChip(text: SummaryModelLabel.text(model: entry.model, isLocal: entry.isLocal, remoteHost: entry.remoteHost),
+                      isLocal: entry.isLocal)
             VStack(alignment: .leading, spacing: DS.Spacing.sm) {
                 ForEach(Array(entry.points.enumerated()), id: \.offset) { _, point in
                     HStack(alignment: .firstTextBaseline, spacing: DS.Spacing.xs) {
@@ -110,7 +116,7 @@ struct SummaryPanel: View {
                         SettingsLink { Text("Summary Settings…") }
                     }
                     if error != .noPageText {
-                        Button("Try Again") { state.summarizeCurrentPage(regenerate: true) }
+                        Button("Try Again") { state.regenerateSummary() }
                     }
                 }
                 .controlSize(.small)
@@ -118,6 +124,17 @@ struct SummaryPanel: View {
             }
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("summary-error")
+        }
+    }
+
+    /// Names where the page text is going while it waits.
+    private var loadingText: String {
+        switch summarizer.currentRoute {
+        case .cloud:
+            return "Asking Anthropic…"
+        case .local, .cloudKeyMissing:
+            let ollama = summarizer.settings.ollamaBaseURL
+            return OllamaProvider.isLoopback(ollama) ? "Summarising on this Mac…" : "Summarising on \(ollama.host() ?? "another computer")…"
         }
     }
 
@@ -129,7 +146,7 @@ struct SummaryPanel: View {
                 .help("Save the points as a note on this page")
             Spacer()
             Button {
-                state.summarizeCurrentPage(regenerate: true)
+                state.regenerateSummary()
             } label: {
                 Image(systemName: "arrow.clockwise")
             }

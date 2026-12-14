@@ -755,7 +755,10 @@ final class BrowserState: ObservableObject {
         for hidden in [previous, previousSplit].compactMap({ $0 }) where hidden !== tab && !isVisible(hidden) {
             autoEnterPictureInPicture(hidden)
         }
-        if previous !== tab { extensions.tabActivated(tab, previous: previous) }
+        if previous !== tab {
+            extensions.tabActivated(tab, previous: previous)
+            summaryTabChanged()
+        }
         scheduleSave()
     }
 
@@ -1478,7 +1481,8 @@ final class BrowserState: ObservableObject {
         }
         closePeek()
         splitTabID = nil
-        findBarVisible = false
+        if findBarVisible { hideFindBar() }
+        summaryTabChanged()
         iconPickerTabID = nil
         renamingTabID = nil
         // The sidebar's page slides in (or not, for a swipe that already moved it) and the tint

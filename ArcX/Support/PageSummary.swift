@@ -44,6 +44,8 @@ struct PageText: Equatable, Sendable {
 enum SummaryError: Error, Equatable {
     /// Nothing answered at the Ollama address.
     case localServerNotRunning
+    /// The server was there but the model did not answer in time.
+    case timedOut
     /// Ollama answered but has no model (or not the one named in Settings).
     case noModelInstalled(String?)
     /// The page has no readable text (an image, a PDF viewer, an empty page).
@@ -60,6 +62,7 @@ enum SummaryError: Error, Equatable {
     var title: String {
         switch self {
         case .localServerNotRunning: return "Ollama isn't running"
+        case .timedOut: return "The model took too long"
         case .noModelInstalled: return "No model installed"
         case .noPageText: return "No text on this page"
         case .cloudKeyMissing: return "No API key saved"
@@ -73,6 +76,8 @@ enum SummaryError: Error, Equatable {
         switch self {
         case .localServerNotRunning:
             return "Summaries run on this Mac with Ollama. Open the Ollama app, or run “ollama serve” in Terminal, then try again. The address is in Settings › Summaries."
+        case .timedOut:
+            return "No answer came back within two minutes. Try again, or choose a smaller model in Settings › Summaries."
         case .noModelInstalled(let name):
             if let name, !name.isEmpty {
                 return "Ollama doesn't have “\(name)”. Run “ollama pull \(name)” in Terminal, or clear the model name in Settings › Summaries."
@@ -219,13 +224,22 @@ protocol SummaryProvider: Sendable {
     var modelSetting: String { get }
     /// True when the page text stays on this Mac.
     var isLocal: Bool { get }
+    /// The other machine the page text goes to when it is not Anthropic (an Ollama address on
+    /// another computer), for the panel's chip. Nil otherwise.
+    var remoteHost: String? { get }
     func summarize(system: String, user: String) async throws -> SummaryOutput
 }
 
-/// The chip in the panel: "Llama 3.2 · on this Mac", "claude-haiku-5-5 · Anthropic".
+extension SummaryProvider {
+    var remoteHost: String? { nil }
+}
+
+/// The chip in the panel: "Llama 3.2 · on this Mac", "claude-haiku-5-5 · Anthropic", or for an
+/// Ollama address on another computer, "Llama 3.2 · on 192.168.1.20".
 enum SummaryModelLabel {
-    static func text(model: String, isLocal: Bool) -> String {
-        "\(pretty(model)) · \(isLocal ? "on this Mac" : "Anthropic")"
+    static func text(model: String, isLocal: Bool, remoteHost: String? = nil) -> String {
+        let place = isLocal ? "on this Mac" : (remoteHost.map { "on \($0)" } ?? "Anthropic")
+        return "\(pretty(model)) · \(place)"
     }
 
     /// "llama3.2:latest" → "Llama 3.2". Other names are shown as they are, minus ":latest".
@@ -243,7 +257,8 @@ enum SummaryModelLabel {
     }
 }
 
-/// Local Llama through Ollama's HTTP API. Nothing leaves the Mac.
+/// Llama through Ollama's HTTP API. With the default loopback address nothing leaves the Mac;
+/// an address on another computer sends the page there (and the UI says so).
 struct OllamaProvider: SummaryProvider {
     static let defaultURL = "http://127.0.0.1:11434"
 
@@ -251,7 +266,19 @@ struct OllamaProvider: SummaryProvider {
     let modelSetting: String
     var session: URLSession = .shared
     var id: String { "ollama" }
-    var isLocal: Bool { true }
+    var isLocal: Bool { Self.isLoopback(baseURL) }
+    var remoteHost: String? { isLocal ? nil : baseURL.host() }
+
+    /// True only for this Mac's own addresses: localhost, 127.x.x.x and ::1. Names on the local
+    /// network (".local") are other computers, so they are not local.
+    static func isLoopback(_ url: URL) -> Bool {
+        guard var host = url.host()?.lowercased() else { return false }
+        if host.hasPrefix("[") && host.hasSuffix("]") { host = String(host.dropFirst().dropLast()) }
+        if host.hasSuffix(".") { host = String(host.dropLast()) }
+        if host == "localhost" || host == "::1" || host == "0:0:0:0:0:0:0:1" { return true }
+        let parts = host.split(separator: ".", omittingEmptySubsequences: false)
+        return parts.count == 4 && parts[0] == "127" && parts.allSatisfy { UInt8($0) != nil }
+    }
 
     private struct TagsResponse: Decodable {
         struct Model: Decodable { let name: String }
@@ -324,7 +351,9 @@ struct OllamaProvider: SummaryProvider {
             return try await session.data(for: request)
         } catch let error as URLError {
             switch error.code {
-            case .cannotConnectToHost, .cannotFindHost, .networkConnectionLost, .timedOut, .notConnectedToInternet:
+            case .timedOut:
+                throw SummaryError.timedOut
+            case .cannotConnectToHost, .cannotFindHost, .networkConnectionLost, .notConnectedToInternet:
                 throw SummaryError.localServerNotRunning
             default:
                 throw SummaryError.failed(error.localizedDescription)
@@ -525,6 +554,8 @@ struct SummaryCache {
         let points: [String]
         let model: String
         let isLocal: Bool
+        /// Where a non-local, non-Anthropic summary was made (see `SummaryProvider.remoteHost`).
+        var remoteHost: String? = nil
     }
 
     let capacity: Int
@@ -585,6 +616,11 @@ final class PageSummarizer: ObservableObject {
     let settings: SummarySettings
     let keyStore: SummaryKeyStore
     private(set) var cache = SummaryCache(capacity: 50)
+    /// The running request, so closing the panel, changing tabs or Cancel can stop it.
+    private var task: Task<Void, Never>?
+    /// Bumped by every new request, cancel and reset: a page read that finishes after one of
+    /// those is ignored instead of starting a summary nobody is waiting for.
+    private(set) var requestToken = 0
     /// Builds the provider for a route. Tests replace it with a mock.
     var makeProvider: (SummarySettings.Route, SummarySettings, SummaryKeyStore) -> SummaryProvider?
     private var generation = 0
@@ -615,6 +651,7 @@ final class PageSummarizer: ObservableObject {
     }
 
     func reset() {
+        stopRequest()
         generation += 1
         phase = .idle
         page = nil
@@ -622,14 +659,46 @@ final class PageSummarizer: ObservableObject {
     }
 
     func fail(_ error: SummaryError, page: PageText? = nil) {
+        stopRequest()
         generation += 1
         self.page = page
         pageIsPrivate = false
         phase = .failed(error)
     }
 
-    func showLoading() {
+    /// Shows the spinner for a new request and returns its token (see `start`).
+    @discardableResult
+    func showLoading() -> Int {
+        stopRequest()
         phase = .loading
+        return requestToken
+    }
+
+    /// Starts summarising `page` unless the request `token` was cancelled or replaced meanwhile.
+    func start(_ page: PageText, cacheable: Bool, regenerate: Bool = false, token: Int? = nil) {
+        if let token, token != requestToken { return }
+        stopRequest()
+        let current = requestToken
+        task = Task { [weak self] in
+            // Cancelled before it got to run.
+            guard !Task.isCancelled else { return }
+            await self?.summarize(page, cacheable: cacheable, regenerate: regenerate)
+            if self?.requestToken == current { self?.task = nil }
+        }
+    }
+
+    /// The Cancel button, closing the panel or changing tabs: stops the request. A finished
+    /// summary stays; a pending one goes back to idle.
+    func cancel() {
+        stopRequest()
+        generation += 1
+        if phase == .loading { phase = .idle }
+    }
+
+    private func stopRequest() {
+        requestToken += 1
+        task?.cancel()
+        task = nil
     }
 
     /// Summarises `page`. `cacheable == false` (private tabs) neither reads nor writes the cache.
@@ -662,7 +731,8 @@ final class PageSummarizer: ObservableObject {
                 phase = .failed(.emptyAnswer)
                 return
             }
-            let entry = SummaryCache.Entry(points: points, model: output.model, isLocal: provider.isLocal)
+            let entry = SummaryCache.Entry(points: points, model: output.model, isLocal: provider.isLocal,
+                                           remoteHost: provider.remoteHost)
             if cacheable { cache.insert(entry, for: key) }
             phase = .done(entry)
         } catch let error as SummaryError {

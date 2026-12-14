@@ -177,7 +177,9 @@ ArcX looks for a newer release on GitHub Releases. It asks
 * **Summarise This Page (⌥⌘S).** Three short points in a panel beside the page, with *Copy*, *Save
   as Note* and *Regenerate*. By default it runs on this Mac with [Ollama](https://ollama.com)
   (`http://127.0.0.1:11434`, the first installed Llama model; run `ollama pull llama3.2` once), so
-  nothing leaves your Mac. The page is read once when you ask (its text, capped at 12,000 characters,
+  nothing leaves your Mac. If you set the Ollama address to another computer, Settings warns you and
+  the panel names that computer instead of "on this Mac". A summary that is still running can be
+  cancelled, and it stops when you close the panel or switch tabs. The page is read once when you ask (its text, capped at 12,000 characters,
   title and address). Anthropic's API is used only if you turn it on in Settings › Summaries, choose
   it and save an API key (kept in your Keychain); then the page text is sent to Anthropic. The page
   text is marked as untrusted data in the prompt, the answer is shown as plain text, and summaries
@@ -356,7 +358,7 @@ as for Arc, with the same code (`Import/ChromiumProfileData.swift`).
 
 All of this runs inside ArcX and stays on your Mac. Nothing is sent anywhere.
 
-- **Screen Time** (Settings › Screen Time) counts time on web pages while ArcX is the active app, a window is visible, the Mac is awake and you used the keyboard or pointer in the last five minutes. Background tabs are not counted; each moment belongs to one site, so split view and Peek never double count. Days run midnight to midnight in your Mac's time zone, and 90 days are kept in `screentime.json`.
+- **Screen Time** (Settings › Screen Time) counts time on web pages while ArcX is the active app, a window is visible, the Mac is awake and you used the keyboard or pointer in the last five minutes. Background tabs are not counted; each moment belongs to one site, so split view and Peek never double count. Days run midnight to midnight in your Mac's time zone (time across midnight is split between the two days), and 90 days are kept in `screentime.json`. Time stops counting when the Mac or its displays go to sleep, and no single update adds more than a minute, so a missed sleep notice can't credit a whole night.
 - **Limits** (same pane): an optional daily limit and per-site limits (a site covers its subdomains). ArcX warns in the sidebar when about a fifth of a limit (at most 10 minutes) is left. At the limit the page is replaced by a calm interruption screen with *Close Tab*, *Continue for 15 Minutes* and *Change Limits…*; limits can be paused or turned off in Settings. Accuracy: time is credited every 30 seconds and on every tab or focus change, so a limit can overrun by up to about 30 seconds.
 - **Focus** (command bar: *Start Focus…*, the site-controls menu, or Settings › Focus): optional 25/50 minute timer or until you stop it, a list of sites to avoid, and an option to hold back website notifications. A blocked site shows the interruption screen with *Allow for 10 Minutes* and *End Focus*. It only affects ArcX; it does not turn on macOS Focus. It applies to every Space and Profile, survives a restart, and a timed session ends by itself at its end date. Focus has no timer of its own and shares Screen Time's clock; a page behind an interruption screen is not counted.
 - **Archive** is the one recovery list of closed tabs: tabs you close, archive, tidy, clear, or leave unused are kept with their Space, reason and time (Library › Archive). It is separate from History (a record of visits). Favorites are bookmarks, not tabs, and never appear in it.

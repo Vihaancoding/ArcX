@@ -38,6 +38,30 @@ final class ScreenTimeStore: ObservableObject {
         scheduleSave()
     }
 
+    /// Adds the interval `start`..<`end` for `host`, split at local midnight so each part is
+    /// booked to the day it happened on.
+    func add(from start: Date, to end: Date, host: String) {
+        for part in Self.splitAtMidnight(from: start, to: end, calendar: calendar) {
+            add(seconds: part.seconds, host: host, on: part.start)
+        }
+    }
+
+    /// `start`..<`end` cut at each local midnight (in `calendar`'s time zone): one part per day,
+    /// in order. Empty when `end` is not after `start`.
+    nonisolated static func splitAtMidnight(from start: Date, to end: Date,
+                                            calendar: Calendar) -> [(start: Date, seconds: TimeInterval)] {
+        guard end > start else { return [] }
+        var parts: [(start: Date, seconds: TimeInterval)] = []
+        var cursor = start
+        while cursor < end {
+            let nextDay = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: cursor)) ?? end
+            let partEnd = min(end, nextDay > cursor ? nextDay : end)
+            parts.append((start: cursor, seconds: partEnd.timeIntervalSince(cursor)))
+            cursor = partEnd
+        }
+        return parts
+    }
+
     // MARK: Reading
 
     func total(on date: Date) -> TimeInterval {
@@ -135,6 +159,10 @@ final class ScreenTimeTracker {
 
     /// After this long without input, time stops counting.
     nonisolated static let idleLimit: TimeInterval = 300
+    /// The most one credit can add. While counting, the timer credits every 30 s (give or take
+    /// its 10 s tolerance), so a longer gap means the timer could not run, for example while the
+    /// Mac slept without telling us: that time is not browsing.
+    nonisolated static let maxCreditGap: TimeInterval = 60
 
     private let store: ScreenTimeStore
     private let isEnabled: () -> Bool
@@ -147,6 +175,8 @@ final class ScreenTimeTracker {
     private var timer: Timer?
     private var observers: [NSObjectProtocol] = []
     private var workspaceObservers: [NSObjectProtocol] = []
+    /// Set between the Mac (or its displays) going to sleep and waking up.
+    private var macAsleep = false
 
     init(store: ScreenTimeStore,
          isEnabled: @escaping () -> Bool = { UserDefaults.standard.object(forKey: ScreenTimeStore.enabledKey) as? Bool ?? true },
@@ -166,11 +196,16 @@ final class ScreenTimeTracker {
                 MainActor.assumeIsolated { self?.refresh() }
             })
         }
+        // Sleep credits the time up to now and stops counting; waking starts again from then.
         let workspace = NSWorkspace.shared.notificationCenter
-        for name in [NSWorkspace.willSleepNotification, NSWorkspace.didWakeNotification,
-                     NSWorkspace.screensDidSleepNotification, NSWorkspace.screensDidWakeNotification] {
+        for name in [NSWorkspace.willSleepNotification, NSWorkspace.screensDidSleepNotification] {
             workspaceObservers.append(workspace.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.refresh() }
+                MainActor.assumeIsolated { self?.setMacAsleep(true) }
+            })
+        }
+        for name in [NSWorkspace.didWakeNotification, NSWorkspace.screensDidWakeNotification] {
+            workspaceObservers.append(workspace.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.setMacAsleep(false) }
             })
         }
         refresh()
@@ -189,7 +224,14 @@ final class ScreenTimeTracker {
 
     /// Re-reads the context. Cheap: call it whenever the page, tab or focus may have changed.
     func refresh(now: Date = Date()) {
-        apply(isEnabled() ? context() : Context(), now: now)
+        var current = isEnabled() ? context() : Context()
+        if macAsleep { current.macIsAwake = false }
+        apply(current, now: now)
+    }
+
+    func setMacAsleep(_ asleep: Bool, now: Date = Date()) {
+        macAsleep = asleep
+        refresh(now: now)
     }
 
     /// Credits the time so far and writes it out (quit, or when counting is turned off).
@@ -224,11 +266,18 @@ final class ScreenTimeTracker {
 
     private func credit(until now: Date) {
         guard let site, let start = since else { return }
-        let seconds = now.timeIntervalSince(start)
+        let seconds = Self.creditedSeconds(from: start, to: now)
         since = now
         guard seconds > 0 else { return }
-        store.add(seconds: seconds, host: site, on: start)
+        // Split at midnight so time after midnight lands on the new day, as the goal and
+        // limits (which read "today") expect.
+        store.add(from: start, to: start.addingTimeInterval(seconds), host: site)
         checkGoal(now: now)
+    }
+
+    /// How much of `start`..<`now` is credited: all of it, up to `maxCreditGap`.
+    nonisolated static func creditedSeconds(from start: Date, to now: Date) -> TimeInterval {
+        min(max(0, now.timeIntervalSince(start)), maxCreditGap)
     }
 
     private func checkGoal(now: Date) {

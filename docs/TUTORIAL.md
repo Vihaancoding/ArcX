@@ -118,7 +118,9 @@ Summaries run on your Mac with Ollama, so nothing leaves it:
 2. Run `ollama pull llama3.2` once.
 3. Check it in **Settings › Summaries › Test Connection**.
 
-If Ollama isn't running or has no model, the panel says so and links to Settings. You can instead use
+If Ollama isn't running or has no model, the panel says so and links to Settings. If you set the Ollama
+address to another computer, Settings warns you that pages are sent there, and the panel names that
+computer instead of "on this Mac". You can instead use
 Anthropic's API: in **Settings › Summaries**, choose **Anthropic**, turn on **Allow summaries in the
 cloud** and save your API key (it is kept in your Keychain). Then the text of each page you summarise is
 sent to Anthropic. Summaries can miss things, so check the page for anything that matters.
