@@ -1,250 +1,871 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="no-js">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Wren: a native browser for the Mac</title>
-<meta name="description" content="Wren is a fast, private browser built for the Mac with WebKit and SwiftUI. Spaces, a command bar, private tabs, on-device page summaries and citations.">
-<link rel="icon" href="icon.png">
-<meta property="og:title" content="Wren: a native browser for the Mac">
-<meta property="og:description" content="Spaces, a command bar, private tabs, on-device summaries. Built for the Mac.">
-<meta property="og:image" content="icon.png">
-<style>
-  :root {
-    --bg: #f8f7ff; --bg2: #eeeaff; --card: #ffffff; --ink: #1f1a38; --muted: #5f5a7c;
-    --line: rgba(111, 81, 251, 0.16); --accent: #6f51fb; --accent-ink: #ffffff; --shadow: 0 10px 30px rgba(80, 60, 200, 0.10);
-  }
-  @media (prefers-color-scheme: dark) {
-    :root { --bg: #0f0d1c; --bg2: #181432; --card: #1a1730; --ink: #f1eefc; --muted: #a8a3c6;
-            --line: rgba(160, 140, 255, 0.20); --accent: #8f78ff; --accent-ink: #0f0d1c; --shadow: none; }
-  }
-  * { box-sizing: border-box; margin: 0; padding: 0; }
-  html { scroll-behavior: smooth; }
-  body { font: 16px/1.55 -apple-system, "SF Pro Text", Inter, "Helvetica Neue", Arial, sans-serif; color: var(--ink);
-         background: radial-gradient(900px 500px at 15% -5%, var(--bg2), transparent 70%), var(--bg); }
-  a { color: var(--accent); }
-  .wrap { max-width: 1040px; margin: 0 auto; padding: 0 20px; }
-  nav { display: flex; align-items: center; justify-content: space-between; padding: 18px 0; }
-  .brand { display: flex; align-items: center; gap: 10px; font-weight: 650; color: var(--ink); text-decoration: none; }
-  .brand img { width: 30px; height: 30px; }
-  nav a.link { color: var(--muted); text-decoration: none; font-size: 14px; margin-left: 20px; }
-  .hero { text-align: center; padding: 64px 0 40px; }
-  .hero img.icon { width: 112px; height: 112px; filter: drop-shadow(0 14px 26px rgba(111, 81, 251, 0.35)); }
-  h1 { font-size: clamp(34px, 6vw, 58px); line-height: 1.08; letter-spacing: -0.02em; margin: 22px auto 14px; max-width: 14em; }
-  .lede { color: var(--muted); font-size: clamp(17px, 2.4vw, 20px); max-width: 34em; margin: 0 auto 28px; }
-  .btn { display: inline-block; padding: 13px 22px; border-radius: 999px; background: var(--accent); color: var(--accent-ink);
-         font-weight: 600; text-decoration: none; margin: 4px; }
-  .btn.ghost { background: transparent; color: var(--ink); border: 1px solid var(--line); }
-  .fine { color: var(--muted); font-size: 13px; margin-top: 14px; }
-  section { padding: 44px 0; }
-  h2 { font-size: clamp(24px, 4vw, 34px); letter-spacing: -0.01em; margin-bottom: 8px; }
-  .sub { color: var(--muted); margin-bottom: 26px; max-width: 40em; }
-  .grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
-  .card { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 20px; box-shadow: var(--shadow); }
-  .card h3 { font-size: 17px; margin-bottom: 6px; }
-  .card p { color: var(--muted); font-size: 15px; }
-  kbd { font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--bg2); border: 1px solid var(--line);
-        border-radius: 6px; padding: 1px 6px; }
-  ol.steps { padding-left: 1.2em; color: var(--muted); }
-  ol.steps li { margin: 8px 0; }
-  ol.steps b { color: var(--ink); }
-  footer { padding: 36px 0 56px; color: var(--muted); font-size: 14px; border-top: 1px solid var(--line); margin-top: 24px; }
-
-  /* ---------- Hero animation: a looping 14-second mock window (see MOTION.md) ---------- */
-  @property --tint { syntax: "<color>"; inherits: true; initial-value: #6f51fb; }
-  .stage { margin: 44px auto 0; max-width: 820px; padding: 0 4px; }
-  .win {
-    --tint: #6f51fb; --win-bg: #ffffff; --win-ink: #2a2540; --win-mute: #8a85a6; --win-line: rgba(111,81,251,.14);
-    font-size: clamp(8px, 1.55vw, 13px); width: 100%; aspect-ratio: 16 / 10; position: relative; overflow: hidden;
-    border-radius: 1.4em; border: 1px solid var(--line); box-shadow: 0 30px 80px rgba(80,60,200,.20), 0 2px 0 rgba(255,255,255,.6) inset;
-    background: color-mix(in srgb, var(--tint) 9%, var(--win-bg)); color: var(--win-ink); text-align: left;
-    animation: tint 14s linear infinite;
-  }
-  @media (prefers-color-scheme: dark) { .win { --win-bg: #1a1730; --win-ink: #ece8ff; --win-mute: #8f89b3; --win-line: rgba(160,140,255,.2); box-shadow: 0 30px 80px rgba(0,0,0,.5); } }
-  .win .bar { height: 2.6em; display: flex; align-items: center; gap: .55em; padding: 0 1.1em; }
-  .win .bar i { width: .85em; height: .85em; border-radius: 50%; background: var(--win-line); }
-  .win .body { position: absolute; inset: 2.6em 0 0 0; display: flex; }
-  .side { width: 27%; padding: .4em 1em 1em; display: flex; flex-direction: column; gap: .7em;
-          background: color-mix(in srgb, var(--tint) 14%, var(--win-bg)); border-right: 1px solid var(--win-line); }
-  .mark { width: 2.4em; height: 2.4em; }
-  .mark path { stroke: var(--tint); stroke-width: 3.2; fill: none; stroke-linecap: round; stroke-linejoin: round;
-               stroke-dasharray: 34; animation: draw 14s ease-out infinite; }
-  .spill { height: 2em; border-radius: .7em; background: color-mix(in srgb, var(--win-bg) 70%, transparent); border: 1px solid var(--win-line); }
-  .pins { display: flex; gap: .6em; }
-  .pin { width: 3.6em; height: 3.6em; border-radius: 1em; background: color-mix(in srgb, var(--tint) 22%, var(--win-bg)); opacity: 0; }
-  .pin.p1 { animation: pinIn1 14s ease-out infinite; } .pin.p2 { animation: pinIn2 14s ease-out infinite; }
-  .tab { display: flex; align-items: center; gap: .6em; height: 2.6em; padding: 0 .8em; border-radius: .8em; font-size: .92em; opacity: 0;
-         background: color-mix(in srgb, var(--win-bg) 78%, transparent); white-space: nowrap; overflow: hidden; }
-  .tab b { width: 1.2em; height: 1.2em; border-radius: .35em; flex: none; background: var(--tint); opacity: .75; }
-  .tab.t1 { animation: tabIn1 14s ease-out infinite; } .tab.t2 { animation: tabIn2 14s ease-out infinite; }
-  .tab.t3 { animation: tabIn3 14s ease-out infinite; } .tab.t4 { animation: tabIn4 14s ease-out infinite; }
-  .tab.priv { background: #1c1830; color: #cfc9ee; animation: privTab 14s ease-in-out infinite; max-height: 2.6em; }
-  .tab.priv b { background: #8f78ff; }
-  .dots { margin-top: auto; display: flex; gap: .6em; justify-content: center; }
-  .dots i { width: .9em; height: .9em; border-radius: 50%; background: var(--win-line); position: relative; }
-  .dots i::after { content: ""; position: absolute; inset: -.3em; border-radius: 50%; border: 2px solid var(--c); opacity: 0; }
-  .dots .d1 { background: #6f51fb; --c: #6f51fb; } .dots .d2 { background: #2fa97a; --c: #2fa97a; } .dots .d3 { background: #e8893a; --c: #e8893a; }
-  .dots .d1::after { animation: ring1 14s linear infinite; } .dots .d2::after { animation: ring2 14s linear infinite; } .dots .d3::after { animation: ring3 14s linear infinite; }
-  .pages { flex: 1; position: relative; padding: 1.6em; animation: pageSlide 14s ease-in-out infinite; }
-  .pg { position: absolute; inset: 1.6em; display: grid; gap: 1em; align-content: start; }
-  .pg.a { animation: pgA 14s ease-in-out infinite; } .pg.b { opacity: 0; animation: pgB 14s ease-in-out infinite; }
-  .blk { border-radius: .9em; background: color-mix(in srgb, var(--tint) 12%, var(--win-bg)); }
-  .blk.h { height: 3.2em; width: 60%; background: color-mix(in srgb, var(--tint) 28%, var(--win-bg)); }
-  .blk.l { height: 1em; } .blk.w { height: 8em; } .blk.s { width: 78%; } .blk.xs { width: 55%; }
-  .cmd { position: absolute; left: 50%; top: 24%; width: 52%; transform: translateX(-50%); padding: 1.1em 1.3em; border-radius: 1.1em; opacity: 0;
-         background: var(--win-bg); border: 1px solid var(--win-line); box-shadow: 0 18px 50px rgba(60,40,180,.25); animation: cmdIn 14s ease-in-out infinite; font-size: 1.05em; }
-  .cmd .q { display: inline-block; vertical-align: bottom; overflow: hidden; white-space: nowrap; width: 0; animation: typed 14s steps(18) infinite; }
-  .cmd::after { content: ""; display: inline-block; width: 2px; height: 1.1em; margin-left: 2px; background: var(--tint); vertical-align: -.15em; }
-  .key { position: absolute; right: 5%; bottom: 7%; padding: .7em 1.1em; border-radius: .9em; font-weight: 650; opacity: 0;
-         background: var(--win-bg); border: 1px solid var(--win-line); box-shadow: 0 5px 0 var(--win-line); animation: keyPress 14s ease-in-out infinite; }
-  [data-paused="true"], [data-paused="true"] * { animation-play-state: paused !important; }
-
-  @keyframes tint { 0%,56%{--tint:#6f51fb} 60%,66%{--tint:#2fa97a} 70%,74%{--tint:#e8893a} 78%,100%{--tint:#6f51fb} }
-  @keyframes draw { 0%{stroke-dashoffset:34;opacity:0} 4%{opacity:1} 14%,100%{stroke-dashoffset:0;opacity:1} }
-  @keyframes cmdIn { 0%,38%{opacity:0;transform:translate(-50%,14px)} 41%,56%{opacity:1;transform:translate(-50%,0)} 59%,100%{opacity:0;transform:translate(-50%,-6px)} }
-  @keyframes typed { 0%,42%{width:0} 51%,100%{width:18ch} }
-  @keyframes keyPress { 0%,35%{opacity:0;transform:translateY(0)} 37%{opacity:1;transform:translateY(0)} 38.5%{transform:translateY(4px);box-shadow:0 1px 0 var(--win-line)} 40%{opacity:1;transform:translateY(0)} 43%,100%{opacity:0} }
-  @keyframes pgA { 0%,52%{opacity:1} 55%,94%{opacity:0} 98%,100%{opacity:1} }
-  @keyframes pgB { 0%,52%{opacity:0} 55%,94%{opacity:1} 98%,100%{opacity:0} }
-  @keyframes pageSlide {
-    0%,57%{opacity:1;transform:none} 59%{opacity:0;transform:translateX(-5%)} 59.01%{opacity:0;transform:translateX(5%)} 61%,67%{opacity:1;transform:none}
-    69%{opacity:0;transform:translateX(-5%)} 69.01%{opacity:0;transform:translateX(5%)} 71%,77%{opacity:1;transform:none}
-    79%{opacity:0;transform:translateX(-5%)} 79.01%{opacity:0;transform:translateX(5%)} 81%,100%{opacity:1;transform:none} }
-  @keyframes ring1 { 0%,56%{opacity:1} 58%,76%{opacity:0} 78%,100%{opacity:1} }
-  @keyframes ring2 { 0%,58%{opacity:0} 60%,66%{opacity:1} 68%,100%{opacity:0} }
-  @keyframes ring3 { 0%,68%{opacity:0} 70%,74%{opacity:1} 76%,100%{opacity:0} }
-  @keyframes privTab { 0%,81%{opacity:0;transform:translateX(-14px);max-height:2.6em;filter:none} 83%,86%{opacity:1;transform:none;max-height:2.6em;filter:none}
-    92%{opacity:0;transform:translateY(-6px);max-height:0;padding:0 .8em;filter:blur(6px)} 100%{opacity:0;max-height:0;padding:0;filter:none} }
-@keyframes tabIn1{0%,15%{opacity:0;transform:translateX(-14px)}19%,94%{opacity:1;transform:none}98%,100%{opacity:0;transform:none}}
-@keyframes tabIn2{0%,19%{opacity:0;transform:translateX(-14px)}23%,94%{opacity:1;transform:none}98%,100%{opacity:0;transform:none}}
-@keyframes tabIn3{0%,23%{opacity:0;transform:translateX(-14px)}27%,94%{opacity:1;transform:none}98%,100%{opacity:0;transform:none}}
-@keyframes tabIn4{0%,27%{opacity:0;transform:translateX(-14px)}31%,94%{opacity:1;transform:none}98%,100%{opacity:0;transform:none}}
-@keyframes pinIn1{0%,21%{opacity:0;transform:translateX(-14px)}25%,94%{opacity:1;transform:none}98%,100%{opacity:0;transform:none}}
-@keyframes pinIn2{0%,25%{opacity:0;transform:translateX(-14px)}29%,94%{opacity:1;transform:none}98%,100%{opacity:0;transform:none}}
-
-  /* ---------- Small loops inside feature cards ---------- */
-  .mini { height: 74px; margin-bottom: 14px; border-radius: 12px; background: var(--bg2); position: relative; overflow: hidden; padding: 12px 14px; }
-  .mini .ln { height: 7px; border-radius: 4px; background: var(--line); margin-bottom: 7px; transform-origin: left; }
-  .sum .ln { animation: lnFold 7s ease-in-out infinite; } .sum .ln:nth-child(2){animation-delay:.08s} .sum .ln:nth-child(3){animation-delay:.16s} .sum .ln:nth-child(4){animation-delay:.24s}
-  .sum .pt { position: absolute; left: 14px; right: 14px; display: flex; align-items: center; gap: 8px; font-size: 11px; color: var(--ink); opacity: 0; animation: ptIn 7s ease-in-out infinite; }
-  .sum .pt i { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); flex: none; }
-  .sum .pt:nth-of-type(1){top: 10px} .sum .pt:nth-of-type(2){top: 29px; animation-delay: .15s} .sum .pt:nth-of-type(3){top: 48px; animation-delay: .3s}
-  .sum .chip { position: absolute; right: 8px; bottom: 6px; font-size: 10px; padding: 2px 8px; border-radius: 999px; background: var(--accent); color: var(--accent-ink); opacity: 0; animation: ptIn 7s ease-in-out infinite; animation-delay: .5s; }
-  .pv .t { position: absolute; left: 14px; top: 22px; height: 30px; width: 55%; border-radius: 9px; background: #1c1830; display: flex; align-items: center; gap: 8px; padding: 0 10px; color: #cfc9ee; font-size: 11px; animation: pvDie 6s ease-in-out infinite; }
-  .pv .t i { width: 9px; height: 9px; border-radius: 3px; background: #8f78ff; }
-  .sp .c { position: absolute; top: 22px; height: 30px; border-radius: 9px; width: 28%; }
-  .sp .c1 { left: 14px; background: #6f51fb; } .sp .c2 { left: 36%; background: #2fa97a; } .sp .c3 { left: calc(36% + 28% + 8px); background: #e8893a; }
-  .sp .ring { position: absolute; top: 18px; height: 38px; width: calc(28% + 8px); border-radius: 12px; border: 2px solid var(--ink); animation: spMove 7s ease-in-out infinite; }
-  @keyframes lnFold { 0%,28%{transform:scaleX(1);opacity:1} 42%,88%{transform:scaleX(.1);opacity:0} 98%,100%{transform:scaleX(1);opacity:1} }
-  @keyframes ptIn { 0%,36%{opacity:0;transform:translateY(6px)} 48%,84%{opacity:1;transform:none} 94%,100%{opacity:0} }
-  @keyframes pvDie { 0%,12%{opacity:0;transform:translateX(-10px)} 22%,52%{opacity:1;transform:none} 78%,100%{opacity:0;transform:translateY(-6px) scale(.96);filter:blur(5px)} }
-  @keyframes spMove { 0%,25%{left:10px} 33%,58%{left:calc(36% - 4px)} 66%,92%{left:calc(64% + 4px)} 100%{left:10px} }
-
-  @media (prefers-reduced-motion: reduce) {
-    .win, .win *, .win *::before, .win *::after, .mini *, .mini *::after { animation: none !important; }
-    .dots .d1::after { opacity: 1; }
-    .tab, .pin, .mark path { opacity: 1 !important; stroke-dashoffset: 0 !important; transform: none !important; }
-    .tab.priv, .cmd, .key { display: none; }
-    .pg.b { display: none; }
-    .sum .ln { opacity: 0; } .sum .pt, .sum .chip, .pv .t { opacity: 1 !important; }
-  }
-</style>
+<title>Wren: a calmer way to browse on your Mac</title>
+<meta name="description" content="Wren is a native Mac browser built with SwiftUI and WebKit. Spaces, a command bar, private tabs and page summaries that stay on your Mac. Free and open source under the MIT licence.">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#181818" media="(prefers-color-scheme: dark)">
+<link rel="icon" type="image/png" href="icon.png">
+<link rel="apple-touch-icon" href="icon.png">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Wren: a calmer way to browse">
+<meta property="og:description" content="A native Mac browser. Private by default, free and open source.">
+<meta property="og:image" content="https://raw.githubusercontent.com/Vihaancoding/Wren/main/docs/icon.png">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="Wren: a calmer way to browse">
+<meta name="twitter:description" content="A native Mac browser. Private by default, free and open source.">
+<meta name="twitter:image" content="https://raw.githubusercontent.com/Vihaancoding/Wren/main/docs/icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="site.css">
+<script>document.documentElement.className = 'js';</script>
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[
+{"@type":"Question","name":"Is Wren free?","acceptedAnswer":{"@type":"Answer","text":"Yes. Wren is free, and its source code is published on GitHub under the MIT licence."}},
+{"@type":"Question","name":"Which Macs can run Wren?","acceptedAnswer":{"@type":"Answer","text":"Wren needs macOS 15 or later on a Mac with Apple silicon."}},
+{"@type":"Question","name":"Why does macOS say it cannot open Wren?","acceptedAnswer":{"@type":"Answer","text":"Wren is not notarized by Apple yet, so macOS blocks the first launch. Open System Settings, go to Privacy and Security, and click Open Anyway. You can also run xattr -dr com.apple.quarantine /Applications/Wren.app in Terminal. After that it opens normally."}},
+{"@type":"Question","name":"Does Wren collect any data?","acceptedAnswer":{"@type":"Answer","text":"No. There is no account and no analytics. The only request Wren makes on its own is an update check against GitHub, at most once a day."}},
+{"@type":"Question","name":"Do page summaries go to the cloud?","acceptedAnswer":{"@type":"Answer","text":"Not by default. Summarise uses a local Llama model through Ollama, so the page stays on your Mac. A cloud model from Anthropic is used only if you turn it on and add your own key, and the summary panel always names the model it used."}},
+{"@type":"Question","name":"Can I bring my bookmarks from Arc or Dia?","acceptedAnswer":{"@type":"Answer","text":"Yes. Wren imports bookmarks and history from Arc and Dia. You can choose to bring passwords and cookies too."}},
+{"@type":"Question","name":"Will my extensions work?","acceptedAnswer":{"@type":"Answer","text":"Wren runs web extensions through the WebKit extension engine. Wren is built on WebKit, not Chromium, so some extensions and sites made only for Chrome behave differently."}},
+{"@type":"Question","name":"How do I update Wren?","acceptedAnswer":{"@type":"Answer","text":"Wren checks GitHub for a new version at most once a day. There is no automatic installer yet, so download the new .dmg from the Releases page and replace the app."}},
+{"@type":"Question","name":"Who makes Wren?","acceptedAnswer":{"@type":"Answer","text":"Wren is made by one independent developer. It is not affiliated with or endorsed by any other browser maker."}}
+]}
+</script>
 </head>
 <body>
-<div class="wrap">
-  <nav>
-    <a class="brand" href="#"><img src="icon.png" alt="">Wren</a>
-    <div><a class="link" href="#features">Features</a><a class="link" href="#install">Install</a>
-      <a class="link" href="https://github.com/Vihaancoding/Wren">GitHub</a></div>
+<a class="skip body-4" href="#main">Skip to content</a>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <g id="i-download"><path d="M12 3v12M7 10l5 5 5-5M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></g>
+    <g id="i-search"><circle cx="11" cy="11" r="7"/><path d="M16.5 16.5 21 21"/></g>
+    <g id="i-house"><path d="M3.5 10.5 12 3.5l8.5 7V20a1 1 0 0 1-1 1H15v-6H9v6H4.5a1 1 0 0 1-1-1z"/></g>
+    <g id="i-brief"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8.5 7V5.5a2 2 0 0 1 2-2h3a2 2 0 0 1 2 2V7M3 12.5h18"/></g>
+    <g id="i-book"><path d="M12 6.5C10 5 7 4.5 3.5 4.5v14c3.5 0 6.5.5 8.5 2 2-1.5 5-2 8.5-2v-14C17 4.5 14 5 12 6.5zM12 6.5v14"/></g>
+    <g id="i-pin"><path d="M12 21s7-6.2 7-12a7 7 0 0 0-14 0c0 5.8 7 12 7 12z"/><circle cx="12" cy="9" r="2.5"/></g>
+    <g id="i-lock"><rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/></g>
+    <g id="i-laptop"><path d="M4.5 16V6.5a1 1 0 0 1 1-1h13a1 1 0 0 1 1 1V16M2.5 19h19"/></g>
+    <g id="i-sparkle"><path d="M12 3.5l1.9 5.1 5.1 1.9-5.1 1.9-1.9 5.1-1.9-5.1-5.1-1.9 5.1-1.9z"/><path d="M18.5 15.5l.7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7z"/></g>
+    <g id="i-quote"><path d="M10 11.5H6.5a1 1 0 0 1-1-1v-3a1 1 0 0 1 1-1H9a1 1 0 0 1 1 1V13c0 2.2-1.2 4-3.5 5M18.5 11.5H15a1 1 0 0 1-1-1v-3a1 1 0 0 1 1-1h2.5a1 1 0 0 1 1 1V13c0 2.2-1.2 4-3.5 5"/></g>
+    <g id="i-command"><path d="M9 9V6.5A2.5 2.5 0 1 0 6.5 9H9zm0 0h6m-6 0v6m6-6V6.5A2.5 2.5 0 1 1 17.5 9H15zm0 0v6m0 0h-6m6 0v2.5a2.5 2.5 0 1 0 2.5-2.5H15zm-6 0v2.5A2.5 2.5 0 1 1 6.5 15H9z"/></g>
+    <g id="i-columns"><rect x="3" y="4.5" width="18" height="15" rx="2"/><path d="M12 4.5v15"/></g>
+    <g id="i-timer"><circle cx="12" cy="13" r="7.5"/><path d="M12 9v4l2.5 2.5M9.5 2.5h5"/></g>
+    <g id="i-import"><path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4M3.5 12h11M10.5 8l4 4-4 4"/></g>
+    <g id="i-moon"><path d="M19.5 14.5A7.5 7.5 0 0 1 9.5 4.5a7.5 7.5 0 1 0 10 10z"/></g>
+    <g id="i-puzzle"><path d="M5 7.5h3.5a2.5 2.5 0 0 1 5 0H17v3.5a2.5 2.5 0 0 1 0 5V20H5v-4a2.5 2.5 0 0 0 0-5z"/></g>
+    <g id="i-sidebar"><rect x="3" y="4.5" width="18" height="15" rx="2"/><path d="M9 4.5v15"/></g>
+    <g id="i-shield"><path d="M12 3.5l7.5 2.8v5.5c0 4.3-3.1 7.8-7.5 8.7-4.4-.9-7.5-4.4-7.5-8.7V6.3z"/><path d="M9 12l2 2 4-4"/></g>
+    <g id="i-user"><circle cx="12" cy="8" r="4"/><path d="M4.5 20.5c1.4-3.6 4.2-5.5 7.5-5.5s6.1 1.9 7.5 5.5"/></g>
+    <g id="i-refresh"><path d="M19.5 10A8 8 0 0 0 5.2 7.2L4 8.5M4 4.5v4h4M4.5 14a8 8 0 0 0 14.3 2.8l1.2-1.3M20 19.5v-4h-4"/></g>
+    <g id="i-key"><circle cx="8" cy="15" r="4"/><path d="M11 12l8.5-8.5M16.5 6.5l2.5 2.5"/></g>
+    <g id="i-file"><path d="M14 3.5H6.5a1 1 0 0 0-1 1v15a1 1 0 0 0 1 1h11a1 1 0 0 0 1-1V8zM14 3.5V8h4.5M9 13h6M9 16.5h6"/></g>
+    <g id="i-code"><path d="M8 7l-5 5 5 5M16 7l5 5-5 5M13.5 4.5l-3 15"/></g>
+    <g id="i-plus"><path d="M12 5v14M5 12h14"/></g>
+    <g id="i-left"><path d="M15 6l-6 6 6 6"/></g>
+    <g id="i-right"><path d="M9 6l6 6-6 6"/></g>
+    <g id="i-check"><path d="M5 12.5l4.5 4.5L19 7.5"/></g>
+    <g id="i-warn"><path d="M12 4 2.8 19.5h18.4zM12 10v4M12 16.8v.2"/></g>
+    <g id="i-copy"><rect x="8.5" y="8.5" width="12" height="12" rx="2"/><path d="M15.5 8.5V5a1.5 1.5 0 0 0-1.5-1.5H5A1.5 1.5 0 0 0 3.5 5v9A1.5 1.5 0 0 0 5 15.5h3.5"/></g>
+    <g id="i-note"><path d="M5 4h14v11l-5 5H5zM14 20v-5h5"/></g>
+    <g id="i-mail"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3.5 7l8.5 6 8.5-6"/></g>
+    <g id="i-cal"><rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/></g>
+    <g id="i-music"><path d="M9 17.5V6l11-2v11.5"/><circle cx="6.5" cy="17.5" r="2.5"/><circle cx="17.5" cy="15.5" r="2.5"/></g>
+    <g id="i-chat"><path d="M4 5h16v11H9.5L5 19.5V16H4z"/></g>
+    <g id="i-flask"><path d="M9 3.5h6M10 3.5V9l-5 8.8a1.8 1.8 0 0 0 1.6 2.7h10.8a1.8 1.8 0 0 0 1.6-2.7L14 9V3.5M7.5 14.5h9"/></g>
+    <g id="i-drop"><path d="M12 3.5s6 6.3 6 10.5a6 6 0 0 1-12 0c0-4.2 6-10.5 6-10.5z"/></g>
+    <g id="i-return"><path d="M19.5 5v7a3 3 0 0 1-3 3H5M9 11l-4 4 4 4"/></g>
+    <g id="i-globe"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.5 2.5 3.5 5.5 3.5 8.5s-1 6-3.5 8.5c-2.5-2.5-3.5-5.5-3.5-8.5s1-6 3.5-8.5z"/></g>
+    <g id="i-tab"><rect x="3.5" y="5" width="17" height="14" rx="2"/><path d="M3.5 9.5h7V5"/></g>
+  </defs>
+</svg>
+
+<header class="nav" id="nav">
+  <a class="brand title-3" href="#top" aria-label="Wren, back to top"><img src="icon.png" alt="" width="24" height="24">Wren</a>
+  <nav aria-label="Main">
+    <ul class="nav-links body-5">
+      <li><a href="#features">Features</a></li>
+      <li><a href="#privacy">Privacy</a></li>
+      <li><a href="#install">Install</a></li>
+      <li><a href="#faq">FAQ</a></li>
+    </ul>
   </nav>
+  <a class="btn btn-primary button-sm" href="https://github.com/Vihaancoding/Wren/releases/latest">Download</a>
+  <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="menu" aria-label="Open menu"><span></span><span></span></button>
+</header>
+  <div class="menu" id="menu" hidden>
+    <ul>
+      <li><a class="menu-link heading-5" href="#features">Features</a></li>
+      <li><a class="menu-link heading-5" href="#privacy">Privacy</a></li>
+      <li><a class="menu-link heading-5" href="#install">Install</a></li>
+      <li><a class="menu-link heading-5" href="#faq">FAQ</a></li>
+      <li><a class="menu-link heading-5" href="https://github.com/Vihaancoding/Wren">Source on GitHub</a></li>
+    </ul>
+    <a class="btn btn-primary button-md" href="https://github.com/Vihaancoding/Wren/releases/latest"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-download"/></svg>Download for Mac</a>
+  </div>
 
-  <header class="hero">
-    <img class="icon" src="icon.png" alt="Wren app icon">
-    <h1>A fast, private browser built for the Mac.</h1>
-    <p class="lede">Spaces, a command bar, private tabs and page summaries that stay on your Mac. Native and built on WebKit, so it's light on battery and memory.</p>
-    <a class="btn" href="https://github.com/Vihaancoding/Wren/releases/latest">Download for macOS</a>
-    <a class="btn ghost" href="#install">How to install</a>
-    <p class="fine">Free and open source (MIT). Needs macOS 15 or later on an Apple silicon Mac.</p>
+<main id="main">
+  <section class="hero" id="top" aria-labelledby="hero-title">
+    <div class="wrap">
+      <img class="hero-app-icon" src="icon.png" alt="Wren app icon" width="64" height="64">
+      <h1 class="heading-1" id="hero-title">A calmer way to browse</h1>
+      <p class="sub body-3">Wren is a native Mac browser. Private by default, free and open source.<br>Your tabs live in a sidebar grouped into Spaces, and everything else is one keystroke away.</p>
+      <div class="cta-row">
+        <a class="btn btn-primary button-md" href="https://github.com/Vihaancoding/Wren/releases/latest"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-download"/></svg>Download for Mac</a>
+      </div>
+      <ul class="proof caption-2">
+        <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-check"/></svg>Free under the MIT licence</li>
+        <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-code"/></svg><a class="link" href="https://github.com/Vihaancoding/Wren">Source on GitHub</a></li>
+        <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-laptop"/></svg>macOS 15 or later, Apple silicon</li>
+      </ul>
 
-    <div class="stage" data-anim role="img" aria-label="Animation of a Wren window: tabs fill the sidebar, a command bar opens and types a search, the window slides between three coloured Spaces, and a private tab dissolves without a trace.">
-      <div class="win">
-        <div class="bar"><i></i><i></i><i></i></div>
-        <div class="body">
-          <aside class="side">
-            <svg class="mark" viewBox="0 0 24 24"><path d="M4 17 L12 6 L20 17"/></svg>
-            <div class="spill"></div>
-            <div class="pins"><span class="pin p1"></span><span class="pin p2"></span></div>
-            <div class="tab t1"><b></b>Reading list</div>
-            <div class="tab t2"><b></b>Trail maps</div>
-            <div class="tab t3"><b></b>Notes</div>
-            <div class="tab t4"><b></b>Inbox</div>
-            <div class="tab priv"><b></b>Private tab</div>
-            <div class="dots"><i class="d1"></i><i class="d2"></i><i class="d3"></i></div>
-          </aside>
-          <div class="pages">
-            <div class="pg a"><div class="blk h"></div><div class="blk l s"></div><div class="blk l"></div><div class="blk w"></div><div class="blk l xs"></div></div>
-            <div class="pg b"><div class="blk h" style="width:44%"></div><div class="blk w"></div><div class="blk l"></div><div class="blk l s"></div></div>
+      <figure class="hero-visual" data-hero>
+        <div class="stage">
+          <div class="win" role="img" aria-label="A Wren window in use. The command bar opens with Command T, a search for Ridgeback Loop opens a trail map in a new tab, the sidebar swipes from the purple Home Space to the green Work Space and the orange Study Space, and Summarise turns an article into three short points marked On your Mac.">
+            <div class="frame frame-home"></div>
+            <div class="frame frame-work" data-k="frameWork"></div>
+            <div class="frame frame-study" data-k="frameStudy"></div>
+
+            <aside class="side" aria-hidden="true">
+              <div class="side-top">
+                <div class="lights"><i></i><i></i><i></i></div>
+                <div class="side-tools">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><use href="#i-sidebar"/></svg>
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><use href="#i-left"/></svg>
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><use href="#i-right"/></svg>
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><use href="#i-refresh"/></svg>
+                </div>
+              </div>
+              <div class="side-view">
+                <div class="side-strip" data-k="sideStrip">
+                  <!-- Home -->
+                  <div class="space">
+                    <div class="url"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><use href="#i-lock"/></svg>
+                      <span class="u u1 caption-2" data-k="url1">saltboxkitchen.com/recipes/orzo</span><span class="u u2 caption-2" data-k="url2">trailheadatlas.com/trails/ridgeback</span></div>
+                    <div class="pins">
+                      <span class="pin"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-mail"/></svg></span>
+                      <span class="pin"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-cal"/></svg></span>
+                      <span class="pin"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-music"/></svg></span>
+                      <span class="pin"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-chat"/></svg></span>
+                    </div>
+                    <div class="space-name caption-3"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><use href="#i-house"/></svg>Home</div>
+                    <div class="tabs">
+                      <div class="tab-hl"></div>
+                      <div class="tab tab-new title-4" data-k="tabNew"><span class="fav" style="background:#2f8f5b"><b>T</b></span>Ridgeback Loop trail map</div>
+                      <div class="tab title-4" data-k="tabRow0"><span class="fav" style="background:#e0703a"><b>S</b></span><span class="lbl-wrap" style="position:relative"><span class="lbl-dark" data-k="lblDark" style="color:#17171c">Lemon orzo with peas</span><span class="lbl-light" data-k="lblLight" style="position:absolute;left:0;top:0;color:rgba(255,255,255,.9);opacity:0">Lemon orzo with peas</span></span></div>
+                      <div class="tab title-4" data-k="tabRow"><span class="fav" style="background:#e2a52b"><b>P</b></span>Weekend packing list</div>
+                      <div class="tab title-4" data-k="tabRow"><span class="fav" style="background:#3a7bd5"><b>B</b></span>Bike shop opening hours</div>
+                      <div class="tab title-4" data-k="tabRow"><span class="fav" style="background:#c2477a"><b>C</b></span>Cabin booking</div>
+                      <div class="tab title-4" data-k="tabRow"><span class="fav" style="background:#8a6d3b"><b>N</b></span>Sourdough starter notes</div>
+                      <div class="tab newtab title-4" data-k="tabRow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><use href="#i-plus"/></svg>New tab</div>
+                    </div>
+                  </div>
+                  <!-- Work -->
+                  <div class="space">
+                    <div class="url"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><use href="#i-lock"/></svg><span class="u caption-2">parcel.dev/docs/shipments</span></div>
+                    <div class="pins">
+                      <span class="pin"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-mail"/></svg></span>
+                      <span class="pin"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-chat"/></svg></span>
+                      <span class="pin"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-cal"/></svg></span>
+                      <span class="pin"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-code"/></svg></span>
+                    </div>
+                    <div class="space-name caption-3"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><use href="#i-brief"/></svg>Work</div>
+                    <div class="tabs">
+                      <div class="tab-hl"></div>
+                      <div class="tab title-4"><span class="fav" style="background:#17845f"><b>P</b></span>Create a shipment</div>
+                      <div class="tab title-4"><span class="fav" style="background:#3a7bd5"><b>S</b></span>Sprint board</div>
+                      <div class="tab title-4"><span class="fav" style="background:#e2a52b"><b>R</b></span>Roadmap draft</div>
+                      <div class="tab title-4"><span class="fav" style="background:#c2477a"><b>D</b></span>Design review notes</div>
+                      <div class="tab title-4"><span class="fav" style="background:#6f51fb"><b>C</b></span>Team calendar</div>
+                      <div class="tab newtab title-4"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><use href="#i-plus"/></svg>New tab</div>
+                    </div>
+                  </div>
+                  <!-- Study -->
+                  <div class="space">
+                    <div class="url"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><use href="#i-lock"/></svg><span class="u caption-2">tidewaterreview.org/estuaries</span></div>
+                    <div class="pins">
+                      <span class="pin"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-book"/></svg></span>
+                      <span class="pin"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-note"/></svg></span>
+                      <span class="pin"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-cal"/></svg></span>
+                      <span class="pin"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-flask"/></svg></span>
+                    </div>
+                    <div class="space-name caption-3"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><use href="#i-book"/></svg>Study</div>
+                    <div class="tabs">
+                      <div class="tab-hl"></div>
+                      <div class="tab title-4"><span class="fav" style="background:#1f6fa8"><b>T</b></span>How estuaries filter water</div>
+                      <div class="tab title-4"><span class="fav" style="background:#2f8f5b"><b>F</b></span>Field notes, week 6</div>
+                      <div class="tab title-4"><span class="fav" style="background:#c2477a"><b>C</b></span>Citation drafts</div>
+                      <div class="tab title-4"><span class="fav" style="background:#8a6d3b"><b>L</b></span>Library catalogue</div>
+                      <div class="tab title-4"><span class="fav" style="background:#e2a52b"><b>S</b></span>Lab schedule</div>
+                      <div class="tab newtab title-4"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><use href="#i-plus"/></svg>New tab</div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <div class="switcher">
+                <span class="sw-hl" data-k="swHl"></span>
+                <span class="sw"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><use href="#i-house"/></svg></span>
+                <span class="sw"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><use href="#i-brief"/></svg></span>
+                <span class="sw"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><use href="#i-book"/></svg></span>
+              </div>
+            </aside>
+
+            <div class="card-pg" aria-hidden="true">
+              <div class="pg-strip" data-k="pgStrip">
+                <!-- Home pages -->
+                <div class="pg-space">
+                  <div class="pg" data-k="pgRecipe">
+                    <div class="site-bar"><div class="site-logo title-3"><i style="background:#e0703a"></i>Saltbox Kitchen</div>
+                      <div class="site-nav body-6"><span>Recipes</span><span>Weeknight</span><span>Baking</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><use href="#i-search"/></svg></div></div>
+                    <div class="pg-body">
+                      <div class="recipe-top">
+                        <svg class="dish" viewBox="0 0 304 232"><rect width="304" height="232" class="d-bg"/>
+<rect x="0" y="14" width="304" height="2" class="d-stripe"/>
+<rect x="0" y="42" width="304" height="2" class="d-stripe"/>
+<rect x="0" y="70" width="304" height="2" class="d-stripe"/>
+<rect x="0" y="98" width="304" height="2" class="d-stripe"/>
+<rect x="0" y="126" width="304" height="2" class="d-stripe"/>
+<rect x="0" y="154" width="304" height="2" class="d-stripe"/>
+<rect x="0" y="182" width="304" height="2" class="d-stripe"/>
+<rect x="0" y="210" width="304" height="2" class="d-stripe"/>
+<rect x="10" y="40" width="34" height="160" rx="6" class="d-napkin"/>
+<rect x="22" y="52" width="4" height="136" rx="2" class="d-fork"/>
+<circle cx="166" cy="122" r="100" fill="rgba(0,0,0,.10)"/>
+<circle cx="162" cy="116" r="100" class="d-plate"/>
+<circle cx="162" cy="116" r="80" class="d-bed"/>
+<ellipse cx="187.9" cy="152.0" rx="5.5" ry="2.4" transform="rotate(166 187.9 152.0)" class="d-grain"/>
+<ellipse cx="169.4" cy="100.5" rx="5.5" ry="2.4" transform="rotate(24 169.4 100.5)" class="d-grain"/>
+<ellipse cx="206.1" cy="132.8" rx="5.5" ry="2.4" transform="rotate(129 206.1 132.8)" class="d-grain"/>
+<ellipse cx="193.0" cy="134.6" rx="5.5" ry="2.4" transform="rotate(107 193.0 134.6)" class="d-grain"/>
+<ellipse cx="179.4" cy="127.1" rx="5.5" ry="2.4" transform="rotate(108 179.4 127.1)" class="d-grain"/>
+<ellipse cx="144.6" cy="108.4" rx="5.5" ry="2.4" transform="rotate(57 144.6 108.4)" class="d-grain"/>
+<ellipse cx="108.3" cy="85.1" rx="5.5" ry="2.4" transform="rotate(15 108.3 85.1)" class="d-grain"/>
+<ellipse cx="114.8" cy="151.8" rx="5.5" ry="2.4" transform="rotate(56 114.8 151.8)" class="d-grain"/>
+<ellipse cx="172.6" cy="102.9" rx="5.5" ry="2.4" transform="rotate(74 172.6 102.9)" class="d-grain"/>
+<ellipse cx="113.1" cy="103.2" rx="5.5" ry="2.4" transform="rotate(146 113.1 103.2)" class="d-grain"/>
+<ellipse cx="179.5" cy="76.4" rx="5.5" ry="2.4" transform="rotate(46 179.5 76.4)" class="d-grain"/>
+<ellipse cx="139.4" cy="105.2" rx="5.5" ry="2.4" transform="rotate(48 139.4 105.2)" class="d-grain"/>
+<ellipse cx="116.5" cy="101.9" rx="5.5" ry="2.4" transform="rotate(16 116.5 101.9)" class="d-grain"/>
+<ellipse cx="119.0" cy="76.2" rx="5.5" ry="2.4" transform="rotate(127 119.0 76.2)" class="d-grain"/>
+<ellipse cx="104.2" cy="144.3" rx="5.5" ry="2.4" transform="rotate(80 104.2 144.3)" class="d-grain"/>
+<ellipse cx="209.2" cy="91.4" rx="5.5" ry="2.4" transform="rotate(92 209.2 91.4)" class="d-grain"/>
+<ellipse cx="173.7" cy="74.9" rx="5.5" ry="2.4" transform="rotate(178 173.7 74.9)" class="d-grain"/>
+<ellipse cx="222.0" cy="149.9" rx="5.5" ry="2.4" transform="rotate(76 222.0 149.9)" class="d-grain"/>
+<ellipse cx="202.0" cy="76.1" rx="5.5" ry="2.4" transform="rotate(114 202.0 76.1)" class="d-grain"/>
+<ellipse cx="203.5" cy="110.8" rx="5.5" ry="2.4" transform="rotate(30 203.5 110.8)" class="d-grain"/>
+<ellipse cx="190.4" cy="164.0" rx="5.5" ry="2.4" transform="rotate(87 190.4 164.0)" class="d-grain"/>
+<ellipse cx="131.7" cy="118.1" rx="5.5" ry="2.4" transform="rotate(10 131.7 118.1)" class="d-grain"/>
+<ellipse cx="229.6" cy="151.8" rx="5.5" ry="2.4" transform="rotate(142 229.6 151.8)" class="d-grain"/>
+<ellipse cx="203.9" cy="74.4" rx="5.5" ry="2.4" transform="rotate(80 203.9 74.4)" class="d-grain"/>
+<ellipse cx="135.2" cy="152.8" rx="5.5" ry="2.4" transform="rotate(127 135.2 152.8)" class="d-grain"/>
+<ellipse cx="104.8" cy="132.1" rx="5.5" ry="2.4" transform="rotate(23 104.8 132.1)" class="d-grain"/>
+<ellipse cx="87.2" cy="128.3" rx="5.5" ry="2.4" transform="rotate(170 87.2 128.3)" class="d-grain"/>
+<ellipse cx="159.6" cy="96.3" rx="5.5" ry="2.4" transform="rotate(79 159.6 96.3)" class="d-grain"/>
+<ellipse cx="224.7" cy="113.3" rx="5.5" ry="2.4" transform="rotate(114 224.7 113.3)" class="d-grain"/>
+<ellipse cx="130.7" cy="143.4" rx="5.5" ry="2.4" transform="rotate(171 130.7 143.4)" class="d-grain"/>
+<ellipse cx="204.8" cy="99.3" rx="5.5" ry="2.4" transform="rotate(90 204.8 99.3)" class="d-grain"/>
+<ellipse cx="185.7" cy="137.5" rx="5.5" ry="2.4" transform="rotate(15 185.7 137.5)" class="d-grain"/>
+<ellipse cx="153.5" cy="151.4" rx="5.5" ry="2.4" transform="rotate(63 153.5 151.4)" class="d-grain"/>
+<ellipse cx="204.6" cy="91.4" rx="5.5" ry="2.4" transform="rotate(127 204.6 91.4)" class="d-grain"/>
+<ellipse cx="141.0" cy="123.0" rx="5.5" ry="2.4" transform="rotate(140 141.0 123.0)" class="d-grain"/>
+<ellipse cx="188.8" cy="147.2" rx="5.5" ry="2.4" transform="rotate(110 188.8 147.2)" class="d-grain"/>
+<ellipse cx="149.1" cy="187.3" rx="5.5" ry="2.4" transform="rotate(106 149.1 187.3)" class="d-grain"/>
+<ellipse cx="130.2" cy="45.4" rx="5.5" ry="2.4" transform="rotate(97 130.2 45.4)" class="d-grain"/>
+<ellipse cx="206.5" cy="178.0" rx="5.5" ry="2.4" transform="rotate(45 206.5 178.0)" class="d-grain"/>
+<ellipse cx="145.5" cy="90.5" rx="5.5" ry="2.4" transform="rotate(3 145.5 90.5)" class="d-grain"/>
+<ellipse cx="116.0" cy="87.2" rx="5.5" ry="2.4" transform="rotate(67 116.0 87.2)" class="d-grain"/>
+<ellipse cx="187.2" cy="148.8" rx="5.5" ry="2.4" transform="rotate(136 187.2 148.8)" class="d-grain"/>
+<ellipse cx="118.7" cy="96.8" rx="5.5" ry="2.4" transform="rotate(32 118.7 96.8)" class="d-grain"/>
+<ellipse cx="97.5" cy="109.7" rx="5.5" ry="2.4" transform="rotate(158 97.5 109.7)" class="d-grain"/>
+<ellipse cx="157.9" cy="53.0" rx="5.5" ry="2.4" transform="rotate(116 157.9 53.0)" class="d-grain"/>
+<ellipse cx="175.8" cy="43.3" rx="5.5" ry="2.4" transform="rotate(174 175.8 43.3)" class="d-grain"/>
+<ellipse cx="107.7" cy="159.6" rx="5.5" ry="2.4" transform="rotate(102 107.7 159.6)" class="d-grain"/>
+<ellipse cx="113.4" cy="121.7" rx="5.5" ry="2.4" transform="rotate(102 113.4 121.7)" class="d-grain"/>
+<ellipse cx="179.7" cy="124.0" rx="5.5" ry="2.4" transform="rotate(53 179.7 124.0)" class="d-grain"/>
+<ellipse cx="201.9" cy="149.0" rx="5.5" ry="2.4" transform="rotate(153 201.9 149.0)" class="d-grain"/>
+<ellipse cx="179.9" cy="116.0" rx="5.5" ry="2.4" transform="rotate(38 179.9 116.0)" class="d-grain"/>
+<ellipse cx="216.2" cy="98.0" rx="5.5" ry="2.4" transform="rotate(157 216.2 98.0)" class="d-grain"/>
+<ellipse cx="170.8" cy="107.2" rx="5.5" ry="2.4" transform="rotate(157 170.8 107.2)" class="d-grain"/>
+<ellipse cx="130.2" cy="80.2" rx="5.5" ry="2.4" transform="rotate(88 130.2 80.2)" class="d-grain"/>
+<ellipse cx="102.3" cy="125.8" rx="5.5" ry="2.4" transform="rotate(29 102.3 125.8)" class="d-grain"/>
+<ellipse cx="233.8" cy="112.9" rx="5.5" ry="2.4" transform="rotate(119 233.8 112.9)" class="d-grain"/>
+<ellipse cx="141.5" cy="166.0" rx="5.5" ry="2.4" transform="rotate(36 141.5 166.0)" class="d-grain"/>
+<ellipse cx="148.3" cy="136.8" rx="5.5" ry="2.4" transform="rotate(67 148.3 136.8)" class="d-grain"/>
+<ellipse cx="142.8" cy="65.6" rx="5.5" ry="2.4" transform="rotate(132 142.8 65.6)" class="d-grain"/>
+<ellipse cx="173.3" cy="112.4" rx="5.5" ry="2.4" transform="rotate(135 173.3 112.4)" class="d-grain"/>
+<ellipse cx="144.7" cy="72.4" rx="5.5" ry="2.4" transform="rotate(6 144.7 72.4)" class="d-grain"/>
+<ellipse cx="141.8" cy="180.8" rx="5.5" ry="2.4" transform="rotate(164 141.8 180.8)" class="d-grain"/>
+<ellipse cx="138.0" cy="47.6" rx="5.5" ry="2.4" transform="rotate(66 138.0 47.6)" class="d-grain"/>
+<ellipse cx="209.1" cy="85.4" rx="5.5" ry="2.4" transform="rotate(91 209.1 85.4)" class="d-grain"/>
+<ellipse cx="94.9" cy="102.1" rx="5.5" ry="2.4" transform="rotate(128 94.9 102.1)" class="d-grain"/>
+<ellipse cx="169.6" cy="160.1" rx="5.5" ry="2.4" transform="rotate(49 169.6 160.1)" class="d-grain"/>
+<ellipse cx="191.1" cy="52.3" rx="5.5" ry="2.4" transform="rotate(58 191.1 52.3)" class="d-grain"/>
+<ellipse cx="127.2" cy="117.6" rx="5.5" ry="2.4" transform="rotate(7 127.2 117.6)" class="d-grain"/>
+<ellipse cx="181.3" cy="40.9" rx="5.5" ry="2.4" transform="rotate(120 181.3 40.9)" class="d-grain"/>
+<ellipse cx="148.0" cy="78.9" rx="5.5" ry="2.4" transform="rotate(88 148.0 78.9)" class="d-grain"/>
+<ellipse cx="210.1" cy="95.9" rx="5.5" ry="2.4" transform="rotate(89 210.1 95.9)" class="d-grain"/>
+<ellipse cx="111.7" cy="173.3" rx="5.5" ry="2.4" transform="rotate(56 111.7 173.3)" class="d-grain"/>
+<ellipse cx="137.5" cy="120.7" rx="5.5" ry="2.4" transform="rotate(86 137.5 120.7)" class="d-grain"/>
+<ellipse cx="136.9" cy="91.2" rx="5.5" ry="2.4" transform="rotate(156 136.9 91.2)" class="d-grain"/>
+<ellipse cx="91.1" cy="125.2" rx="5.5" ry="2.4" transform="rotate(167 91.1 125.2)" class="d-grain"/>
+<ellipse cx="133.5" cy="80.2" rx="5.5" ry="2.4" transform="rotate(169 133.5 80.2)" class="d-grain"/>
+<ellipse cx="141.3" cy="133.4" rx="5.5" ry="2.4" transform="rotate(51 141.3 133.4)" class="d-grain"/>
+<ellipse cx="185.4" cy="164.6" rx="5.5" ry="2.4" transform="rotate(162 185.4 164.6)" class="d-grain"/>
+<ellipse cx="176.1" cy="73.3" rx="5.5" ry="2.4" transform="rotate(101 176.1 73.3)" class="d-grain"/>
+<ellipse cx="159.8" cy="63.0" rx="5.5" ry="2.4" transform="rotate(21 159.8 63.0)" class="d-grain"/>
+<ellipse cx="194.0" cy="174.2" rx="5.5" ry="2.4" transform="rotate(32 194.0 174.2)" class="d-grain"/>
+<ellipse cx="151.1" cy="109.0" rx="5.5" ry="2.4" transform="rotate(119 151.1 109.0)" class="d-grain"/>
+<ellipse cx="204.5" cy="171.7" rx="5.5" ry="2.4" transform="rotate(152 204.5 171.7)" class="d-grain"/>
+<ellipse cx="119.5" cy="51.5" rx="5.5" ry="2.4" transform="rotate(89 119.5 51.5)" class="d-grain"/>
+<ellipse cx="132.6" cy="106.8" rx="5.5" ry="2.4" transform="rotate(5 132.6 106.8)" class="d-grain"/>
+<ellipse cx="171.2" cy="114.3" rx="5.5" ry="2.4" transform="rotate(166 171.2 114.3)" class="d-grain"/>
+<ellipse cx="161.9" cy="91.0" rx="5.5" ry="2.4" transform="rotate(35 161.9 91.0)" class="d-grain"/>
+<ellipse cx="197.6" cy="78.9" rx="5.5" ry="2.4" transform="rotate(54 197.6 78.9)" class="d-grain"/>
+<ellipse cx="165.0" cy="128.7" rx="5.5" ry="2.4" transform="rotate(128 165.0 128.7)" class="d-grain"/>
+<ellipse cx="129.2" cy="96.2" rx="5.5" ry="2.4" transform="rotate(66 129.2 96.2)" class="d-grain"/>
+<ellipse cx="191.0" cy="66.3" rx="5.5" ry="2.4" transform="rotate(15 191.0 66.3)" class="d-grain"/>
+<ellipse cx="116.8" cy="175.1" rx="5.5" ry="2.4" transform="rotate(117 116.8 175.1)" class="d-grain"/>
+<ellipse cx="187.2" cy="57.7" rx="5.5" ry="2.4" transform="rotate(132 187.2 57.7)" class="d-grain"/>
+<ellipse cx="206.0" cy="91.0" rx="5.5" ry="2.4" transform="rotate(128 206.0 91.0)" class="d-grain"/>
+<ellipse cx="178.3" cy="139.0" rx="5.5" ry="2.4" transform="rotate(130 178.3 139.0)" class="d-grain"/>
+<ellipse cx="152.1" cy="119.9" rx="5.5" ry="2.4" transform="rotate(46 152.1 119.9)" class="d-grain"/>
+<ellipse cx="171.9" cy="56.0" rx="5.5" ry="2.4" transform="rotate(38 171.9 56.0)" class="d-grain"/>
+<ellipse cx="130.1" cy="121.4" rx="5.5" ry="2.4" transform="rotate(30 130.1 121.4)" class="d-grain"/>
+<ellipse cx="135.3" cy="167.7" rx="5.5" ry="2.4" transform="rotate(132 135.3 167.7)" class="d-grain"/>
+<ellipse cx="105.5" cy="122.2" rx="5.5" ry="2.4" transform="rotate(27 105.5 122.2)" class="d-grain"/>
+<ellipse cx="230.7" cy="141.6" rx="5.5" ry="2.4" transform="rotate(48 230.7 141.6)" class="d-grain"/>
+<ellipse cx="167.7" cy="75.4" rx="5.5" ry="2.4" transform="rotate(129 167.7 75.4)" class="d-grain"/>
+<ellipse cx="213.6" cy="125.1" rx="5.5" ry="2.4" transform="rotate(16 213.6 125.1)" class="d-grain"/>
+<ellipse cx="122.5" cy="82.3" rx="5.5" ry="2.4" transform="rotate(129 122.5 82.3)" class="d-grain"/>
+<ellipse cx="181.0" cy="173.7" rx="5.5" ry="2.4" transform="rotate(70 181.0 173.7)" class="d-grain"/>
+<ellipse cx="110.7" cy="105.1" rx="5.5" ry="2.4" transform="rotate(122 110.7 105.1)" class="d-grain"/>
+<ellipse cx="162.8" cy="171.6" rx="5.5" ry="2.4" transform="rotate(133 162.8 171.6)" class="d-grain"/>
+<ellipse cx="230.3" cy="90.0" rx="5.5" ry="2.4" transform="rotate(66 230.3 90.0)" class="d-grain"/>
+<ellipse cx="220.5" cy="69.2" rx="5.5" ry="2.4" transform="rotate(51 220.5 69.2)" class="d-grain"/>
+<ellipse cx="208.6" cy="170.3" rx="5.5" ry="2.4" transform="rotate(31 208.6 170.3)" class="d-grain"/>
+<ellipse cx="142.3" cy="160.7" rx="5.5" ry="2.4" transform="rotate(171 142.3 160.7)" class="d-grain"/>
+<ellipse cx="196.3" cy="133.0" rx="5.5" ry="2.4" transform="rotate(171 196.3 133.0)" class="d-grain"/>
+<ellipse cx="192.9" cy="145.8" rx="5.5" ry="2.4" transform="rotate(39 192.9 145.8)" class="d-grain"/>
+<ellipse cx="115.1" cy="56.7" rx="5.5" ry="2.4" transform="rotate(93 115.1 56.7)" class="d-grain"/>
+<ellipse cx="183.9" cy="96.2" rx="5.5" ry="2.4" transform="rotate(119 183.9 96.2)" class="d-grain"/>
+<ellipse cx="196.9" cy="105.2" rx="5.5" ry="2.4" transform="rotate(101 196.9 105.2)" class="d-grain"/>
+<ellipse cx="200.2" cy="178.6" rx="5.5" ry="2.4" transform="rotate(170 200.2 178.6)" class="d-grain"/>
+<ellipse cx="199.6" cy="176.4" rx="5.5" ry="2.4" transform="rotate(110 199.6 176.4)" class="d-grain"/>
+<ellipse cx="98.0" cy="160.2" rx="5.5" ry="2.4" transform="rotate(107 98.0 160.2)" class="d-grain"/>
+<ellipse cx="147.6" cy="147.4" rx="5.5" ry="2.4" transform="rotate(93 147.6 147.4)" class="d-grain"/>
+<ellipse cx="151.7" cy="112.4" rx="5.5" ry="2.4" transform="rotate(112 151.7 112.4)" class="d-grain"/>
+<ellipse cx="113.1" cy="159.5" rx="5.5" ry="2.4" transform="rotate(132 113.1 159.5)" class="d-grain"/>
+<ellipse cx="100.6" cy="111.3" rx="5.5" ry="2.4" transform="rotate(16 100.6 111.3)" class="d-grain"/>
+<ellipse cx="184.8" cy="103.2" rx="5.5" ry="2.4" transform="rotate(58 184.8 103.2)" class="d-grain"/>
+<ellipse cx="222.8" cy="163.0" rx="5.5" ry="2.4" transform="rotate(67 222.8 163.0)" class="d-grain"/>
+<ellipse cx="195.8" cy="93.3" rx="5.5" ry="2.4" transform="rotate(46 195.8 93.3)" class="d-grain"/>
+<ellipse cx="189.9" cy="145.5" rx="5.5" ry="2.4" transform="rotate(108 189.9 145.5)" class="d-grain"/>
+<ellipse cx="129.7" cy="51.7" rx="5.5" ry="2.4" transform="rotate(66 129.7 51.7)" class="d-grain"/>
+<ellipse cx="113.6" cy="104.7" rx="5.5" ry="2.4" transform="rotate(131 113.6 104.7)" class="d-grain"/>
+<ellipse cx="143.9" cy="59.9" rx="5.5" ry="2.4" transform="rotate(22 143.9 59.9)" class="d-grain"/>
+<ellipse cx="174.6" cy="76.8" rx="5.5" ry="2.4" transform="rotate(46 174.6 76.8)" class="d-grain"/>
+<ellipse cx="207.7" cy="138.4" rx="5.5" ry="2.4" transform="rotate(4 207.7 138.4)" class="d-grain"/>
+<ellipse cx="181.8" cy="57.1" rx="5.5" ry="2.4" transform="rotate(21 181.8 57.1)" class="d-grain"/>
+<ellipse cx="172.5" cy="175.9" rx="5.5" ry="2.4" transform="rotate(67 172.5 175.9)" class="d-grain"/>
+<ellipse cx="92.6" cy="136.8" rx="5.5" ry="2.4" transform="rotate(86 92.6 136.8)" class="d-grain"/>
+<ellipse cx="94.4" cy="154.4" rx="5.5" ry="2.4" transform="rotate(68 94.4 154.4)" class="d-grain"/>
+<ellipse cx="221.2" cy="132.5" rx="5.5" ry="2.4" transform="rotate(61 221.2 132.5)" class="d-grain"/>
+<ellipse cx="236.1" cy="101.5" rx="5.5" ry="2.4" transform="rotate(67 236.1 101.5)" class="d-grain"/>
+<ellipse cx="167.2" cy="132.7" rx="5.5" ry="2.4" transform="rotate(79 167.2 132.7)" class="d-grain"/>
+<ellipse cx="101.3" cy="104.0" rx="5.5" ry="2.4" transform="rotate(52 101.3 104.0)" class="d-grain"/>
+<ellipse cx="120.0" cy="116.0" rx="5.5" ry="2.4" transform="rotate(45 120.0 116.0)" class="d-grain"/>
+<ellipse cx="175.4" cy="77.7" rx="5.5" ry="2.4" transform="rotate(64 175.4 77.7)" class="d-grain"/>
+<ellipse cx="176.9" cy="117.7" rx="5.5" ry="2.4" transform="rotate(129 176.9 117.7)" class="d-grain"/>
+<ellipse cx="183.5" cy="169.8" rx="5.5" ry="2.4" transform="rotate(121 183.5 169.8)" class="d-grain"/>
+<ellipse cx="125.5" cy="128.6" rx="5.5" ry="2.4" transform="rotate(168 125.5 128.6)" class="d-grain"/>
+<ellipse cx="97.7" cy="145.2" rx="5.5" ry="2.4" transform="rotate(126 97.7 145.2)" class="d-grain"/>
+<ellipse cx="206.1" cy="78.9" rx="5.5" ry="2.4" transform="rotate(129 206.1 78.9)" class="d-grain"/>
+<ellipse cx="171.4" cy="158.2" rx="5.5" ry="2.4" transform="rotate(58 171.4 158.2)" class="d-grain"/>
+<ellipse cx="184.6" cy="76.3" rx="5.5" ry="2.4" transform="rotate(180 184.6 76.3)" class="d-grain"/>
+<ellipse cx="204.5" cy="167.2" rx="5.5" ry="2.4" transform="rotate(88 204.5 167.2)" class="d-grain"/>
+<circle cx="197.0" cy="58.4" r="5.2" class="d-pea"/><circle cx="195.4" cy="56.8" r="1.6" fill="#c7e59a"/>
+<circle cx="156.3" cy="110.2" r="5.2" class="d-pea"/><circle cx="154.7" cy="108.6" r="1.6" fill="#c7e59a"/>
+<circle cx="104.2" cy="142.9" r="5.2" class="d-pea"/><circle cx="102.6" cy="141.3" r="1.6" fill="#c7e59a"/>
+<circle cx="153.9" cy="102.2" r="5.2" class="d-pea"/><circle cx="152.3" cy="100.6" r="1.6" fill="#c7e59a"/>
+<circle cx="120.1" cy="114.4" r="5.2" class="d-pea"/><circle cx="118.5" cy="112.8" r="1.6" fill="#c7e59a"/>
+<circle cx="107.5" cy="77.0" r="5.2" class="d-pea"/><circle cx="105.9" cy="75.4" r="1.6" fill="#c7e59a"/>
+<circle cx="216.3" cy="131.9" r="5.2" class="d-pea"/><circle cx="214.7" cy="130.3" r="1.6" fill="#c7e59a"/>
+<circle cx="158.5" cy="145.1" r="5.2" class="d-pea"/><circle cx="156.9" cy="143.5" r="1.6" fill="#c7e59a"/>
+<circle cx="159.3" cy="119.1" r="5.2" class="d-pea"/><circle cx="157.7" cy="117.5" r="1.6" fill="#c7e59a"/>
+<circle cx="200.8" cy="112.3" r="5.2" class="d-pea"/><circle cx="199.2" cy="110.7" r="1.6" fill="#c7e59a"/>
+<circle cx="199.8" cy="124.3" r="5.2" class="d-pea"/><circle cx="198.2" cy="122.7" r="1.6" fill="#c7e59a"/>
+<circle cx="174.8" cy="178.6" r="5.2" class="d-pea"/><circle cx="173.2" cy="177.0" r="1.6" fill="#c7e59a"/>
+<circle cx="147.1" cy="141.0" r="5.2" class="d-pea"/><circle cx="145.5" cy="139.4" r="1.6" fill="#c7e59a"/>
+<circle cx="158.4" cy="135.4" r="5.2" class="d-pea"/><circle cx="156.8" cy="133.8" r="1.6" fill="#c7e59a"/>
+<circle cx="162.6" cy="171.1" r="5.2" class="d-pea"/><circle cx="161.0" cy="169.5" r="1.6" fill="#c7e59a"/>
+<circle cx="212.4" cy="148.4" r="5.2" class="d-pea"/><circle cx="210.8" cy="146.8" r="1.6" fill="#c7e59a"/>
+<circle cx="200.0" cy="164.3" r="5.2" class="d-pea"/><circle cx="198.4" cy="162.7" r="1.6" fill="#c7e59a"/>
+<circle cx="121.0" cy="148.2" r="5.2" class="d-pea"/><circle cx="119.4" cy="146.6" r="1.6" fill="#c7e59a"/>
+<circle cx="136.5" cy="88.9" r="5.2" class="d-pea"/><circle cx="134.9" cy="87.3" r="1.6" fill="#c7e59a"/>
+<circle cx="181.1" cy="110.8" r="5.2" class="d-pea"/><circle cx="179.5" cy="109.2" r="1.6" fill="#c7e59a"/>
+<circle cx="197.2" cy="168.0" r="5.2" class="d-pea"/><circle cx="195.6" cy="166.4" r="1.6" fill="#c7e59a"/>
+<circle cx="175.6" cy="53.2" r="5.2" class="d-pea"/><circle cx="174.0" cy="51.6" r="1.6" fill="#c7e59a"/>
+<circle cx="166.7" cy="63.7" r="5.2" class="d-pea"/><circle cx="165.1" cy="62.1" r="1.6" fill="#c7e59a"/>
+<circle cx="104.3" cy="118.1" r="5.2" class="d-pea"/><circle cx="102.7" cy="116.5" r="1.6" fill="#c7e59a"/>
+<circle cx="135.4" cy="91.4" r="5.2" class="d-pea"/><circle cx="133.8" cy="89.8" r="1.6" fill="#c7e59a"/>
+<circle cx="173.7" cy="92.9" r="5.2" class="d-pea"/><circle cx="172.1" cy="91.3" r="1.6" fill="#c7e59a"/>
+<ellipse cx="103.0" cy="111.2" rx="6" ry="3" transform="rotate(109 103.0 111.2)" class="d-herb"/>
+<ellipse cx="184.8" cy="60.6" rx="6" ry="3" transform="rotate(35 184.8 60.6)" class="d-herb"/>
+<ellipse cx="163.2" cy="49.2" rx="6" ry="3" transform="rotate(145 163.2 49.2)" class="d-herb"/>
+<ellipse cx="183.5" cy="55.8" rx="6" ry="3" transform="rotate(175 183.5 55.8)" class="d-herb"/>
+<ellipse cx="203.8" cy="82.6" rx="6" ry="3" transform="rotate(174 203.8 82.6)" class="d-herb"/>
+<ellipse cx="119.3" cy="62.5" rx="6" ry="3" transform="rotate(21 119.3 62.5)" class="d-herb"/>
+<ellipse cx="170.3" cy="125.2" rx="6" ry="3" transform="rotate(92 170.3 125.2)" class="d-herb"/>
+<ellipse cx="113.0" cy="164.0" rx="6" ry="3" transform="rotate(115 113.0 164.0)" class="d-herb"/>
+<ellipse cx="125.7" cy="78.4" rx="6" ry="3" transform="rotate(160 125.7 78.4)" class="d-herb"/>
+<ellipse cx="163.7" cy="167.0" rx="6" ry="3" transform="rotate(67 163.7 167.0)" class="d-herb"/>
+<ellipse cx="163.2" cy="112.1" rx="6" ry="3" transform="rotate(128 163.2 112.1)" class="d-herb"/>
+<ellipse cx="217.6" cy="152.2" rx="6" ry="3" transform="rotate(134 217.6 152.2)" class="d-herb"/>
+<ellipse cx="160.5" cy="98.1" rx="6" ry="3" transform="rotate(64 160.5 98.1)" class="d-herb"/>
+<ellipse cx="197.8" cy="64.2" rx="6" ry="3" transform="rotate(60 197.8 64.2)" class="d-herb"/>
+<circle cx="234" cy="62" r="27" fill="#f2c230"/><circle cx="234" cy="62" r="23" fill="#fbe27a"/>
+<line x1="234" y1="62" x2="256.0" y2="62.0" stroke="#fff6cf" stroke-width="2"/>
+<line x1="234" y1="62" x2="249.6" y2="77.6" stroke="#fff6cf" stroke-width="2"/>
+<line x1="234" y1="62" x2="234.0" y2="84.0" stroke="#fff6cf" stroke-width="2"/>
+<line x1="234" y1="62" x2="218.4" y2="77.6" stroke="#fff6cf" stroke-width="2"/>
+<line x1="234" y1="62" x2="212.0" y2="62.0" stroke="#fff6cf" stroke-width="2"/>
+<line x1="234" y1="62" x2="218.4" y2="46.4" stroke="#fff6cf" stroke-width="2"/>
+<line x1="234" y1="62" x2="234.0" y2="40.0" stroke="#fff6cf" stroke-width="2"/>
+<line x1="234" y1="62" x2="249.6" y2="46.4" stroke="#fff6cf" stroke-width="2"/>
+<circle cx="234" cy="62" r="3" fill="#fff6cf"/>
+<circle cx="270" cy="196" r="26" class="d-plate"/><circle cx="270" cy="196" r="19" fill="#f4ecd8"/>
+<rect x="276.0" y="188.3" width="4" height="2" rx="1" fill="#e5d3a6"/>
+<rect x="276.2" y="208.4" width="4" height="2" rx="1" fill="#e5d3a6"/>
+<rect x="269.8" y="192.9" width="4" height="2" rx="1" fill="#e5d3a6"/>
+<rect x="269.5" y="200.8" width="4" height="2" rx="1" fill="#e5d3a6"/>
+<rect x="276.9" y="199.0" width="4" height="2" rx="1" fill="#e5d3a6"/>
+<rect x="273.7" y="185.0" width="4" height="2" rx="1" fill="#e5d3a6"/>
+<rect x="260.8" y="189.6" width="4" height="2" rx="1" fill="#e5d3a6"/>
+<rect x="276.3" y="190.9" width="4" height="2" rx="1" fill="#e5d3a6"/>
+<rect x="271.8" y="183.3" width="4" height="2" rx="1" fill="#e5d3a6"/>
+<rect x="258.6" y="190.0" width="4" height="2" rx="1" fill="#e5d3a6"/>
+<rect x="274.5" y="201.0" width="4" height="2" rx="1" fill="#e5d3a6"/>
+<rect x="274.6" y="190.6" width="4" height="2" rx="1" fill="#e5d3a6"/>
+<rect x="270.4" y="195.1" width="4" height="2" rx="1" fill="#e5d3a6"/>
+<rect x="269.1" y="186.1" width="4" height="2" rx="1" fill="#e5d3a6"/>
+<rect x="280.2" y="188.2" width="4" height="2" rx="1" fill="#e5d3a6"/>
+<rect x="282.4" y="207.3" width="4" height="2" rx="1" fill="#e5d3a6"/>
+<rect x="257.5" y="194.9" width="4" height="2" rx="1" fill="#e5d3a6"/>
+<rect x="278.3" y="208.2" width="4" height="2" rx="1" fill="#e5d3a6"/></svg>
+                        <div>
+                          <div class="kicker caption-3">Weeknight dinners</div>
+                          <h3 class="heading-3">Lemon orzo with peas and herbs</h3>
+                          <div class="byline caption-2">By Mara Ellison · Updated 3 March</div>
+                          <p class="lede body-6">Bright, creamy and on the table in 25 minutes. The orzo cooks right in the pan, so there is only one pot to wash.</p>
+                          <div class="pg-chips caption-4"><span class="pg-chip">Serves 4</span><span class="pg-chip">25 min</span><span class="pg-chip">Vegetarian</span></div>
+                        </div>
+                      </div>
+                      <div class="recipe-cols">
+                        <div><h4 class="title-3">Ingredients</h4>
+                          <ul class="ing body-6"><li class="done">300 g orzo</li><li class="done">1 litre hot vegetable stock</li><li>200 g frozen peas</li><li>1 lemon, zest and juice</li><li>40 g parmesan, grated</li></ul></div>
+                        <div><h4 class="title-3">Method</h4>
+                          <ol class="method body-6"><li><b><span>1</span></b>Toast the orzo in butter for two minutes, until it smells nutty.</li><li><b><span>2</span></b>Add the stock a ladle at a time and stir until it is nearly absorbed.</li><li><b><span>3</span></b>Fold in the peas, lemon and parmesan. Rest for two minutes.</li></ol></div>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="pg" data-k="pgMap" style="opacity:0">
+                    <div class="site-bar"><div class="site-logo title-3"><i style="background:#2f8f5b"></i>Trailhead Atlas</div>
+                      <div class="site-nav body-6"><span>Explore</span><span>Saved</span><span>Plan a trip</span></div></div>
+                    <div class="map-wrap">
+                      <div class="map"><svg viewBox="0 0 472 528" preserveAspectRatio="xMidYMid slice"><rect width="472" height="528" class="m-land"/>
+<path d="M142 90 L128 123 L106 148 L82 185 L44 162 L6 157 L-5 121 L-24 90 L-28 48 L15 34 L39 -1 L79 9 L119 15 L141 51Z" class="m-forest" stroke-linejoin="round"/>
+<path d="M471 120 L485 171 L443 199 L399 201 L362 201 L317 199 L290 163 L286 120 L301 82 L320 45 L359 28 L406 8 L431 55 L480 72Z" class="m-forest" stroke-linejoin="round"/>
+<path d="M245 420 L206 461 L200 521 L147 537 L92 545 L56 500 L25 466 L13 420 L1 363 L48 330 L97 317 L144 315 L183 341 L203 380Z" class="m-forest" stroke-linejoin="round"/>
+<path d="M483 470 L495 506 L462 523 L439 554 L405 535 L378 523 L353 502 L355 470 L357 439 L366 402 L401 387 L438 389 L468 409 L497 433Z" class="m-forest" stroke-linejoin="round"/>
+<path d="M326 300 L309 329 L294 355 L262 352 L234 369 L210 350 L186 331 L182 300 L196 274 L217 258 L233 227 L262 246 L290 250 L305 274Z" class="m-forest" stroke-linejoin="round"/>
+<path d="M331 230 L337 236 L337 243 L331 248 L322 251 L313 250 L305 248 L300 247 L295 247 L287 250 L278 250 L268 249 L264 243 L264 236 L268 230 L274 226 L280 223 L282 219 L283 214 L286 208 L291 202 L300 200 L308 202 L314 208 L317 214 L319 219 L321 222 L325 226Z" class="m-contour" fill="none" stroke-linejoin="round"/>
+<path d="M367 230 L368 242 L359 251 L344 256 L328 256 L317 257 L309 260 L300 264 L287 271 L271 275 L256 272 L248 261 L247 249 L252 238 L259 230 L262 224 L260 215 L258 205 L260 193 L271 184 L285 180 L300 182 L312 190 L319 201 L325 207 L331 211 L344 214 L359 220Z" class="m-contour" fill="none" stroke-linejoin="round"/>
+<path d="M402 230 L389 245 L370 255 L348 259 L334 262 L326 271 L317 284 L300 298 L277 305 L255 300 L241 286 L236 268 L241 251 L244 240 L243 230 L231 218 L225 203 L222 184 L236 169 L258 164 L281 169 L300 178 L313 186 L325 191 L340 193 L360 194 L384 199 L400 213Z" class="m-contour" fill="none" stroke-linejoin="round"/>
+<path d="M411 230 L388 245 L371 256 L359 265 L355 282 L347 304 L329 326 L300 334 L270 329 L249 310 L240 286 L237 267 L228 256 L216 244 L198 230 L183 210 L178 186 L193 166 L223 157 L255 160 L281 166 L300 170 L318 172 L340 167 L372 162 L403 168 L425 185 L424 209Z" class="m-contour" fill="none" stroke-linejoin="round"/>
+<path d="M409 230 L397 247 L395 264 L397 288 L397 321 L374 345 L339 360 L300 350 L270 329 L250 308 L239 287 L219 279 L194 268 L162 254 L136 230 L130 201 L148 175 L183 160 L226 161 L256 162 L279 160 L300 144 L329 133 L368 125 L406 130 L434 150 L442 179 L429 208Z" class="m-contour" fill="none" stroke-linejoin="round"/>
+<path d="M424 230 L442 254 L458 287 L455 323 L432 355 L393 375 L342 368 L300 342 L271 325 L248 310 L218 307 L176 304 L130 291 L98 265 L88 230 L111 198 L147 175 L197 168 L222 157 L246 147 L267 121 L300 91 L347 76 L393 85 L424 113 L437 148 L429 183 L424 209Z" class="m-contour" fill="none" stroke-linejoin="round"/>
+<path d="M70 250 C40 280 50 340 95 350 C140 362 170 330 160 290 C150 255 110 228 70 250Z" class="m-water"/>
+<path d="M160 300 C220 340 230 420 300 450 C360 476 420 470 472 500" class="m-river" fill="none"/>
+<path d="M0 40 C120 60 200 20 300 50 S440 70 472 60" class="m-road-c" fill="none"/><path d="M0 40 C120 60 200 20 300 50 S440 70 472 60" class="m-road" fill="none"/>
+<path d="M0 470 C80 440 120 500 200 490" class="m-road-c" fill="none"/><path d="M0 470 C80 440 120 500 200 490" class="m-road" fill="none"/>
+<path d="M150 120 C200 90 260 110 300 150 C340 190 360 230 330 270 C300 310 250 330 210 370 C180 400 130 380 120 330 C110 280 170 260 160 210 C155 170 120 150 150 120Z" class="m-trail-c" fill="none"/><path d="M150 120 C200 90 260 110 300 150 C340 190 360 230 330 270 C300 310 250 330 210 370 C180 400 130 380 120 330 C110 280 170 260 160 210 C155 170 120 150 150 120Z" class="m-trail" fill="none"/>
+<g transform="translate(150 120)"><circle r="11" fill="#ffffff"/><circle r="8" fill="#17845f"/><text y="3.5" text-anchor="middle" font-size="10" font-weight="700" fill="#fff">P</text></g>
+<g transform="translate(300 150)"><path d="M0 -12 L10 6 H-10Z" fill="#3b3b44" stroke="#ffffff" stroke-width="2" stroke-linejoin="round"/></g>
+<g transform="translate(210 370)"><circle r="7" fill="#ffffff"/><circle r="4.5" fill="#1f6fa8"/></g>
+<text x="316" y="146" class="m-label">Ridgeback Peak</text>
+<text x="222" y="384" class="m-label">Fern Hollow</text>
+<text x="96" y="108" class="m-label">North gate</text>
+<text x="64" y="304" class="m-label m-label-w">Still Lake</text>
+<g transform="translate(20 500)"><rect width="64" height="4" rx="2" class="m-scale"/><text x="72" y="5" class="m-label">1 km</text></g></svg>
+                        <div class="map-ctl title-3"><i>+</i><i>−</i></div></div>
+                      <div class="trail-info">
+                        <div class="kicker caption-3" style="color:#17845f">Loop trail · Moderate</div>
+                        <h3 class="heading-5">Ridgeback Loop</h3>
+                        <div class="stats"><div><b class="title-4">7.4 km</b><span class="caption-5">Length</span></div><div><b class="title-4">312 m</b><span class="caption-5">Climb</span></div><div><b class="title-4">2 h 40</b><span class="caption-5">Time</span></div></div>
+                        <div class="elev"><svg viewBox="0 0 200 72" preserveAspectRatio="none"><path d="M0 60 C20 58 30 50 45 44 S70 20 90 16 S115 30 130 38 S160 52 175 56 L200 60 V72 H0Z" fill="rgba(208,98,42,.18)"/><path d="M0 60 C20 58 30 50 45 44 S70 20 90 16 S115 30 130 38 S160 52 175 56 L200 60" fill="none" stroke="#d0622a" stroke-width="2"/></svg></div>
+                        <ul class="notes body-6">
+                          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><use href="#i-pin"/></svg>Parking at the north gate</li>
+                          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><use href="#i-drop"/></svg>Water at Fern Hollow</li>
+                          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><use href="#i-warn"/></svg>Steep climb after km 5</li>
+                        </ul>
+                        <div class="pg-btn button-sm">Save trail</div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                <!-- Work page -->
+                <div class="pg-space">
+                  <div class="pg">
+                    <div class="site-bar"><div class="site-logo title-3"><i style="background:#17845f"></i>Parcel docs</div>
+                      <div class="site-nav body-6"><span>Guides</span><span>API reference</span><span>Changelog</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><use href="#i-search"/></svg></div></div>
+                    <div class="docs">
+                      <div class="docs-nav body-6"><span class="grp caption-3">Basics</span><span>Getting started</span><span>Authentication</span><span class="grp caption-3">Shipments</span><span class="on">Create a shipment</span><span>Track a parcel</span><span>Print a label</span><span class="grp caption-3">More</span><span>Webhooks</span><span>Errors</span></div>
+                      <div class="docs-main">
+                        <div class="crumb caption-2">API reference / Shipments</div>
+                        <h3 class="heading-4">Create a shipment</h3>
+                        <p class="body-6" style="color:var(--pg-ink-2)">Creates a shipment and returns a tracking number. Rates are calculated from the weight and the service you choose.</p>
+                        <div class="endpoint"><span class="method-tag caption-3">POST</span><span class="mono body-6">/v1/shipments</span></div>
+                        <div class="code"><div><span class="c3">const</span> shipment = <span class="c3">await</span> parcel.shipments.<span class="c1">create</span>({</div><div>  to: <span class="c2">"Ines Moreau"</span>,</div><div>  weight_g: <span class="c2">1250</span>,</div><div>  service: <span class="c2">"next_day"</span>,</div><div>});</div><div><span class="c4">// shipment.tracking → "PX4 81Q 9203"</span></div></div>
+                        <div class="params body-6"><div><code>to</code><span class="ty">string</span><span>Name of the recipient</span></div><div><code>weight_g</code><span class="ty">integer</span><span>Parcel weight in grams</span></div><div><code>service</code><span class="ty">string</span><span>standard or next_day</span></div></div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                <!-- Study page -->
+                <div class="pg-space">
+                  <div class="pg">
+                    <div class="site-bar"><div class="site-logo title-3"><i style="background:#1f6fa8"></i>Tidewater Review</div>
+                      <div class="site-nav body-6"><span>Ecology</span><span>Oceans</span><span>Climate</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><use href="#i-search"/></svg></div></div>
+                    <div class="article dimmable" data-k="article">
+                      <div class="art-col">
+                        <div class="kicker caption-3" style="color:#1f6fa8">Ecology</div>
+                        <h3 class="heading-4">How estuaries filter the water that reaches the sea</h3>
+                        <div class="byline caption-2" style="margin-top:0">Priya Raman · 9 min read</div>
+                        <div class="art-fig"><svg viewBox="0 0 408 144" preserveAspectRatio="xMidYMid slice"><rect width="408" height="144" fill="#d9e8f2"/>
+<path d="M0 70 C80 60 140 78 220 70 S340 60 408 66 V144 H0Z" fill="#9cc3de"/>
+<path d="M0 96 C90 86 160 104 250 96 S360 88 408 92 V144 H0Z" fill="#6fa4cc"/>
+<path d="M0 120 C100 112 180 126 280 118 S380 114 408 116 V144 H0Z" fill="#4f8bbd"/>
+<path d="M0 70 C40 66 70 72 110 70 L130 144 H0Z" fill="#c9b48f"/>
+<path d="M23.2 91.7 q-2.8 -12.2 -0.7 -24.4" stroke="#4a7531" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+<path d="M92.0 67.1 q-2.6 -5.3 3.4 -10.6" stroke="#7aa64e" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+<path d="M23.4 68.8 q-0.8 -9.8 -1.3 -19.7" stroke="#4a7531" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+<path d="M5.2 120.7 q2.5 -10.5 -1.6 -21.0" stroke="#4a7531" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+<path d="M90.7 133.7 q2.7 -10.1 -3.8 -20.1" stroke="#5d8a3c" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+<path d="M12.9 118.4 q1.7 -8.7 2.3 -17.5" stroke="#7aa64e" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+<path d="M97.8 74.1 q-2.9 -9.0 3.4 -17.9" stroke="#7aa64e" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+<path d="M98.7 122.7 q-1.0 -9.9 -1.4 -19.7" stroke="#7aa64e" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+<path d="M94.1 109.3 q-0.6 -9.1 -2.7 -18.2" stroke="#7aa64e" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+<path d="M7.8 66.6 q-1.0 -9.4 3.8 -18.8" stroke="#5d8a3c" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+<path d="M118.5 84.1 q-2.4 -5.7 -0.0 -11.3" stroke="#4a7531" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+<path d="M116.7 77.2 q-0.2 -6.1 3.1 -12.1" stroke="#5d8a3c" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+<path d="M89.8 128.4 q-2.3 -10.3 2.7 -20.6" stroke="#7aa64e" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+<path d="M33.5 84.3 q-1.4 -7.0 -0.5 -14.1" stroke="#5d8a3c" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+<path d="M29.4 75.7 q0.5 -12.1 -1.4 -24.1" stroke="#7aa64e" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+<path d="M30.2 82.7 q0.9 -9.2 -3.2 -18.4" stroke="#7aa64e" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+<path d="M118.9 71.8 q1.9 -8.8 2.7 -17.6" stroke="#7aa64e" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+<path d="M4.8 86.3 q-1.9 -6.0 3.8 -11.9" stroke="#4a7531" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+<path d="M23.3 69.7 q-1.9 -9.1 0.8 -18.2" stroke="#4a7531" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+<path d="M113.5 72.0 q0.7 -9.8 -2.3 -19.5" stroke="#7aa64e" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+<path d="M40.8 67.4 q-2.8 -13.0 1.9 -26.0" stroke="#5d8a3c" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+<path d="M97.8 126.2 q-0.8 -8.3 1.0 -16.5" stroke="#5d8a3c" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+<path d="M24.4 124.4 q-2.6 -9.4 -3.2 -18.8" stroke="#7aa64e" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+<path d="M79.7 75.7 q0.9 -9.3 -0.8 -18.5" stroke="#7aa64e" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+<path d="M49.2 85.5 q2.7 -7.5 -1.5 -14.9" stroke="#4a7531" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+<path d="M106.0 95.5 q1.6 -5.1 2.4 -10.3" stroke="#4a7531" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+<path d="M23.7 119.3 q-3.0 -6.6 3.2 -13.3" stroke="#7aa64e" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+<path d="M13.6 70.9 q-0.8 -9.6 2.2 -19.2" stroke="#5d8a3c" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+<path d="M1.8 105.9 q2.5 -10.1 -3.3 -20.3" stroke="#4a7531" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+<path d="M111.3 120.0 q-0.9 -6.4 -2.7 -12.7" stroke="#5d8a3c" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+<path d="M111.1 72.3 q1.8 -8.9 3.7 -17.8" stroke="#5d8a3c" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+<path d="M36.2 127.6 q2.5 -5.3 -1.5 -10.7" stroke="#4a7531" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+<path d="M111.1 93.5 q0.7 -12.2 2.6 -24.5" stroke="#5d8a3c" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+<path d="M76.8 129.1 q0.7 -10.0 -2.4 -19.9" stroke="#7aa64e" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+<path d="M22.0 80.6 q0.1 -8.2 -0.9 -16.4" stroke="#5d8a3c" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+<path d="M17.9 137.8 q-1.8 -11.5 3.1 -23.1" stroke="#4a7531" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+<path d="M4.6 127.7 q0.6 -5.9 0.4 -11.9" stroke="#4a7531" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+<path d="M93.4 113.3 q-1.5 -7.5 -0.9 -14.9" stroke="#7aa64e" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+<path d="M53.6 97.3 q0.7 -5.2 -0.1 -10.4" stroke="#5d8a3c" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+<path d="M53.6 111.0 q2.0 -11.6 2.5 -23.1" stroke="#7aa64e" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+<path d="M12.8 73.8 q-2.4 -8.4 -0.5 -16.9" stroke="#4a7531" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+<path d="M78.9 67.1 q2.5 -6.0 -1.5 -12.1" stroke="#4a7531" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+<path d="M61.4 68.1 q-0.7 -9.0 3.6 -18.1" stroke="#5d8a3c" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+<path d="M3.1 69.0 q1.2 -9.9 -3.1 -19.8" stroke="#5d8a3c" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+<path d="M117.8 101.4 q2.5 -12.7 -2.7 -25.3" stroke="#4a7531" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+<path d="M111.7 69.0 q1.5 -7.8 -2.7 -15.6" stroke="#4a7531" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+<path d="M33.0 126.0 q0.0 -6.1 3.4 -12.3" stroke="#5d8a3c" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+<path d="M71.0 110.8 q-0.8 -6.9 -2.4 -13.8" stroke="#7aa64e" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+<path d="M19.3 135.2 q2.4 -10.4 -2.7 -20.9" stroke="#7aa64e" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+<path d="M13.8 104.3 q-0.8 -10.1 3.0 -20.2" stroke="#4a7531" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+<path d="M62.6 116.3 q-1.5 -12.2 0.3 -24.3" stroke="#7aa64e" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+<path d="M88.6 92.2 q-0.8 -8.0 -2.8 -16.0" stroke="#7aa64e" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+<path d="M91.8 97.6 q1.5 -6.4 -3.6 -12.8" stroke="#4a7531" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+<path d="M30.4 112.6 q0.5 -12.9 1.3 -25.7" stroke="#7aa64e" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+<path d="M88.0 120.8 q-1.3 -6.8 1.0 -13.5" stroke="#7aa64e" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+<path d="M61.5 132.1 q-1.6 -6.1 1.2 -12.1" stroke="#5d8a3c" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+<path d="M6.5 107.1 q0.1 -7.4 0.3 -14.9" stroke="#7aa64e" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+<path d="M70.0 108.8 q0.7 -6.6 -0.2 -13.3" stroke="#5d8a3c" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+<path d="M1.7 124.9 q-0.3 -10.7 -3.5 -21.3" stroke="#5d8a3c" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+<path d="M104.6 123.4 q-1.4 -8.2 -3.9 -16.4" stroke="#4a7531" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+<path d="M98.5 131.8 q0.5 -9.8 0.8 -19.5" stroke="#4a7531" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+<path d="M88.0 82.9 q-2.7 -12.2 0.3 -24.5" stroke="#7aa64e" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+<path d="M22.3 76.1 q-2.4 -12.3 0.9 -24.6" stroke="#4a7531" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+<path d="M112.9 74.8 q0.6 -6.6 0.1 -13.2" stroke="#4a7531" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+<path d="M49.8 110.6 q-2.6 -9.1 1.0 -18.1" stroke="#4a7531" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+<path d="M94.0 118.4 q2.1 -5.1 2.0 -10.1" stroke="#7aa64e" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+<path d="M9.7 113.8 q3.0 -6.4 -1.9 -12.8" stroke="#4a7531" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+<path d="M4.7 89.5 q1.2 -11.0 2.8 -22.0" stroke="#4a7531" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+<path d="M6.3 112.3 q1.1 -10.4 3.3 -20.9" stroke="#7aa64e" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+<path d="M35.5 134.6 q-2.5 -12.2 0.1 -24.3" stroke="#5d8a3c" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+<circle cx="350" cy="30" r="14" fill="#f6d77a"/></svg></div>
+                        <p class="body-6">Where a river meets the tide, the water slows down. Salt marsh grasses catch the silt it carries, and over years the marsh builds itself higher.</p>
+                        <p class="body-6">Oyster reefs do the rest. Each oyster strains plankton and fine sediment from the water that passes over it.</p>
+                      </div>
+                      <div class="rail">
+                        <div class="caption-3" style="color:var(--pg-mute)">In this issue</div>
+                        <div class="r-item"><b class="title-4">The return of the river otter</b><span class="caption-5">6 min read</span></div>
+                        <div class="r-item"><b class="title-4">Reading a tide table</b><span class="caption-5">4 min read</span></div>
+                        <div class="r-item"><b class="title-4">Why seagrass matters</b><span class="caption-5">7 min read</span></div>
+                      </div>
+                    </div>
+                    <div class="summary" data-k="summary">
+                      <div class="sum-head"><span class="t title-3"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><use href="#i-sparkle"/></svg>Summary</span>
+                        <span class="local caption-4"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><use href="#i-laptop"/></svg>On your Mac</span></div>
+                      <ul class="pts body-6">
+                        <li data-k="pt">Slow tidal water drops its silt among marsh grasses.</li>
+                        <li data-k="pt">Oyster reefs strain plankton and fine sediment.</li>
+                        <li data-k="pt">Healthy marshes build themselves higher over time.</li>
+                      </ul>
+                      <div class="sum-foot caption-5"><span>Llama via Ollama</span><span class="sum-btns caption-4"><span>Copy</span><span>Save as note</span></span></div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="scrim" data-k="scrim"></div>
+              <div class="cmd" data-k="cmd">
+                <div class="cmd-in">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><use href="#i-search"/></svg>
+                  <div class="q-wrap heading-5" style="font-weight:500">
+                    <span class="ph" data-k="ph">Search or enter a site</span>
+                    <span class="q" data-q>ridgeback loop</span>
+                    <span class="caret" data-k="caret"></span>
+                  </div>
+                </div>
+                <div class="res-box">
+                <ul class="res sug" data-k="sug">
+                  <li><span class="ri"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><use href="#i-tab"/></svg></span><span class="rt"><b class="title-4">Cabin booking</b><span class="caption-5">Switch to tab</span></span></li>
+                  <li><span class="ri"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><use href="#i-sidebar"/></svg></span><span class="rt"><b class="title-4">Toggle sidebar</b><span class="caption-5">Command</span></span></li>
+                  <li><span class="ri"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><use href="#i-columns"/></svg></span><span class="rt"><b class="title-4">Open in split view</b><span class="caption-5">Command</span></span></li>
+                </ul>
+                <ul class="res">
+                  <li class="sel" data-k="res"><span class="ri" style="background:#2f8f5b;color:#fff"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><use href="#i-pin"/></svg></span><span class="rt"><b class="title-4">Ridgeback Loop trail map</b><span class="caption-5">trailheadatlas.com</span></span><span class="go caption-4">Open ↵</span></li>
+                  <li data-k="res"><span class="ri"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><use href="#i-search"/></svg></span><span class="rt"><b class="title-4">ridgeback loop parking</b><span class="caption-5">Search the web</span></span></li>
+                  <li data-k="res"><span class="ri"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><use href="#i-tab"/></svg></span><span class="rt"><b class="title-4">Weekend packing list</b><span class="caption-5">Switch to tab</span></span></li>
+                </ul>
+                </div>
+              </div>
+            </div>
+
+            <div class="ring" data-k="ring"></div>
+            <div class="cursor" data-k="cursor"><svg viewBox="0 0 24 24"><path d="M5 2.5v17.2l4.3-4.1 2.9 6.6 3-1.3-2.9-6.5h6z" fill="#111" stroke="#fff" stroke-width="1.5" stroke-linejoin="round"/></svg></div>
+          </div>
+
+          <div class="keys" aria-hidden="true">
+            <div class="kgrp" data-k="k1">
+              <span class="kc"><span class="base"></span><span class="cap" data-k="k1a"><b>⌘</b></span></span>
+              <span class="kc"><span class="base"></span><span class="cap" data-k="k1b"><b>T</b></span></span>
+            </div>
+            <div class="kgrp" data-k="k2">
+              <span class="kc"><span class="base"></span><span class="cap" data-k="k2a" style="min-width:7em"><small>return</small><b>↵</b></span></span>
+            </div>
+            <div class="kgrp" data-k="k3">
+              <span class="kc"><span class="base"></span><span class="cap" data-k="k3a"><b>⌥</b></span></span>
+              <span class="kc"><span class="base"></span><span class="cap" data-k="k3b"><b>⌘</b></span></span>
+              <span class="kc"><span class="base"></span><span class="cap" data-k="k3c"><b>S</b></span></span>
+            </div>
           </div>
         </div>
-        <div class="cmd"><span class="q">weekend trail maps</span></div>
-        <div class="key">⌘ T</div>
+        <figcaption>
+          <ol class="beats caption-1">
+            <li class="first" data-k="beat1"><kbd class="key caption-4">⌘T</kbd>Open anything from one box</li>
+            <li data-k="beat2"><kbd class="key caption-4">Spaces</kbd>Keep home, work and study apart</li>
+            <li data-k="beat3"><kbd class="key caption-4">⌥⌘S</kbd>Summarise on your Mac</li>
+          </ol>
+        </figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section id="features" aria-labelledby="features-title">
+    <div class="wrap">
+      <div class="section-head reveal">
+        <div class="eyebrow caption-3"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-sidebar"/></svg>Features</div>
+        <h2 class="heading-3" id="features-title">Everything in one calm sidebar</h2>
+        <p class="body-3">Wren is built with SwiftUI and WebKit, so it looks and feels like the rest of your Mac. Here is what it does.</p>
+      </div>
+      <div class="bento">
+        <article class="card reveal">
+          <div class="icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-columns"/></svg></div>
+          <h3 class="heading-6">Keep home, work and study apart</h3>
+          <p class="body-6">Group tabs into Spaces, each with its own colour and its own logins. Pin the tabs you open every day, and let the sidebar hide when you want the whole window.</p>
+          <div class="vignette" aria-hidden="true">
+            <div class="spaces-vig caption-4">
+              <span class="space-pill" style="background:#6f51fb"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><use href="#i-house"/></svg>Home</span>
+              <span class="space-pill" style="background:#17845f"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><use href="#i-brief"/></svg>Work</span>
+              <span class="space-pill" style="background:#c0571f"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><use href="#i-book"/></svg>Study</span>
+            </div>
+          </div>
+        </article>
+        <article class="card reveal">
+          <div class="icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-command"/></svg></div>
+          <h3 class="heading-6">Get anywhere from one box</h3>
+          <p class="body-6">Press <kbd class="key">⌘T</kbd> to open a site, search the web, jump to an open tab or run a command. Split view puts two pages side by side, and Peek previews a link in a floating window.</p>
+          <div class="vignette" aria-hidden="true">
+            <div class="vig-row body-5"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><use href="#i-search"/></svg>cabin</div>
+            <div class="vig-row caption-2" style="color:var(--ink-3)"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><use href="#i-tab"/></svg>Switch to tab: Cabin booking</div>
+          </div>
+        </article>
+        <article class="card reveal">
+          <div class="icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-sparkle"/></svg></div>
+          <h3 class="heading-6">Read the short version first</h3>
+          <p class="body-6">Press <kbd class="key">⌥⌘S</kbd> for three short points about the page. A local Llama model runs through Ollama by default, so the page stays on your Mac. Copy the points or save them as a note.</p>
+          <div class="vignette" aria-hidden="true">
+            <div class="vig-row caption-2"><span class="vig-dot" style="background:var(--accent)"></span>Slow tidal water drops its silt among marsh grasses.</div>
+            <div class="vig-row caption-2"><span class="vig-dot" style="background:var(--accent)"></span>Oyster reefs strain plankton and fine sediment.</div>
+            <div class="vig-row caption-4"><span class="chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><use href="#i-laptop"/></svg>On your Mac</span><span class="muted">Llama via Ollama</span></div>
+          </div>
+        </article>
+        <article class="card reveal">
+          <div class="icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-quote"/></svg></div>
+          <h3 class="heading-6">Cite a page in one keystroke</h3>
+          <p class="body-6">Press <kbd class="key">⌥⌘C</kbd> to copy a citation in MLA 9, APA 7 or Harvard. Formatting survives when you paste into Docs, Word or Pages, and Wren tells you when a page has no author or date.</p>
+          <div class="vignette" aria-hidden="true">
+            <div class="cite caption-2">Raman, P. (2026). <span class="cite-title">How estuaries filter the water that reaches the sea</span>. Tidewater Review.</div>
+            <div class="vig-row caption-4"><span class="chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><use href="#i-check"/></svg>Copied as APA 7</span></div>
+          </div>
+        </article>
+      </div>
+      <ul class="minor reveal">
+        <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-shield"/></svg><h3 class="title-3">Private tabs</h3><p class="body-6">Press <kbd class="key">⇧⌘N</kbd>. A private tab is never saved with your session, history, favorites, notes, reading queue or recents.</p></li>
+        <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-import"/></svg><h3 class="title-3">Import from Arc and Dia</h3><p class="body-6">Bring your bookmarks and history across. Passwords and cookies can come too, if you choose.</p></li>
+        <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-timer"/></svg><h3 class="title-3">Screen Time and Focus</h3><p class="body-6">See where your time goes, set daily and per site limits, and start a Focus session.</p></li>
+        <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-moon"/></svg><h3 class="title-3">Tab sleeping</h3><p class="body-6">Tabs you are not using can sleep, so they stop costing memory and battery.</p></li>
+        <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-puzzle"/></svg><h3 class="title-3">Web extensions</h3><p class="body-6">Extensions run through the WebKit extension engine. Some made only for Chrome behave differently.</p></li>
+        <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-columns"/></svg><h3 class="title-3">Split view and Peek</h3><p class="body-6">Read two pages side by side, or preview a link in a floating window and open it as a tab only if you want it.</p></li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="tagline" aria-label="Why Wren">
+    <div class="wrap">
+      <p class="heading-2" data-tagline>Tabs in calm Spaces.<br>Summaries that stay on your Mac.<br>No account, no analytics, nothing to sign up for.</p>
+    </div>
+  </section>
+
+  <section id="privacy" aria-labelledby="privacy-title">
+    <div class="wrap split">
+      <div class="section-head reveal">
+        <div class="eyebrow caption-3"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-lock"/></svg>Privacy</div>
+        <h2 class="heading-3" id="privacy-title">Private by default, and you can check</h2>
+        <p class="body-3">Wren has no account and no analytics. The source is public, so you never have to take anyone's word for it.</p>
+      </div>
+      <ul class="facts reveal">
+        <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-user"/></svg><h3 class="title-3">No account, no analytics</h3><p class="body-6">There is nothing to sign up for, and Wren does not track how you use it.</p></li>
+        <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-refresh"/></svg><h3 class="title-3">One request of its own</h3><p class="body-6">The only request Wren makes by itself is an update check against GitHub, at most once a day.</p></li>
+        <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-laptop"/></svg><h3 class="title-3">Summaries stay on your Mac</h3><p class="body-6">Summarise uses a local Llama model through Ollama by default. Ask about the same page twice and the model is not called twice.</p></li>
+        <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-key"/></svg><h3 class="title-3">Cloud only if you choose</h3><p class="body-6">An Anthropic model is used only if you turn it on and add your own key. The summary panel always names the model it used.</p></li>
+        <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-file"/></svg><h3 class="title-3">Pages cannot give orders</h3><p class="body-6">Page text is treated as data, so a page cannot slip instructions to the model.</p></li>
+      </ul>
+    </div>
+  </section>
+
+  <section id="install" aria-labelledby="install-title">
+    <div class="wrap">
+      <div class="section-head reveal">
+        <div class="eyebrow caption-3"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-download"/></svg>Install</div>
+        <h2 class="heading-3" id="install-title">Up and running in three steps</h2>
+        <p class="body-3">Wren is not notarized by Apple yet, so macOS asks you to approve it once. Here is exactly what to expect.</p>
+      </div>
+      <ol class="steps">
+        <li class="card reveal"><span class="num caption-3" aria-hidden="true"></span><h3 class="heading-6">Download the app</h3><p class="body-6">Get the latest <code>.dmg</code> from the <a class="link" href="https://github.com/Vihaancoding/Wren/releases/latest">Releases page</a>, open it and drag Wren into Applications.</p></li>
+        <li class="card reveal"><span class="num caption-3" aria-hidden="true"></span><h3 class="heading-6">Approve it once</h3><p class="body-6">macOS blocks the first launch. Open System Settings, then Privacy and Security, and click Open Anyway. Or run this in Terminal:</p><code class="cmdline">xattr -dr com.apple.quarantine /Applications/Wren.app</code></li>
+        <li class="card reveal"><span class="num caption-3" aria-hidden="true"></span><h3 class="heading-6">Bring your tabs</h3><p class="body-6">Import bookmarks and history from Arc or Dia, set up your Spaces, and start browsing.</p></li>
+      </ol>
+    </div>
+  </section>
+
+  <section id="open" aria-labelledby="open-title">
+    <div class="wrap">
+      <div class="section-head reveal">
+        <div class="eyebrow caption-3"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-code"/></svg>Open source</div>
+        <h2 class="heading-3" id="open-title">Made by one person, in the open</h2>
+        <p class="body-3">Wren is free and published under the MIT licence. Every line is on GitHub. Here is what to know before you switch.</p>
+      </div>
+      <ul class="limits reveal">
+        <li><h3 class="title-2">It is new</h3><p class="body-6">Wren is young and made by one person. Expect rough edges, and please report them on GitHub.</p></li>
+        <li><h3 class="title-2">WebKit, not Chromium</h3><p class="body-6">Wren uses the same engine as Safari. Some sites and extensions built only for Chrome behave differently.</p></li>
+        <li><h3 class="title-2">Not notarized yet</h3><p class="body-6">macOS asks you to approve Wren on its first launch. The install steps above show how.</p></li>
+        <li><h3 class="title-2">Updates are manual</h3><p class="body-6">Wren checks GitHub for new versions, but nothing installs by itself. Download the new <code>.dmg</code> to update.</p></li>
+      </ul>
+      <p class="reveal" style="margin-top:var(--s-400)"><a class="btn btn-quiet button-md" href="https://github.com/Vihaancoding/Wren"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-code"/></svg>View the source on GitHub</a></p>
+    </div>
+  </section>
+
+  <section id="faq" aria-labelledby="faq-title">
+    <div class="wrap">
+      <div class="section-head reveal">
+        <div class="eyebrow caption-3"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-chat"/></svg>FAQ</div>
+        <h2 class="heading-3" id="faq-title">Questions, answered plainly</h2>
+      </div>
+      <div class="faq reveal">
+        <details><summary class="title-2">Is Wren free?<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><use href="#i-plus"/></svg></summary><p class="answer body-3">Yes. Wren is free, and its source code is published on GitHub under the MIT licence.</p></details>
+        <details><summary class="title-2">Which Macs can run Wren?<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><use href="#i-plus"/></svg></summary><p class="answer body-3">Wren needs macOS 15 or later on a Mac with Apple silicon.</p></details>
+        <details><summary class="title-2">Why does macOS say it cannot open Wren?<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><use href="#i-plus"/></svg></summary><p class="answer body-3">Wren is not notarized by Apple yet, so macOS blocks the first launch. Open System Settings, go to Privacy and Security, and click Open Anyway. You can also run <code>xattr -dr com.apple.quarantine /Applications/Wren.app</code> in Terminal. After that it opens normally.</p></details>
+        <details><summary class="title-2">Does Wren collect any data?<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><use href="#i-plus"/></svg></summary><p class="answer body-3">No. There is no account and no analytics. The only request Wren makes on its own is an update check against GitHub, at most once a day.</p></details>
+        <details><summary class="title-2">Do page summaries go to the cloud?<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><use href="#i-plus"/></svg></summary><p class="answer body-3">Not by default. Summarise uses a local Llama model through Ollama, so the page stays on your Mac. A cloud model from Anthropic is used only if you turn it on and add your own key, and the summary panel always names the model it used.</p></details>
+        <details><summary class="title-2">Can I bring my bookmarks from Arc or Dia?<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><use href="#i-plus"/></svg></summary><p class="answer body-3">Yes. Wren imports bookmarks and history from Arc and Dia. You can choose to bring passwords and cookies too.</p></details>
+        <details><summary class="title-2">Will my extensions work?<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><use href="#i-plus"/></svg></summary><p class="answer body-3">Wren runs web extensions through the WebKit extension engine. Wren is built on WebKit, not Chromium, so some extensions and sites made only for Chrome behave differently.</p></details>
+        <details><summary class="title-2">How do I update Wren?<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><use href="#i-plus"/></svg></summary><p class="answer body-3">Wren checks GitHub for a new version at most once a day. There is no automatic installer yet, so download the new <code>.dmg</code> from the Releases page and replace the app.</p></details>
+        <details><summary class="title-2">Who makes Wren?<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><use href="#i-plus"/></svg></summary><p class="answer body-3">Wren is made by one independent developer. It is not affiliated with or endorsed by any other browser maker.</p></details>
       </div>
     </div>
-  </header>
+  </section>
 
-  <section id="features">
-    <h2>Everything in one calm sidebar</h2>
-    <p class="sub">Tabs live on the side, grouped into Spaces. Everything else is a keystroke away.</p>
-    <div class="grid">
-      <div class="card"><div class="mini sp" data-anim><span class="c c1"></span><span class="c c2"></span><span class="c c3"></span><span class="ring"></span></div><h3>Spaces</h3><p>Separate Spaces for work, school and home, each with its own colour and its own sign-ins. Pin the tabs you always need.</p></div>
-      <div class="card"><h3>Command bar</h3><p>Press <kbd>⌘T</kbd> to open a site, search, jump to a tab or run a command. Everything starts from one box.</p></div>
-      <div class="card"><div class="mini pv" data-anim><div class="t"><i></i>Private tab</div></div><h3>Private tabs</h3><p>Press <kbd>⇧⌘N</kbd> for a tab that leaves nothing behind. It isn't saved with your session, history or favorites.</p></div>
-      <div class="card"><div class="mini sum" data-anim><div class="ln"></div><div class="ln" style="width:88%"></div><div class="ln" style="width:94%"></div><div class="ln" style="width:70%"></div><div class="pt"><i></i>Three short points</div><div class="pt"><i></i>Stays on your Mac</div><div class="pt"><i></i>Copy or save as a note</div><span class="chip">On your Mac</span></div><h3>Summarise this page</h3><p>Press <kbd>⌥⌘S</kbd> for three short points. It uses a local model by default, so the page stays on your Mac. A cloud model is only used if you turn it on.</p></div>
-      <div class="card"><h3>Copy citation</h3><p>Press <kbd>⌥⌘C</kbd> to copy MLA 9, APA 7 or Harvard from the page, with italics kept when you paste into Docs, Word or Pages.</p></div>
-      <div class="card"><h3>Split view and Peek</h3><p>Two pages side by side. Peek a link in a floating window, then close it or open it as a tab.</p></div>
-      <div class="card"><h3>Screen Time and Focus</h3><p>See where your time goes, set limits on sites, and start a focus session that blocks distractions.</p></div>
-      <div class="card"><h3>Coming from Arc or Dia?</h3><p>Import your bookmarks and history from either one. Passwords and cookies can come across too.</p></div>
-      <div class="card"><h3>Private by default</h3><p>No account and no analytics. The only thing Wren does on its own is check GitHub for a new version.</p></div>
+  <section class="final" aria-labelledby="final-title">
+    <div class="wrap">
+      <div class="card-cta reveal">
+        <img src="icon.png" alt="" width="64" height="64">
+        <h2 class="heading-3" id="final-title">A calmer way to browse</h2>
+        <p class="body-3">Native to the Mac, private by default, free and open source.</p>
+        <a class="btn btn-primary button-md" href="https://github.com/Vihaancoding/Wren/releases/latest"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-download"/></svg>Download for Mac</a>
+        <p class="caption-2 muted">macOS 15 or later on Apple silicon. Approve it once in System Settings on first launch.</p>
+      </div>
     </div>
   </section>
+</main>
 
-  <section id="install">
-    <h2>Install</h2>
-    <p class="sub">Wren isn't notarized by Apple yet, so macOS asks you to approve it once.</p>
-    <ol class="steps">
-      <li><b>Download</b> the latest <code>.dmg</code> from the <a href="https://github.com/Vihaancoding/Wren/releases/latest">Releases page</a>.</li>
-      <li><b>Open it</b> and drag Wren onto Applications.</li>
-      <li><b>Open Wren.</b> macOS will say it can't be opened.</li>
-      <li>Go to <b>System Settings › Privacy &amp; Security</b>, scroll down and click <b>Open Anyway</b>, then confirm. After that it opens normally.</li>
-    </ol>
-  </section>
+<footer>
+  <div class="wrap">
+    <div class="note caption-2">
+      <a class="brand title-3" href="#top" style="color:var(--ink);margin-bottom:var(--s-100)"><img src="icon.png" alt="" width="24" height="24">Wren</a>
+      Wren is an independent project and is not affiliated with or endorsed by any other browser maker.
+    </div>
+    <nav aria-label="Footer">
+      <ul class="caption-1">
+        <li><a href="https://github.com/Vihaancoding/Wren">Source on GitHub</a></li>
+        <li><a href="https://github.com/Vihaancoding/Wren/releases/latest">Releases</a></li>
+        <li><a href="https://github.com/Vihaancoding/Wren/blob/main/LICENSE">Licence (MIT)</a></li>
+        <li><a href="#privacy">Privacy</a></li>
+        <li><a href="https://github.com/Vihaancoding/Wren/blob/main/docs/TUTORIAL.md">Tutorial</a></li>
+      </ul>
+    </nav>
+  </div>
+</footer>
 
-  <footer>
-    <div>Wren is an independent project and isn't affiliated with or endorsed by any other browser maker.</div>
-    <div style="margin-top:6px"><a href="https://github.com/Vihaancoding/Wren">Source on GitHub</a> ·
-      <a href="https://github.com/Vihaancoding/Wren/blob/main/docs/TUTORIAL.md">Tutorial</a></div>
-  </footer>
-</div>
-<script>
-  // Pause each animation while it is off-screen or the tab is hidden (saves battery).
-  (function () {
-    var els = document.querySelectorAll('[data-anim]');
-    function set(el, paused) { el.setAttribute('data-paused', paused ? 'true' : 'false'); }
-    els.forEach(function (el) { set(el, true); });
-    if ('IntersectionObserver' in window) {
-      var io = new IntersectionObserver(function (entries) {
-        entries.forEach(function (e) { set(e.target, !e.isIntersecting || document.hidden); });
-      }, { threshold: 0.2 });
-      els.forEach(function (el) { io.observe(el); });
-    } else { els.forEach(function (el) { set(el, false); }); }
-    document.addEventListener('visibilitychange', function () {
-      els.forEach(function (el) {
-        var r = el.getBoundingClientRect();
-        var onScreen = r.bottom > 0 && r.top < (window.innerHeight || 0);
-        set(el, document.hidden || !onScreen);
-      });
-    });
-  })();
-</script>
+<script src="hero.js" defer></script>
+<script src="site.js" defer></script>
 </body>
 </html>

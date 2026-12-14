@@ -1,40 +1,37 @@
 # Wren motion guide
 
-The rules every animation on the Wren site follows, so changes later keep the same feel.
+How things move on the Wren site, so later changes keep the same feel.
 
 ## Brand
 - **Feeling:** calm, quick, private, handmade.
-- **Look:** soft lavender surfaces, one purple accent (`#6F51FB`), rounded corners, plenty of space, the system font.
-- **Voice:** plain and a little warm. No hype.
-- **Never:** invented numbers, fake reviews or fake browsing data. Animations show only things Wren really does.
+- **Look:** flat backgrounds, one purple accent (`#6F51FB`), Geist type, Space colours purple (Home), green (Work), orange (Study).
+- **Never:** invented numbers, reviews or features. Animations show only things Wren really does. The pages inside the hero window are made up sites (Saltbox Kitchen, Trailhead Atlas, Parcel docs, Tidewater Review), not real ones.
 
 ## Rules
-1. One idea moves at a time; never the whole screen at once.
-2. Motion explains the product. Nothing moves just to show off.
-3. Soft ease-out curves, 250 to 600 ms per move.
-4. Nothing flashes. No loop is shorter than a couple of seconds.
-5. Honour `prefers-reduced-motion`: show one still frame, no animation.
-6. Pause everything that is off-screen or in a hidden tab.
+1. One thing moves at a time.
+2. One curve everywhere: `cubic-bezier(0.22, 1, 0.36, 1)`. 500 ms for position, 300 ms (never under 200 ms) for hover colour and opacity.
+3. Animate only `transform` and `opacity`.
+4. Nothing flashes; typing and key presses are the only instant changes.
+5. `prefers-reduced-motion`: the hero shows one still frame (`STILL` in `hero.js`), reveals become a plain fade, the tagline is shown at full colour.
+6. Pause anything off screen or in a hidden tab.
 
-## Hero loop (14 seconds, `docs/index.html`)
-| Time | Scene |
+## Hero loop (12 s, `docs/hero.js`)
+A tiny timeline: each element has keyframes `[time, value]` for `x`, `y` (em), `s` (scale) or `o` (opacity), eased with the base curve; `'step'` jumps instead. Every value is a function of time, so the loop is seamless as long as each track ends where it starts (`__wrenHero.loopGap()` lists any that do not). `__wrenHero.seek(t)` freezes any moment for screenshots.
+
+| Time | Beat |
 |---|---|
-| 0–2 s | Empty window; the arch mark draws itself in. |
-| 2–5 s | Tabs slide into the sidebar; two pin. |
-| 5–8 s | **⌘T** presses, the command bar opens and types a search, the page changes. |
-| 8–11 s | The window moves between three Spaces and the whole tint shifts (purple, green, orange). |
-| 11–13 s | A private tab appears dark, then dissolves with no trace. |
-| 13–14 s | Everything settles back to the first frame so the loop has no jump. |
+| 0 to 0.5 s | Rest: Home Space (purple), recipe page. |
+| 0.5 to 4.5 s | **⌘T** keycaps press, the command bar rises, suggestions, "ridgeback loop" is typed, results replace suggestions, **return**, the trail map opens and its tab slides in at the top of the sidebar. |
+| 4.5 to 7.4 s | The cursor clicks Work, then Study. The window colour crossfades and the sidebar and page swipe left together. |
+| 7.4 to 10.8 s | **⌥⌘S**: the article dims, the Summary panel slides in with "On your Mac", three points arrive one by one. |
+| 10.8 to 12 s | Click Home, swipe back, cursor returns to rest. Home was reset at 6.2 s while off screen, so the last frame equals the first. |
 
-Timings are percentages of one 14 s CSS animation (`@keyframes` in `docs/index.html`). Change the duration in one place per element and keep the percentages.
+The captions under the window follow the beats (all three visible on desktop, one at a time on phones).
 
-## Card loops
-- **Spaces:** a ring moves between three coloured chips.
-- **Private tabs:** a dark tab appears and dissolves.
-- **Summarise:** lines of text fold away and three points appear with an "On your Mac" chip.
+## Sizing
+Everything in the window is in `em`; `.stage` sets `font-size: min(100cqw, 1080px) / 60`, so the whole window scales with its container and never causes horizontal scroll or layout shift.
 
-## Edge cases
-- **Reduce Motion:** a still window; first Space ring highlighted; no private tab or command bar.
-- **Phones:** the window scales down (all sizes are in `em`); no horizontal scroll.
-- **Dark mode:** the same timing with the dark palette.
-- **Battery:** an `IntersectionObserver` pauses each animation off-screen, and when the tab is hidden.
+## Page
+- Sections rise 32 px and fade in over 700 ms, once (`IntersectionObserver` in `site.js`).
+- Tagline: words go from 30% to full opacity one at a time as it scrolls in (a scroll listener throttled with `requestAnimationFrame`).
+- Mobile menu: full height panel, links arrive 60 ms apart, the toggle lines turn into a cross.
