@@ -440,6 +440,16 @@ struct CommandBarView: View {
         add("Summarise This Page", "list.bullet.rectangle", "⌥⌘S", keywords: "summary summarize tldr key points ollama llama", enabled: tab?.url != nil) {
             state.summarizeCurrentPage()
         }
+        add("Copy Citation", "quote.opening", "⌥⌘C", keywords: "cite reference bibliography \(state.citationStyle.label.lowercased())",
+            enabled: tab?.url != nil) {
+            state.copyCitation()
+        }
+        for style in CitationStyle.allCases {
+            add("Copy Citation as \(style.label)", "quote.opening", nil, keywords: "cite reference bibliography mla apa harvard",
+                enabled: tab?.url != nil) {
+                state.copyCitation(style: style)
+            }
+        }
         add("Search Open Tabs…", "rectangle.stack", "⇧⌘A", keywords: "find tab across spaces switch") { state.showTabSearch() }
         add("Close Duplicate Tabs…", "square.on.square.dashed", nil, keywords: "duplicates same tidy dedupe",
             enabled: !state.duplicateTabGroups().isEmpty) {

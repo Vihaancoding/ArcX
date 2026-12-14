@@ -494,6 +494,8 @@ struct SiteControlsMenu: View {
                 .disabled(PageIdentity.key(state.selectedTab?.url) == nil)
             Button { state.summarizeCurrentPage() } label: { Label("Summarise This Page", systemImage: "list.bullet.rectangle") }
                 .disabled(state.selectedTab?.url == nil)
+            Button { state.copyCitation() } label: { Label("Copy Citation", systemImage: "quote.opening") }
+                .disabled(state.selectedTab?.url == nil)
             if state.briefing.developerMode {
                 Menu {
                     ForEach(DevAction.allCases, id: \.rawValue) { action in

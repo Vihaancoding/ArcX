@@ -22,6 +22,15 @@ struct WorkspaceCommands: Commands {
             Button("Summarise This Page") { state.toggleSummaryPanel() }
                 .keyboardShortcut("s", modifiers: [.command, .option])
                 .disabled(state.selectedTab?.url == nil && !state.summaryPanelVisible)
+            Button("Copy Citation") { state.copyCitation() }
+                .keyboardShortcut("c", modifiers: [.command, .option])
+                .disabled(state.selectedTab?.url == nil)
+            Menu("Copy Citation As") {
+                ForEach(CitationStyle.allCases) { style in
+                    Button(style.label) { state.copyCitation(style: style) }
+                }
+            }
+            .disabled(state.selectedTab?.url == nil)
             Divider()
             Button("Search Open Tabs…") { state.showTabSearch() }
                 .keyboardShortcut("a", modifiers: [.command, .shift])
