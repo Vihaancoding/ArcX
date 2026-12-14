@@ -101,3 +101,15 @@ inspectable.
 4. Right-click a page › Developer › Open Web Inspector; ⌥⌘I; Safari › Develop › ArcX.
 5. Restore a session twice; confirm no duplicates and no closed tabs.
 6. Clear Data for This Site while signed in somewhere; confirm sign-out and that another profile is untouched.
+
+## Reading tools
+
+- **Summarise This Page** (Tools, ⌥⌘S): three short points about the current page, from the model set
+  up in Settings › Focus (Llama on this Mac by default; a cloud model only if you turned one on and
+  gave it a key). The page's text is sent only when you ask, and the panel says which model was used.
+  Summaries are cached for the session, so asking again costs no model call. Save as Note keeps one.
+- **Copy Citation** (Tools, ⌥⌘C): copies a citation for the current page in MLA 9, APA 7 or Harvard,
+  using the page's author, date and site tags. It is pasted with italics into Pages, Word and Google
+  Docs. ⌥⌘C repeats the last style picked from Copy Citation As. Check pages with no author or date.
+- **Allow Ads on This Site** (Tools): turns ad and tracker blocking off for one site that breaks with
+  it on. Settings › Privacy lists those sites with Block Again.

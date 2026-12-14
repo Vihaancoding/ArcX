@@ -117,3 +117,57 @@ struct NoticeToast: View {
             .accessibilityIdentifier("notice-toast")
     }
 }
+
+/// "Summarise This Page" (⌥⌘S): three points about the page, where they came from, and ways to keep them.
+struct SummarySheet: View {
+    @EnvironmentObject private var state: BrowserState
+    let panel: SummaryPanel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: DS.Spacing.sm) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Summary").font(DS.Font.title)
+                Text(panel.title).font(DS.Font.secondary).foregroundStyle(DS.Palette.textSecondary).lineLimit(1)
+            }
+            Group {
+                switch panel.phase {
+                case .loading:
+                    HStack(spacing: DS.Spacing.xs) {
+                        ProgressView().controlSize(.small)
+                        Text("Reading the page…").foregroundStyle(DS.Palette.textSecondary)
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 90, alignment: .leading)
+                case .ready(let points):
+                    VStack(alignment: .leading, spacing: DS.Spacing.xs) {
+                        ForEach(Array(points.enumerated()), id: \.offset) { _, point in
+                            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                                Text("•").foregroundStyle(DS.Palette.textTertiary)
+                                Text(point).font(DS.Font.body).textSelection(.enabled)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
+                    }
+                    .accessibilityIdentifier("summary-points")
+                case .failed(let message):
+                    Text(message).foregroundStyle(DS.Palette.textSecondary)
+                        .frame(maxWidth: .infinity, minHeight: 60, alignment: .leading)
+                }
+            }
+            Text("\(panel.source) · AI summaries can miss or get things wrong, so check the page before you rely on them.")
+                .font(DS.Font.secondary).foregroundStyle(DS.Palette.textTertiary)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack {
+                if case .ready(let points) = panel.phase {
+                    Button("Copy") { copyToPasteboard(points.map { "• \($0)" }.joined(separator: "\n")) }
+                    Button("Save as Note") { state.saveSummaryAsNote() }
+                }
+                Spacer()
+                Button("Done") { state.summary = nil }
+                    .keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(DS.Spacing.lg)
+        .frame(width: 460)
+        .accessibilityIdentifier("summary-sheet")
+    }
+}

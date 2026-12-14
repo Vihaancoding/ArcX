@@ -94,6 +94,8 @@ final class BrowserState: ObservableObject {
     }()
     let focus = FocusMode(defaults: BrowserState.preferences)
     let limits = UsageLimits(defaults: BrowserState.preferences)
+    let gate = SiteGate(defaults: BrowserState.preferences)
+    let ollama = OllamaManager()
     /// ArcX's saved per-site permission choices, keyed by profile and origin.
     let sitePermissions = SitePermissionStore(persists: !UITestSupport.isActive)
     @Published var showingSitePermissions = false
@@ -109,6 +111,12 @@ final class BrowserState: ObservableObject {
     @Published var devPanel: DevPanelTab?
     @Published var viewport: ViewportSize?
     @Published var noteDraft: NoteDraft?
+    /// The summary panel for the current page (⌥⌘S); nil when closed.
+    @Published var summary: SummaryPanel?
+    /// Summaries already made this run, by page and model, so asking again costs no model call.
+    var summaryCache: [String: [String]] = [:]
+    /// Smart Tidy's last grouping per Space, so tidying unchanged tabs again doesn't ask the model again.
+    var tidyTopicCache: [UUID: (signature: String, named: [(name: String, ids: [UUID])])] = [:]
     @Published var sessionNameDraft: String?
     /// A one-line confirmation shown for a moment ("Saved to Reading Queue").
     @Published var notice: String?
@@ -434,6 +442,7 @@ final class BrowserState: ObservableObject {
               let host = url.siteHost else { return nil }
         if focus.isBlocked(host: host, at: now) { return .focus(host: host) }
         if case .reached(let scope) = limits.verdict(host: host, store: screenTime, now: now) { return .limit(scope) }
+        if gate.isLocked(host: host, now: now) { return .gate(host: host) }
         return nil
     }
 
@@ -492,8 +501,14 @@ final class BrowserState: ObservableObject {
 
     // MARK: Web views
 
+    /// One process pool for every tab. Without it each tab's configuration brings its own pool, and
+    /// WebKit can't put two tabs of the same site into one web content process (three Google tabs
+    /// become three full processes). Website data stays per profile: that is the data store's job.
+    private(set) lazy var sharedProcessPool = WKProcessPool()
+
     func makeConfiguration(for profile: Profile) -> WKWebViewConfiguration {
         let configuration = WKWebViewConfiguration()
+        configuration.processPool = sharedProcessPool
         // Tabs only ever see their profile's storage, so logins never leak between profiles.
         configuration.websiteDataStore = profile.dataStore
         configuration.allowsAirPlayForMediaPlayback = true
@@ -656,14 +671,29 @@ final class BrowserState: ObservableObject {
         passwords.apply(to: (allTabs + [peekTab].compactMap { $0 }).compactMap(\.webView))
     }
 
-    func applyContentBlocker() {
+    /// Puts the current rule list on every open tab (or takes it off when blocking is off).
+    /// `old` is a list that was replaced, e.g. after the allow list changed.
+    func applyContentBlocker(replacing old: WKContentRuleList? = nil) {
         guard let list = contentBlocker.ruleList else { return }
         let enabled = contentBlocker.isEnabled
         for tab in allTabs + [peekTab].compactMap({ $0 }) {
             guard let webView = tab.webView else { continue }
             let controller = webView.configuration.userContentController
+            if let old, old !== list { controller.remove(old) }
             controller.remove(list)
             if enabled { controller.add(list) }
+        }
+    }
+
+    /// Tools › Allow Ads on This Site: for sites that break with blocking on. Reloads the page.
+    func setAdsAllowed(_ allowed: Bool) {
+        guard let host = selectedTab?.url?.siteHost else { return }
+        Task { [weak self] in
+            guard let self else { return }
+            let old = await self.contentBlocker.setAllowed(host, allowed)
+            self.applyContentBlocker(replacing: old)
+            self.selectedTab?.webView?.reload()
+            self.showNotice(allowed ? "Ads allowed on \(host)" : "Blocking ads on \(host) again")
         }
     }
 
@@ -702,14 +732,15 @@ final class BrowserState: ObservableObject {
     }
 
     @discardableResult
-    func newTab(url: URL?, in target: Space? = nil, select shouldSelect: Bool = true) -> BrowserTab? {
+    /// `loadNow: false` creates the tab asleep: it costs no web view and no memory until you open it.
+    func newTab(url: URL?, in target: Space? = nil, select shouldSelect: Bool = true, loadNow: Bool = true) -> BrowserTab? {
         guard let space = target ?? currentSpace else { return nil }
         let tab = BrowserTab(url: url, title: url?.host() ?? "New Tab")
         space.tabs.insert(tab, at: 0)
         extensions.tabOpened(tab)
         if shouldSelect && space === currentSpace {
             select(tab)
-        } else {
+        } else if loadNow {
             wake(tab)
         }
         scheduleSave()
@@ -1482,15 +1513,65 @@ final class BrowserState: ObservableObject {
         return parts.string
     }
 
-    /// Tidy from the sidebar button: runs it and shows what happened for a moment.
+    /// Tidy from the sidebar button: runs it and shows what happened for a moment. With Smart Tidy on
+    /// (and a model set up) it then groups the tabs by topic.
     func tidyAndReport(in space: Space) {
-        tidyFeedback = tidyTabs(in: space).message
+        let regular = tidyTabs(in: space).message
+        if briefing.aiTidy, let assistant = gate.assistant(key: GateKey.load()) {
+            showTidyFeedback("Sorting by topic…", keepFor: 120)
+            Task { [weak self] in
+                guard let self else { return }
+                if self.gate.useOllama {
+                    await self.ollama.refresh(model: self.gate.ollamaModel)
+                    guard self.ollama.status == .ready else {
+                        if self.ollama.status == .missingModel { self.ollama.startPull(model: self.gate.ollamaModel) }
+                        self.showTidyFeedback("\(regular) · Llama isn't ready yet", keepFor: 3)
+                        return
+                    }
+                }
+                let outcome = await self.smartTidy(in: space, using: assistant)
+                self.showTidyFeedback(outcome ?? "\(regular) · topics unavailable", keepFor: 3)
+            }
+        } else {
+            showTidyFeedback(regular, keepFor: 2.5)
+        }
+    }
+
+    private func showTidyFeedback(_ text: String, keepFor seconds: TimeInterval) {
+        tidyFeedback = text
         tidyFeedbackTask?.cancel()
         tidyFeedbackTask = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(2.5))
+            try? await Task.sleep(for: .seconds(seconds))
             guard !Task.isCancelled else { return }
             self?.tidyFeedback = nil
         }
+    }
+
+    /// Asks the model to group the Space's Today tabs by topic and reorders them. Returns the
+    /// summary, or nil if the model couldn't be used. Gives up if the tab list changed meanwhile.
+    func smartTidy(in space: Space, using assistant: TextAssistant) async -> String? {
+        let tabs = Array(space.tabs.prefix(TabTopics.maxTabs))
+        guard tabs.count >= 3 else { return nil }
+        let ids = tabs.map(\.id)
+        // The same tabs as last time (same pages and titles, in any order) reuse the last answer: no model call.
+        let signature = tabs.map { "\($0.id)|\($0.displayTitle)|\($0.url?.absoluteString ?? "")" }.sorted().joined(separator: "\n")
+        let groups: [TabTopics.Group]
+        if let cached = tidyTopicCache[space.id], cached.signature == signature {
+            groups = cached.named.map { entry in
+                TabTopics.Group(name: entry.name, indexes: entry.ids.compactMap { ids.firstIndex(of: $0) })
+            }
+        } else {
+            let list = TabTopics.prompt(tabs.map { ($0.displayTitle, $0.url?.siteHost ?? "") })
+            guard let text = try? await assistant.complete(system: TabTopics.system, user: list, maxTokens: 400),
+                  let parsed = TabTopics.parse(text, count: tabs.count),
+                  space.tabs.prefix(tabs.count).map(\.id) == ids else { return nil }
+            groups = parsed
+            tidyTopicCache[space.id] = (signature, parsed.map { (name: $0.name, ids: $0.indexes.map { ids[$0] }) })
+        }
+        let ordered = TabTopics.reorder(tabs, groups: groups)
+        space.tabs = ordered + space.tabs.dropFirst(tabs.count)
+        scheduleSave()
+        return TabTopics.summary(groups)
     }
 
     @discardableResult

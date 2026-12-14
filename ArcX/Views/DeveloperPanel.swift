@@ -56,8 +56,7 @@ struct DeveloperPanel: View {
             }
             .frame(height: 220)
         }
-        .background(ZStack { HUD.backdrop; Rectangle().fill(.ultraThinMaterial) })
-        .environment(\.colorScheme, .dark)
+        .background(.regularMaterial)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Developer tools")
         .accessibilityIdentifier("developer-panel")

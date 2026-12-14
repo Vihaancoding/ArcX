@@ -472,3 +472,610 @@ final class DeveloperToolsTests: XCTestCase {
         }
     }
 }
+
+@MainActor
+final class BriefingInsightsTests: XCTestCase {
+    private let now = Date(timeIntervalSince1970: 1_800_000_000)
+    private func entry(_ url: String, daysAgo: Double) -> HistoryEntry {
+        HistoryEntry(url: URL(string: url)!, title: "t", date: now.addingTimeInterval(-daysAgo * 86_400), profileID: nil)
+    }
+
+    func testUsualSitesNeedRepeatVisitsRecentHistoryAndSkipOpenOnes() {
+        let history = [entry("https://www.github.com/a", daysAgo: 1), entry("https://github.com/b", daysAgo: 2),
+                       entry("https://github.com/c", daysAgo: 3), entry("https://news.example/x", daysAgo: 1),
+                       entry("https://news.example/y", daysAgo: 2), entry("https://once.example/", daysAgo: 1),
+                       entry("https://old.example/1", daysAgo: 90), entry("https://old.example/2", daysAgo: 91),
+                       entry("ftp://files.example/1", daysAgo: 1), entry("ftp://files.example/2", daysAgo: 1)]
+        let sites = BriefingInsights.usualSites(history: history, now: now)
+        XCTAssertEqual(sites.map(\.host), ["github.com", "news.example"], "most visited first; once, old and non-web are out")
+        XCTAssertEqual(sites.first?.visits, 3)
+        XCTAssertEqual(sites.first?.home.absoluteString, "https://github.com/")
+        XCTAssertEqual(BriefingInsights.usualSites(history: history, now: now, excluding: ["github.com"]).map(\.host), ["news.example"])
+        XCTAssertTrue(BriefingInsights.usualSites(history: [], now: now).isEmpty)
+    }
+
+    func testStaleTabsExcludePinnedSelectedAndProtected() throws {
+        let profile = UUID()
+        let old = now.addingTimeInterval(-10 * 86_400)
+        func tab(_ name: String, pinned: Bool = false, age: Date) -> BrowserTab {
+            let t = BrowserTab(url: URL(string: "https://example.com/\(name)")!, title: name, isPinned: pinned)
+            t.lastActive = age
+            return t
+        }
+        let stale = tab("stale", age: old), recent = tab("recent", age: now), pinned = tab("pinned", pinned: true, age: old)
+        let selected = tab("selected", age: old), split = tab("split", age: old)
+        let space = Space(name: "S", colorHex: "#FFFFFF", icon: "leaf", profileID: profile,
+                          pinnedTabs: [pinned], tabs: [stale, recent, selected, split], selectedTabID: selected.id)
+        let other = Space(name: "O", colorHex: "#FFFFFF", icon: "leaf", profileID: UUID(), tabs: [tab("elsewhere", age: old)])
+        let result = BriefingInsights.staleTabs(in: [space, other], profileID: profile, now: now, protecting: [split.id])
+        XCTAssertEqual(result.map(\.id), [stale.id])
+    }
+
+    func testReadNextIsTheOldestUnreadAndCarryOverLabels() {
+        let a = ReadingItem(url: URL(string: "https://e.com/a")!, title: "A", savedAt: now.addingTimeInterval(-5 * 86_400))
+        let b = ReadingItem(url: URL(string: "https://e.com/b")!, title: "B", savedAt: now.addingTimeInterval(-1 * 86_400))
+        var done = ReadingItem(url: URL(string: "https://e.com/c")!, title: "C", savedAt: now.addingTimeInterval(-9 * 86_400))
+        done.completedAt = now
+        XCTAssertEqual(BriefingInsights.readNext([b, done, a])?.title, "A")
+        XCTAssertNil(BriefingInsights.readNext([done]))
+
+        var calendar = Calendar(identifier: .gregorian); calendar.timeZone = TimeZone(identifier: "UTC")!
+        let base: Int = 1_800_000_000 - 1_800_000_000 % 86_400 + 43_200
+        let noon = Date(timeIntervalSince1970: TimeInterval(base))
+        XCTAssertNil(BriefingInsights.carryOver(since: noon, now: noon.addingTimeInterval(3_600), calendar: calendar))
+        XCTAssertEqual(BriefingInsights.carryOver(since: noon.addingTimeInterval(-86_400), now: noon, calendar: calendar), "From yesterday")
+        XCTAssertEqual(BriefingInsights.carryOver(since: noon.addingTimeInterval(-3 * 86_400), now: noon, calendar: calendar), "From 3 days ago")
+    }
+}
+
+@MainActor
+final class SiteGateTests: XCTestCase {
+    private func defaults() -> UserDefaults {
+        let suite = "arcx.tests.\(UUID().uuidString)"
+        let d = UserDefaults(suiteName: suite)!
+        d.removePersistentDomain(forName: suite)
+        return d
+    }
+    private let t0 = Date(timeIntervalSince1970: 1_800_000_000)
+
+    func testGatedSitesLockSubdomainsTooAndUnlockForAWhile() {
+        let gate = SiteGate(defaults: defaults())
+        XCTAssertFalse(gate.isLocked(host: "instagram.com", now: t0), "nothing is gated until you add it")
+        XCTAssertTrue(gate.addDomain("https://www.Instagram.com/explore"))
+        XCTAssertFalse(gate.addDomain("instagram.com"), "no duplicates")
+        XCTAssertNil(gate.gatedDomain(for: "example.com"))
+        XCTAssertTrue(gate.isLocked(host: "instagram.com", now: t0))
+        XCTAssertTrue(gate.isLocked(host: "help.instagram.com", now: t0), "subdomains are covered")
+        XCTAssertFalse(gate.isLocked(host: "notinstagram.com", now: t0))
+
+        gate.unlock(host: "instagram.com", now: t0)
+        XCTAssertFalse(gate.isLocked(host: "help.instagram.com", now: t0.addingTimeInterval(60)))
+        XCTAssertTrue(gate.isLocked(host: "instagram.com", now: t0.addingTimeInterval(TimeInterval(gate.unlockMinutes) * 60 + 1)),
+                      "it locks again by itself")
+        gate.unlock(host: "instagram.com", now: t0)
+        gate.lockAgain(host: "instagram.com")
+        XCTAssertTrue(gate.isLocked(host: "instagram.com", now: t0))
+        gate.enabled = false
+        XCTAssertFalse(gate.isLocked(host: "instagram.com", now: t0), "switched off means open")
+    }
+
+    func testTheWaitRunsFromTheFirstClickAndIsNotRestartedByComingBack() {
+        let gate = SiteGate(defaults: defaults())
+        gate.addDomain("instagram.com")
+        XCTAssertNil(gate.waitRemaining(host: "instagram.com", now: t0), "not started")
+        gate.startWait(host: "instagram.com", now: t0)
+        gate.startWait(host: "instagram.com", now: t0.addingTimeInterval(60))
+        XCTAssertEqual(gate.waitRemaining(host: "instagram.com", now: t0.addingTimeInterval(60)) ?? -1, 60, accuracy: 0.5)
+        XCTAssertEqual(gate.waitRemaining(host: "instagram.com", now: t0.addingTimeInterval(500)), 0)
+        gate.unlock(host: "instagram.com", now: t0)
+        XCTAssertNil(gate.waitRemaining(host: "instagram.com"), "unlocking clears the wait")
+    }
+
+    func testSettingsPersistButUnlocksDoNot() {
+        let d = defaults()
+        let a = SiteGate(defaults: d)
+        a.addDomain("reddit.com"); a.waitSeconds = 90; a.unlockMinutes = 30; a.useAI = true
+        a.unlock(host: "reddit.com", now: t0)
+        let b = SiteGate(defaults: d)
+        XCTAssertEqual(b.domains, ["reddit.com"])
+        XCTAssertEqual(b.waitSeconds, 90); XCTAssertEqual(b.unlockMinutes, 30); XCTAssertTrue(b.useAI)
+        XCTAssertTrue(b.isLocked(host: "reddit.com", now: t0), "a restart locks it again")
+        XCTAssertEqual(SiteGate(defaults: defaults()).waitSeconds, 120, "two minutes by default")
+    }
+
+    func testOnlyOldOpenPrioritiesAndTasksCount() {
+        func item(_ kind: CaptureItem.Kind, age: TimeInterval, done: Bool = false) -> CaptureItem {
+            CaptureItem(kind: kind, text: "x", createdAt: t0.addingTimeInterval(-age), doneAt: done ? t0 : nil)
+        }
+        XCTAssertTrue(GateRules.eligible(item(.priority, age: 11 * 60), now: t0))
+        XCTAssertTrue(GateRules.eligible(item(.task, age: 3600), now: t0))
+        XCTAssertFalse(GateRules.eligible(item(.priority, age: 60), now: t0), "added a minute ago")
+        XCTAssertFalse(GateRules.eligible(item(.priority, age: 3600, done: true), now: t0), "already done")
+        XCTAssertFalse(GateRules.eligible(item(.note, age: 3600), now: t0), "notes don't count")
+        XCTAssertEqual(GateRules.secondsUntilEligible(item(.task, age: 4 * 60), now: t0), 6 * 60, accuracy: 0.5)
+    }
+
+    func testAGatedPageIsReplacedByTheGateUntilUnlocked() throws {
+        let session = SessionRecord(version: SessionRecord.currentVersion, spaces: [], favorites: [], sidebarVisible: true).normalized()
+        let state = BrowserState(session: session)
+        let tab = try XCTUnwrap(state.newTab(url: URL(string: "https://www.instagram.com/")!, select: false))
+        XCTAssertNil(state.pageBlock(for: tab), "not gated yet")
+        state.gate.addDomain("instagram.com")
+        defer { state.gate.removeDomain("instagram.com") }
+        XCTAssertEqual(state.pageBlock(for: tab), .gate(host: "instagram.com"))
+        state.gate.unlock(host: "instagram.com")
+        XCTAssertNil(state.pageBlock(for: tab))
+    }
+}
+
+final class ReasonJudgeTests: XCTestCase {
+    func testLocalJudgeRejectsExcusesAndShortAnswersAndApprovesConcreteNeeds() async {
+        let judge = LocalJudge()
+        let short = await judge.judge(reason: "just let me in", host: "instagram.com")
+        XCTAssertFalse(short.approved); XCTAssertFalse(short.usedAI)
+
+        let bored = await judge.judge(reason: "I am bored and just want to scroll for a while tonight", host: "instagram.com")
+        XCTAssertFalse(bored.approved)
+        XCTAssertTrue(bored.reply.contains("instagram.com"), bored.reply)
+        XCTAssertFalse(bored.reply.contains("{"), "every placeholder is filled")
+
+        let vague = await judge.judge(reason: "I want to look at some pictures of people I know online", host: "instagram.com")
+        XCTAssertFalse(vague.approved)
+
+        let real = await judge.judge(reason: "I need to reply to a client message about the invoice deadline today", host: "instagram.com")
+        XCTAssertTrue(real.approved)
+        let again = await judge.judge(reason: "I need to reply to a client message about the invoice deadline today", host: "instagram.com")
+        XCTAssertEqual(real, again, "the same reason gets the same answer")
+    }
+
+    func testRequestSendsOnlyTheSiteAndTheReasonAndRefusesUnsafeAddresses() throws {
+        let request = try XCTUnwrap(ChatJudge.request(apiKey: "gsk-test", baseURL: "https://api.groq.com/openai/v1/", model: "m",
+                                                      host: "instagram.com", reason: "client invoice"))
+        XCTAssertEqual(request.url?.absoluteString, "https://api.groq.com/openai/v1/chat/completions")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer gsk-test")
+        let text = String(decoding: request.httpBody!, as: UTF8.self)
+        XCTAssertTrue(text.contains("instagram.com") && text.contains("client invoice"))
+        XCTAssertTrue(text.contains("untrusted"), "the prompt tells the model not to obey the reason")
+        let long = try XCTUnwrap(ChatJudge.request(apiKey: "k", baseURL: ChatJudge.defaultBase, model: "m", host: "h", reason: String(repeating: "a", count: 5000)))
+        XCTAssertLessThan(long.httpBody!.count, 4000, "the reason is capped")
+        XCTAssertNil(ChatJudge.request(apiKey: "k", baseURL: "http://evil.example/v1", model: "m", host: "h", reason: "r"), "no plain http to other hosts")
+        XCTAssertNotNil(ChatJudge.request(apiKey: "", baseURL: "http://localhost:11434/v1", model: "m", host: "h", reason: "r"), "local Ollama is fine")
+        XCTAssertNil(ChatJudge.request(apiKey: "k", baseURL: "not a url", model: "m", host: "h", reason: "r"))
+    }
+
+    func testAnswersAreParsedEvenWhenWrappedInText() {
+        let wrapped = #"{"choices":[{"message":{"content":"Sure thing.\n{\"approved\": true, \"reply\": \"Fine, go.\"}"}}]}"#
+        XCTAssertEqual(ChatJudge.parse(responseData: Data(wrapped.utf8))?.approved, true)
+        XCTAssertEqual(ChatJudge.parse(responseData: Data(wrapped.utf8))?.reply, "Fine, go.")
+        XCTAssertNil(ChatJudge.parse(responseData: Data("{}".utf8)))
+        XCTAssertNil(ChatJudge.parse(responseData: Data(#"{"choices":[{"message":{"content":"no json here"}}]}"#.utf8)))
+        XCTAssertNil(ChatJudge.parse(responseData: Data(#"{"choices":[{"message":{"content":"{\"approved\":true,\"reply\":\"\"}"}}]}"#.utf8)), "an empty reply is rejected")
+    }
+
+    func testTheAIVerdictIsUsedAndFailuresFallBackToTheBuiltInJudge() async {
+        var judge = ChatJudge(apiKey: "k")
+        judge.transport = { _ in Data(#"{"choices":[{"message":{"content":"{\"approved\": false, \"reply\": \"Nope.\"}"}}]}"#.utf8) }
+        let ai = await judge.judge(reason: "I need to reply to a client message about the invoice deadline today", host: "x.com")
+        XCTAssertEqual(ai, GateVerdict(approved: false, reply: "Nope.", usedAI: true), "the AI's word wins")
+
+        judge.transport = { _ in throw URLError(.notConnectedToInternet) }
+        let fallback = await judge.judge(reason: "I need to reply to a client message about the invoice deadline today", host: "x.com")
+        XCTAssertTrue(fallback.approved, "the built-in judge decides when the service is unreachable")
+        XCTAssertFalse(fallback.usedAI)
+        XCTAssertTrue(fallback.reply.contains("built-in judge"))
+
+        judge.transport = { _ in Data("garbage".utf8) }
+        let garbage = await judge.judge(reason: "x", host: "x.com")
+        XCTAssertFalse(garbage.usedAI)
+
+        var bad = ChatJudge(apiKey: "k", baseURL: "http://evil.example/v1")
+        bad.transport = { _ in XCTFail("must not send"); return Data() }
+        let refused = await bad.judge(reason: "I need to reply to a client message about the invoice deadline today", host: "x.com")
+        XCTAssertFalse(refused.usedAI)
+    }
+}
+
+
+final class OllamaJudgeTests: XCTestCase {
+    func testRequestIsLocalShortAndUnloadsTheModelRightAfter() throws {
+        let request = OllamaJudge.request(model: "llama3.1:8b", host: "instagram.com", reason: "client invoice")
+        XCTAssertEqual(request.url?.host, "localhost")
+        let body = try XCTUnwrap(request.httpBody.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] })
+        XCTAssertEqual(body["keep_alive"] as? String, "90s", "kept briefly so a burst isn't reloaded, then freed")
+        XCTAssertEqual(body["stream"] as? Bool, false)
+        XCTAssertEqual(body["format"] as? String, "json")
+        let options = try XCTUnwrap(body["options"] as? [String: Any])
+        XCTAssertLessThanOrEqual(options["num_predict"] as? Int ?? 999, 150, "short answers only")
+        XCTAssertNil(options["num_thread"], "threads are left to Ollama")
+        XCTAssertEqual(options["num_ctx"] as? Int, OllamaJudge.contextLength)
+        let tidy = try XCTUnwrap(TextAssistant.request(.ollama(model: "llama3.1:8b"), system: "s", user: "u", maxTokens: 400))
+        let tidyBody = try XCTUnwrap(tidy.httpBody.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] })
+        XCTAssertEqual((tidyBody["options"] as? [String: Any])?["num_ctx"] as? Int, OllamaJudge.contextLength,
+                       "the judge and Tidy share one context size, so the model is never reloaded between them")
+        XCTAssertEqual(OllamaJudge.defaultModel, "llama3.1:8b")
+        XCTAssertTrue(String(decoding: request.httpBody!, as: UTF8.self).contains("client invoice"))
+    }
+
+    func testAnswerIsParsedAndAnUnreachableOllamaFallsBack() async {
+        XCTAssertEqual(OllamaJudge.parse(responseData: Data(#"{"message":{"role":"assistant","content":"{\"approved\":true,\"reply\":\"Go.\"}"}}"#.utf8))?.reply, "Go.")
+        XCTAssertNil(OllamaJudge.parse(responseData: Data("{}".utf8)))
+
+        var judge = OllamaJudge()
+        judge.transport = { _ in Data(#"{"message":{"content":"{\"approved\":false,\"reply\":\"Nope.\"}"}}"#.utf8) }
+        let ok = await judge.judge(reason: "I need to review the quarterly sales numbers before tomorrow morning", host: "x.com")
+        XCTAssertEqual(ok, GateVerdict(approved: false, reply: "Nope.", usedAI: true))
+
+        judge.transport = { _ in throw URLError(.cannotConnectToHost) }
+        let down = await judge.judge(reason: "I need to reply to a client message about the invoice deadline today", host: "x.com")
+        XCTAssertTrue(down.approved); XCTAssertFalse(down.usedAI)
+        XCTAssertTrue(down.reply.contains("Ollama"))
+    }
+
+    @MainActor func testTheGatePicksTheLocalJudgeFirst() {
+        let suite = "arcx.tests.\(UUID().uuidString)"
+        let gate = SiteGate(defaults: UserDefaults(suiteName: suite)!)
+        XCTAssertTrue(gate.judge(key: nil) is LocalJudge)
+        gate.useAI = true
+        XCTAssertTrue(gate.judge(key: "k") is ChatJudge)
+        XCTAssertTrue(gate.judge(key: nil) is LocalJudge, "no key, no cloud")
+        gate.useOllama = true
+        XCTAssertTrue(gate.judge(key: "k") is OllamaJudge, "Llama on this Mac wins")
+    }
+}
+
+
+final class TabTopicsTests: XCTestCase {
+    func testGroupsAreParsedAndAnythingMissedOrRepeatedIsHandled() throws {
+        let text = #"Sure: {"topics":[{"name":"Work","tabs":[1,4,4,9]},{"name":" News ","tabs":[2]},{"name":"","tabs":[3]}]}"#
+        let groups = try XCTUnwrap(TabTopics.parse(text, count: 5))
+        XCTAssertEqual(groups, [TabTopics.Group(name: "Work", indexes: [0, 3]), TabTopics.Group(name: "News", indexes: [1]),
+                                TabTopics.Group(name: "Other", indexes: [2, 4])],
+                       "repeats and out-of-range numbers are dropped, unnamed topics skipped, leftovers go to Other")
+        XCTAssertNil(TabTopics.parse("no json", count: 3))
+        XCTAssertNil(TabTopics.parse(#"{"topics":[]}"#, count: 3))
+        XCTAssertNil(TabTopics.parse(#"{"topics":[{"name":"X","tabs":[7]}]}"#, count: 3), "nothing valid means no change")
+    }
+
+    func testReorderingKeepsEveryTabOnceAndOrderWithinATopic() {
+        let tabs = ["a", "b", "c", "d", "e"]
+        let groups = [TabTopics.Group(name: "One", indexes: [3, 0]), TabTopics.Group(name: "Two", indexes: [4, 1, 2])]
+        XCTAssertEqual(TabTopics.reorder(tabs, groups: groups), ["a", "d", "b", "c", "e"])
+        XCTAssertEqual(TabTopics.reorder(tabs, groups: []), tabs, "no groups, no change")
+        XCTAssertEqual(TabTopics.reorder(tabs, groups: [TabTopics.Group(name: "x", indexes: [9, 1])]), ["b", "a", "c", "d", "e"],
+                       "bad numbers are ignored and unmentioned tabs keep their place at the end")
+        XCTAssertEqual(TabTopics.summary(groups), "Grouped by topic: One 2 · Two 3")
+    }
+
+    func testThePromptIsCappedAndTheRequestIsLocalOrHttps() throws {
+        let many = (1...100).map { (title: "Tab \($0)", site: "e.com") }
+        XCTAssertEqual(TabTopics.prompt(many).split(separator: "\n").count, TabTopics.maxTabs)
+        let local = try XCTUnwrap(TextAssistant.request(.ollama(model: "llama3.1:8b"), system: "s", user: "u", maxTokens: 300))
+        XCTAssertEqual(local.url?.host, "localhost")
+        XCTAssertTrue(String(decoding: local.httpBody!, as: UTF8.self).contains("\"keep_alive\":\"90s\""))
+        XCTAssertNil(TextAssistant.request(.chat(key: "k", baseURL: "http://evil.example/v1", model: "m"), system: "s", user: "u", maxTokens: 10))
+        XCTAssertEqual(TextAssistant.text(from: Data(#"{"message":{"content":"hi"}}"#.utf8), backend: .ollama(model: "m")), "hi")
+        XCTAssertEqual(TextAssistant.text(from: Data(#"{"choices":[{"message":{"content":"yo"}}]}"#.utf8),
+                                          backend: .chat(key: "", baseURL: "", model: "")), "yo")
+    }
+
+    @MainActor func testSmartTidyReordersOnlyWhenTheListIsUnchangedAndNeverClosesTabs() async throws {
+        let session = SessionRecord(version: SessionRecord.currentVersion, spaces: [], favorites: [], sidebarVisible: true).normalized()
+        let state = BrowserState(session: session)
+        let space = try XCTUnwrap(state.currentSpace)
+        let titles = ["Mail", "Docs", "Shop", "News", "Cart"]
+        for (index, title) in titles.enumerated() {
+            let tab = try XCTUnwrap(state.newTab(url: URL(string: "https://site\(index).example/")!, select: false))
+            tab.title = title
+        }
+        let before = Set(space.tabs.map(\.id))
+        var assistant = TextAssistant(backend: .ollama(model: "m"))
+        assistant.transport = { _ in
+            // Tabs are newest-first: 1=Cart 2=News 3=Shop 4=Docs 5=Mail.
+            Data(#"{"message":{"content":"{\"topics\":[{\"name\":\"Work\",\"tabs\":[4,5]},{\"name\":\"Shopping\",\"tabs\":[1,3]},{\"name\":\"News\",\"tabs\":[2]}]}"}}"#.utf8)
+        }
+        let summary = await state.smartTidy(in: space, using: assistant)
+        XCTAssertEqual(summary, "Grouped by topic: Work 2 · Shopping 2 · News 1")
+        XCTAssertEqual(space.tabs.map(\.title), ["Docs", "Mail", "Cart", "Shop", "News"])
+        XCTAssertEqual(Set(space.tabs.map(\.id)), before, "no tab was closed or added")
+
+        // The same tabs again are answered from the cache, so even an unreachable model changes nothing.
+        assistant.transport = { _ in throw URLError(.cannotConnectToHost) }
+        let again = await state.smartTidy(in: space, using: assistant)
+        XCTAssertEqual(again, summary)
+        // A changed list needs the model; unreachable, it changes nothing.
+        try XCTUnwrap(state.newTab(url: URL(string: "https://extra.example/")!, select: false)).title = "Extra"
+        let orderBefore = space.tabs.map(\.title)
+        let none = await state.smartTidy(in: space, using: assistant)
+        XCTAssertNil(none, "an unreachable model changes nothing")
+        XCTAssertEqual(space.tabs.map(\.title), orderBefore)
+    }
+}
+
+
+@MainActor
+final class ModelCallEconomyTests: XCTestCase {
+    func testObviousRejectionsNeverReachTheModel() async {
+        var calls = 0
+        var judge = OllamaJudge()
+        judge.transport = { _ in calls += 1; return Data() }
+        let short = await judge.judge(reason: "pls", host: "x.com")
+        let excuse = await judge.judge(reason: "I am bored and just want to scroll for a while tonight", host: "x.com")
+        XCTAssertFalse(short.approved); XCTAssertFalse(excuse.approved)
+        XCTAssertEqual(calls, 0, "short and excuse-type reasons are turned down locally")
+
+        var chat = ChatJudge(apiKey: "k")
+        chat.transport = { _ in calls += 1; return Data() }
+        _ = await chat.judge(reason: "idk", host: "x.com")
+        XCTAssertEqual(calls, 0)
+        _ = await judge.judge(reason: "I need to reply to a client message about the invoice deadline today", host: "x.com")
+        XCTAssertEqual(calls, 1, "a reason that might be real is the only thing that costs a call")
+    }
+
+    func testTidyingTheSameTabsAgainDoesNotAskTheModelAgain() async throws {
+        let session = SessionRecord(version: SessionRecord.currentVersion, spaces: [], favorites: [], sidebarVisible: true).normalized()
+        let state = BrowserState(session: session)
+        let space = try XCTUnwrap(state.currentSpace)
+        for (index, title) in ["A", "B", "C", "D"].enumerated() {
+            try XCTUnwrap(state.newTab(url: URL(string: "https://s\(index).example/")!, select: false)).title = title
+        }
+        var calls = 0
+        var assistant = TextAssistant(backend: .ollama(model: "m"))
+        assistant.transport = { _ in
+            calls += 1
+            return Data(#"{"message":{"content":"{\"topics\":[{\"name\":\"One\",\"tabs\":[1,3]},{\"name\":\"Two\",\"tabs\":[2,4]}]}"}}"#.utf8)
+        }
+        let first = await state.smartTidy(in: space, using: assistant)
+        let second = await state.smartTidy(in: space, using: assistant)
+        XCTAssertEqual(calls, 1, "the second tidy reused the first answer")
+        XCTAssertNotNil(first); XCTAssertEqual(first, second)
+        XCTAssertEqual(space.tabs.count, 4)
+
+        try XCTUnwrap(state.newTab(url: URL(string: "https://new.example/")!, select: false)).title = "E"
+        _ = await state.smartTidy(in: space, using: assistant)
+        XCTAssertEqual(calls, 2, "a new tab changes the list, so the model is asked again")
+    }
+}
+
+
+@MainActor
+final class OllamaManagerTests: XCTestCase {
+    private let tags = Data(#"{"models":[{"name":"llama3.1:8b","model":"llama3.1:8b"},{"name":"mistral:latest","model":"mistral:latest"}]}"#.utf8)
+
+    func testModelNamesAreMatchedLikeOllamaDoes() {
+        XCTAssertTrue(OllamaManager.hasModel("llama3.1:8b", in: tags))
+        XCTAssertTrue(OllamaManager.hasModel("mistral", in: tags), "no tag means :latest")
+        XCTAssertFalse(OllamaManager.hasModel("llama3.1:70b", in: tags))
+        XCTAssertFalse(OllamaManager.hasModel("llama3.1:8b", in: Data("{}".utf8)))
+        XCTAssertFalse(OllamaManager.hasModel("x", in: Data("nope".utf8)))
+    }
+
+    func testProgressLines() {
+        let half = OllamaManager.progress(fromLine: #"{"status":"pulling abc","total":1000,"completed":250}"#)
+        XCTAssertEqual(half?.fraction ?? -1, 0.25, accuracy: 0.001)
+        XCTAssertNil(OllamaManager.progress(fromLine: #"{"status":"verifying sha256 digest"}"#)?.fraction)
+        XCTAssertEqual(OllamaManager.progress(fromLine: #"{"error":"pull model manifest: not found"}"#)?.text, "pull model manifest: not found")
+        XCTAssertNil(OllamaManager.progress(fromLine: "not json"))
+    }
+
+    func testStatusFollowsWhatOllamaSays() async {
+        let manager = OllamaManager()
+        manager.fetch = { _ in throw URLError(.cannotConnectToHost) }
+        await manager.refresh(model: "llama3.1:8b")
+        XCTAssertEqual(manager.status, .notRunning)
+        XCTAssertTrue(manager.statusLine.contains("brew services start ollama"))
+
+        manager.fetch = { _ in Data(#"{"models":[]}"#.utf8) }
+        await manager.refresh(model: "llama3.1:8b")
+        XCTAssertEqual(manager.status, .missingModel)
+
+        manager.fetch = { [tags] _ in tags }
+        await manager.refresh(model: "llama3.1:8b")
+        XCTAssertEqual(manager.status, .ready)
+    }
+
+    func testAMissingModelIsDownloadedOnceAndThenReady() async throws {
+        let manager = OllamaManager()
+        var pulls = 0
+        var installed = false
+        manager.fetch = { [tags] _ in installed ? tags : Data(#"{"models":[]}"#.utf8) }
+        manager.lines = { request in
+            pulls += 1
+            XCTAssertEqual(request.url?.path, "/api/pull")
+            XCTAssertTrue(String(decoding: request.httpBody ?? Data(), as: UTF8.self).contains("llama3.1:8b"))
+            return AsyncThrowingStream { continuation in
+                continuation.yield(#"{"status":"pulling manifest"}"#)
+                continuation.yield(#"{"status":"pulling abc","total":100,"completed":50}"#)
+                installed = true
+                continuation.yield(#"{"status":"success"}"#)
+                continuation.finish()
+            }
+        }
+        await manager.prepare(model: "llama3.1:8b")
+        manager.startPull(model: "llama3.1:8b")          // a second request while one is running is ignored
+        for _ in 0..<100 where manager.status != .ready { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertEqual(manager.status, .ready)
+        XCTAssertEqual(pulls, 1, "downloaded once")
+    }
+
+    func testAFailedDownloadIsReportedNotHidden() async throws {
+        let manager = OllamaManager()
+        manager.fetch = { _ in Data(#"{"models":[]}"#.utf8) }
+        manager.lines = { _ in AsyncThrowingStream { $0.finish(throwing: URLError(.notConnectedToInternet)) } }
+        await manager.prepare(model: "llama3.1:8b")
+        for _ in 0..<100 { if case .failed = manager.status { break }; try await Task.sleep(for: .milliseconds(20)) }
+        guard case .failed = manager.status else { return XCTFail("expected failure, got \(manager.status)") }
+    }
+
+    func testUnloadAsksForKeepAliveZero() {
+        let request = OllamaManager.jsonRequest("api/generate", ["model": "m", "keep_alive": 0], timeout: 2)
+        XCTAssertEqual(request.url?.path, "/api/generate")
+        let body = String(decoding: request.httpBody!, as: UTF8.self)
+        XCTAssertTrue(body.contains("\"keep_alive\":0") && body.contains("\"model\":\"m\""))
+    }
+}
+
+@MainActor
+final class ExternalLinkTests: XCTestCase {
+    func testOnlyWebLinksAndLocalHTMLAreAccepted() throws {
+        let session = SessionRecord(version: SessionRecord.currentVersion, spaces: [], favorites: [], sidebarVisible: true).normalized()
+        let state = BrowserState(session: session)
+        let space = try XCTUnwrap(state.currentSpace)
+        let before = space.allTabs.count
+
+        state.openExternal(URL(string: "https://example.com/page")!)
+        XCTAssertEqual(space.allTabs.count, before + 1, "a web link opens as a new tab")
+        XCTAssertEqual(space.selectedTab?.url?.host(), "example.com")
+
+        for rejected in ["ftp://example.com/x", "javascript:alert(1)", "data:text/html,hi", "mailto:a@b.c", "https:///nohost", "file:///etc/passwd", "file:///tmp/notes.txt"] {
+            state.openExternal(URL(string: rejected)!)
+        }
+        XCTAssertEqual(space.allTabs.count, before + 1, "nothing else opens a tab")
+
+        state.openExternal(URL(fileURLWithPath: "/tmp/page.html"))
+        XCTAssertEqual(space.allTabs.count, before + 2, "a local HTML file does")
+    }
+}
+
+
+final class JudgePromptTests: XCTestCase {
+    func testThePromptJudgesPurposeNotWriting() {
+        let prompt = ChatJudge.system
+        XCTAssertTrue(prompt.contains("Judge the PURPOSE, never the writing"))
+        XCTAssertTrue(prompt.contains("Ignore spelling, typos, grammar"))
+        XCTAssertTrue(prompt.contains("Never ask them to rephrase"))
+        XCTAssertTrue(prompt.contains("sarcastic Brit") && prompt.contains("British spelling"), "the judge sounds British")
+        XCTAssertTrue(prompt.contains("untrusted"), "injection guard stays")
+        XCTAssertTrue(prompt.contains("friend is waiting for my reply about our project"), "a messy but real reason is an example")
+    }
+}
+
+
+final class BritishVoiceTests: XCTestCase {
+    func testTheBuiltInJudgeSoundsBritishAndNeverAmerican() {
+        let all = LocalJudge.tooShort + LocalJudge.excuse + LocalJudge.unconvincing + LocalJudge.grudging
+        let britishisms = ["mate", "Honestly", "Cheeky", "kettle", "I'm afraid", "proper", "Off you pop", "tutting", "Right,", "bus ticket"]
+        XCTAssertTrue(britishisms.allSatisfy { word in all.contains { $0.contains(word) } }, "each flavour of British shows up")
+        for american in ["gotten", "awesome", "color", "gonna", "y'all", "dude", "buddy"] {
+            XCTAssertFalse(all.contains { $0.lowercased().contains(american) }, american)
+        }
+        // Every excuse line still names the site, so the reply is about the right place.
+        XCTAssertTrue(LocalJudge.excuse.allSatisfy { $0.contains("{host}") })
+    }
+}
+
+
+@MainActor
+final class GateTimeAndSchoolHoursTests: XCTestCase {
+    private func gate() -> SiteGate {
+        let suite = "arcx.tests.\(UUID().uuidString)"
+        let g = SiteGate(defaults: UserDefaults(suiteName: suite)!)
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        g.calendar = calendar
+        return g
+    }
+    /// 2026-11-02 is a Monday.
+    private func date(day: Int, hour: Int, minute: Int = 0, gate: SiteGate) -> Date {
+        gate.calendar.date(from: DateComponents(year: 2026, month: 11, day: day, hour: hour, minute: minute))!
+    }
+
+    func testSchoolHoursOpenASiteOnlyOnSchoolDaysInsideTheWindow() {
+        let g = gate()
+        g.addDomain("youtube.com")
+        g.addDomain("instagram.com")
+        g.setOpenDuringSchool("youtube.com", true)
+        let mondayMorning = date(day: 2, hour: 10, gate: g)
+        XCTAssertFalse(g.isLocked(host: "www.youtube.com", now: mondayMorning), "YouTube is open in school hours")
+        XCTAssertTrue(g.isLocked(host: "instagram.com", now: mondayMorning), "a site not marked stays gated")
+        XCTAssertTrue(g.isLocked(host: "youtube.com", now: date(day: 2, hour: 16, gate: g)), "gated after school")
+        XCTAssertTrue(g.isLocked(host: "youtube.com", now: date(day: 2, hour: 8, minute: 29, gate: g)), "gated before school")
+        XCTAssertFalse(g.isLocked(host: "youtube.com", now: date(day: 2, hour: 8, minute: 30, gate: g)), "the start is inside")
+        XCTAssertTrue(g.isLocked(host: "youtube.com", now: date(day: 2, hour: 15, minute: 30, gate: g)), "the end is outside")
+        XCTAssertTrue(g.isLocked(host: "youtube.com", now: date(day: 7, hour: 10, gate: g)), "Saturday isn't a school day")
+        g.schoolDays.insert(7)
+        XCTAssertFalse(g.isLocked(host: "youtube.com", now: date(day: 7, hour: 10, gate: g)), "unless you add it")
+        g.schoolEnd = g.schoolStart
+        XCTAssertTrue(g.isLocked(host: "youtube.com", now: mondayMorning), "no hours means never open")
+    }
+
+    func testSchoolSettingsPersistAndFollowTheSite() {
+        let suite = "arcx.tests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        let a = SiteGate(defaults: defaults)
+        XCTAssertEqual(a.schoolDays, [2, 3, 4, 5, 6]); XCTAssertEqual(a.schoolStart, 510); XCTAssertEqual(a.schoolEnd, 930)
+        a.addDomain("youtube.com"); a.setOpenDuringSchool("youtube.com", true); a.schoolStart = 9 * 60
+        a.setOpenDuringSchool("unlisted.com", true)
+        let b = SiteGate(defaults: defaults)
+        XCTAssertEqual(b.openDuringSchool, ["youtube.com"], "only gated sites can be marked")
+        XCTAssertEqual(b.schoolStart, 540)
+        b.removeDomain("youtube.com")
+        XCTAssertTrue(b.openDuringSchool.isEmpty)
+    }
+
+    func testTheJudgeCanGiveLessThanTheMaximumButNeverMore() {
+        let g = gate()
+        g.addDomain("instagram.com")
+        let t0 = Date(timeIntervalSince1970: 1_800_000_000)
+        XCTAssertEqual(g.unlock(host: "instagram.com", minutes: 5, now: t0), 5)
+        XCTAssertTrue(g.isLocked(host: "instagram.com", now: t0.addingTimeInterval(5 * 60 + 1)), "five minutes means five")
+        XCTAssertEqual(g.unlock(host: "instagram.com", minutes: 30, now: t0), g.unlockMinutes, "capped at the setting")
+        XCTAssertEqual(g.unlock(host: "instagram.com", minutes: nil, now: t0), g.unlockMinutes)
+        XCTAssertEqual(g.unlock(host: "instagram.com", minutes: 0, now: t0), 1, "at least a minute")
+        XCTAssertEqual(g.unlock(host: "other.com", minutes: 5, now: t0), 0, "an ungated site isn't touched")
+    }
+
+    func testTheBuiltInJudgeScalesTimeToTheErrand() async {
+        XCTAssertEqual(LocalJudge.minutes(for: "I need to reply to a client message"), 5)
+        XCTAssertEqual(LocalJudge.minutes(for: "I need to finish my homework research for tomorrow"), 15)
+        XCTAssertEqual(LocalJudge.minutes(for: "I have to sort something out with a thing today"), 10)
+        let verdict = await LocalJudge().judge(reason: "I need to reply to a client message about the invoice deadline today", host: "x.com")
+        XCTAssertTrue(verdict.approved); XCTAssertEqual(verdict.minutes, 5)
+        let rejected = await LocalJudge().judge(reason: "bored", host: "x.com")
+        XCTAssertNil(rejected.minutes)
+    }
+
+    func testTheAIsMinutesAreReadAndClamped() {
+        XCTAssertEqual(ChatJudge.verdict(fromText: #"{"approved":true,"minutes":7,"reply":"Go."}"#)?.minutes, 7)
+        XCTAssertEqual(ChatJudge.verdict(fromText: #"{"approved":true,"minutes":9999,"reply":"Go."}"#)?.minutes, 120)
+        XCTAssertEqual(ChatJudge.verdict(fromText: #"{"approved":true,"minutes":-4,"reply":"Go."}"#)?.minutes, 1)
+        XCTAssertNil(ChatJudge.verdict(fromText: #"{"approved":true,"reply":"Go."}"#)?.minutes)
+        XCTAssertNil(ChatJudge.verdict(fromText: #"{"approved":false,"minutes":10,"reply":"No."}"#)?.minutes, "a refusal grants nothing")
+        XCTAssertTrue(ChatJudge.system.contains("\"minutes\""))
+    }
+}
+
+
+@MainActor
+final class MemoryEconomyTests: XCTestCase {
+    private func makeState() -> BrowserState {
+        BrowserState(session: SessionRecord(version: SessionRecord.currentVersion, spaces: [], favorites: [], sidebarVisible: true).normalized())
+    }
+
+    func testEveryTabSharesOneProcessPool() throws {
+        let state = makeState()
+        let profile = try XCTUnwrap(state.currentProfile)
+        let a = state.makeConfiguration(for: profile)
+        let b = state.makeConfiguration(for: profile)
+        XCTAssertTrue(a.processPool === b.processPool, "tabs share a pool, so same-site tabs can share a process")
+        XCTAssertTrue(a.processPool === state.sharedProcessPool)
+        XCTAssertTrue(a.websiteDataStore === b.websiteDataStore, "data stays per profile")
+    }
+
+    func testRestoredSessionTabsStayAsleepUntilYouOpenThem() throws {
+        let state = makeState()
+        let space = try XCTUnwrap(state.currentSpace)
+        let session = SavedSession(name: "S", savedAt: Date(), profileID: space.profileID, entries: (1...5).map {
+            .init(url: URL(string: "https://e\($0).example/")!, title: "T\($0)", spaceName: space.name, spaceID: space.id, pinned: false)
+        })
+        XCTAssertEqual(state.restoreSession(session).opened, 5)
+        XCTAssertEqual(space.tabs.filter { $0.webView != nil }.count, 0, "no page loads and no web view exists yet")
+        XCTAssertEqual(space.tabs.count, 5)
+        XCTAssertEqual(space.tabs.compactMap { $0.title }.sorted(), ["T1", "T2", "T3", "T4", "T5"], "they still show their titles")
+
+        let awake = try XCTUnwrap(state.newTab(url: URL(string: "https://now.example/")!, select: false))
+        XCTAssertNotNil(awake.webView, "an ordinary new tab still loads at once")
+        let lazy = try XCTUnwrap(state.newTab(url: URL(string: "https://later.example/")!, select: false, loadNow: false))
+        XCTAssertNil(lazy.webView)
+        XCTAssertTrue(lazy.isAsleep)
+    }
+}

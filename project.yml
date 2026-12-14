@@ -36,6 +36,15 @@ targets:
         LSApplicationCategoryType: public.app-category.productivity
         LSMinimumSystemVersion: "15.0"
         NSHumanReadableCopyright: "ArcX — a WebKit browser"
+        CFBundleURLTypes:
+          - CFBundleURLName: "Web site URL"
+            CFBundleTypeRole: Viewer
+            CFBundleURLSchemes: [http, https]
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: "HTML document"
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [public.html, public.xhtml]
         NSCameraUsageDescription: "Websites you allow in ArcX can use your camera, for example for video calls. ArcX asks you each time a site first requests it."
         NSMicrophoneUsageDescription: "Websites you allow in ArcX can use your microphone, for example for calls and voice recording. ArcX asks you each time a site first requests it."
         NSCalendarsFullAccessUsageDescription: "If you turn on Your Day in the Morning Briefing, ArcX shows today's calendar events. They are read on this Mac and never uploaded."

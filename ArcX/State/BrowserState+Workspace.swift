@@ -56,6 +56,27 @@ extension BrowserState {
         screenTime.add(seconds: 47 * 60, host: "example.com", on: now)
     }
 
+    // MARK: Opening links from other apps
+
+    /// A link or HTML file sent to ArcX by macOS (clicked in Mail, a Terminal `open`, etc.). Only web
+    /// addresses and local HTML files are accepted; anything else is ignored.
+    func openExternal(_ url: URL) {
+        switch url.scheme?.lowercased() {
+        case "http", "https":
+            guard url.host() != nil else { return }
+            open(url, inNewTab: true)
+        case "file":
+            guard ["html", "htm", "xhtml"].contains(url.pathExtension.lowercased()) else { return }
+            if let tab = newTab(url: url) {
+                // A file needs read access to its folder to load its own images and styles.
+                tab.webView?.loadFileURL(url, allowingReadAccessTo: url.deletingLastPathComponent())
+            }
+        default:
+            return
+        }
+        NSApp.activate()
+    }
+
     // MARK: Notices
 
     func showNotice(_ text: String) {
@@ -235,7 +256,7 @@ extension BrowserState {
                 skipped += 1
                 continue
             }
-            if let tab = newTab(url: entry.url, in: target, select: false) {
+            if let tab = newTab(url: entry.url, in: target, select: false, loadNow: false) {
                 if tab.title.isEmpty || tab.title == entry.url.host() { tab.title = entry.title }
                 opened += 1
             }
@@ -272,6 +293,28 @@ extension BrowserState {
     func closeDuplicates(_ groups: [DuplicateGroup]) {
         for tab in groups.flatMap(\.extras) { closeTab(tab, reason: .tidied) }
         showNotice("Closed duplicate tabs")
+    }
+
+    func staleTabList(now: Date = Date()) -> [BrowserTab] {
+        BriefingInsights.staleTabs(in: spaces, profileID: currentProfileID, now: now,
+                                   protecting: splitTabID.map { [$0] } ?? [])
+    }
+
+    /// Offers to archive tabs untouched for a week. Asks first; they stay in the Archive.
+    func confirmArchiveStaleTabs() {
+        let stale = staleTabList()
+        guard !stale.isEmpty else {
+            showNotice("No stale tabs")
+            return
+        }
+        let alert = NSAlert()
+        alert.messageText = "Archive \(stale.count) tab\(stale.count == 1 ? "" : "s") you haven't used in a week?"
+        alert.informativeText = "They move to the Archive (Library › Archive) and can be reopened. Pinned tabs and the tab you are on stay."
+        alert.addButton(withTitle: "Archive Tabs")
+        alert.addButton(withTitle: "Cancel")
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        for tab in stale { closeTab(tab, reason: .inactive) }
+        showNotice("Archived \(stale.count) tab\(stale.count == 1 ? "" : "s")")
     }
 
     func showTabSearch() { showCommandBar(newTab: false, scope: .tabs) }

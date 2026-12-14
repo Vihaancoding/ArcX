@@ -5,45 +5,35 @@ import SwiftUI
 /// only; browsing, the sidebar and websites keep ArcX's normal look. The surfaces are dark in
 /// both appearances, so contrast does not depend on the system setting.
 enum HUD {
-    static let background = Color(red: 0.030, green: 0.040, blue: 0.085)
-    /// The briefing's backdrop: deep indigo through violet to teal-black. Glass panels sit on it.
+    static let background = Color(red: 0.043, green: 0.051, blue: 0.071)   // #0B0D12
+    /// Graphite & Ice: a near-black graphite that lifts slightly toward the bottom.
     static let backdrop = LinearGradient(
-        colors: [Color(red: 0.045, green: 0.065, blue: 0.170), Color(red: 0.100, green: 0.050, blue: 0.210), Color(red: 0.020, green: 0.100, blue: 0.160)],
-        startPoint: .topLeading, endPoint: .bottomTrailing)
-    static let accentGradient = LinearGradient(colors: [cyan, violet], startPoint: .leading, endPoint: .trailing)
-    static let panel = Color(red: 0.070, green: 0.082, blue: 0.104)
-    static let panelRaised = Color(red: 0.098, green: 0.112, blue: 0.140)
-    static let line = Color.white.opacity(0.10)
-    static let lineStrong = Color.white.opacity(0.20)
-    static let cyan = Color(red: 0.24, green: 0.86, blue: 0.98)
-    static let violet = Color(red: 0.62, green: 0.54, blue: 1.0)
-    static let amber = Color(red: 1.0, green: 0.74, blue: 0.28)
-    static let green = Color(red: 0.36, green: 0.88, blue: 0.62)
-    static let text = Color.white.opacity(0.93)
+        colors: [Color(red: 0.043, green: 0.051, blue: 0.071), Color(red: 0.086, green: 0.106, blue: 0.149)],   // #0B0D12 → #161B26
+        startPoint: .top, endPoint: .bottom)
+    static let accentGradient = LinearGradient(colors: [cyan, cyan], startPoint: .top, endPoint: .bottom)
+    static let panel = Color(red: 0.070, green: 0.082, blue: 0.110)
+    static let panelRaised = Color(red: 0.098, green: 0.114, blue: 0.150)
+    static let line = Color.primary.opacity(0.10)
+    static let lineStrong = Color.primary.opacity(0.20)
+    /// The one accent: ice blue (#7DD3FC).
+    /// Graphite & Ice: one accent, ice blue (#7DD3FC).
+    static let cyan = Color(red: 0.00, green: 0.48, blue: 1.00)   // system-style blue
+    /// Secondary panels use a neutral slate (#94A3B8), not a second hue.
+    /// A cooler, quieter silver-blue for secondary modules.
+    static let violet = Color(red: 0.35, green: 0.34, blue: 0.84)   // indigo
+    static let amber = Color(red: 1.00, green: 0.62, blue: 0.04)
+    static let green = Color(red: 0.19, green: 0.69, blue: 0.33)
+    static let text = Color.primary
     /// ≈ 8:1 on `panel`.
-    static let textDim = Color.white.opacity(0.66)
+    static let textDim = Color.secondary
     /// ≈ 5:1 on `panel`.
-    static let textFaint = Color.white.opacity(0.50)
+    static let textFaint = Color.primary.opacity(0.45)
 
-    /// Monospaced micro-labels for metadata.
-    static func micro(_ size: CGFloat = 10) -> Font { .system(size: size, weight: .medium, design: .monospaced) }
+    /// Small metadata type: the system font with tabular digits (monospaced letters read as noise).
+    static func micro(_ size: CGFloat = 10) -> Font { .system(size: size + 0.5, weight: .medium).monospacedDigit() }
     static let headline = Font.system(size: 15, weight: .semibold)
     static let body = Font.system(size: 13)
     static let display = Font.system(size: 30, weight: .semibold)
-}
-
-/// Colored light pooled behind the glass. Static, drawn once.
-struct HUDBackdrop: View {
-    var body: some View {
-        ZStack {
-            HUD.backdrop
-            RadialGradient(colors: [HUD.cyan.opacity(0.34), .clear], center: .topLeading, startRadius: 0, endRadius: 620)
-            RadialGradient(colors: [HUD.violet.opacity(0.36), .clear], center: UnitPoint(x: 0.85, y: 0.35), startRadius: 0, endRadius: 560)
-            RadialGradient(colors: [Color(red: 1.0, green: 0.35, blue: 0.62).opacity(0.18), .clear], center: .bottomLeading, startRadius: 0, endRadius: 520)
-        }
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
-    }
 }
 
 /// Frosted glass: a material, a faint tint, a light-catching edge and a soft shadow.
@@ -51,35 +41,35 @@ struct Glass: ViewModifier {
     var radius: CGFloat = 16
     var tint: Color = .white
     var strength: Double = 1
+    /// False: a flat translucent card (for cards inside other glass), no blur and a lighter shadow.
+    var frosted = true
 
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         content
             .background {
                 ZStack {
-                    shape.fill(.ultraThinMaterial)
-                    shape.fill(LinearGradient(colors: [tint.opacity(0.14 * strength), tint.opacity(0.03 * strength)],
-                                              startPoint: .topLeading, endPoint: .bottomTrailing))
+                    if frosted { shape.fill(.ultraThinMaterial) }
+                    shape.fill(Color.white.opacity(0.05 * strength))
                 }
             }
             .overlay {
-                shape.strokeBorder(LinearGradient(colors: [.white.opacity(0.42), .white.opacity(0.07), .white.opacity(0.16)],
-                                                  startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 0.8)
+                shape.strokeBorder(Color.primary.opacity(0.14), lineWidth: 0.75)
             }
             .clipShape(shape)
-            .shadow(color: .black.opacity(0.30), radius: 20, y: 10)
+            .shadow(color: .black.opacity(0.35), radius: 24, y: 12)
     }
 }
 
 extension View {
-    func glass(radius: CGFloat = 16, tint: Color = .white, strength: Double = 1) -> some View {
-        modifier(Glass(radius: radius, tint: tint, strength: strength))
+    func glass(radius: CGFloat = 16, tint: Color = .white, strength: Double = 1, frosted: Bool = true) -> some View {
+        modifier(Glass(radius: radius, tint: tint, strength: strength, frosted: frosted))
     }
 
     /// A recessed rounded field for text input inside glass.
     func glassField() -> some View {
-        background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.black.opacity(0.22)))
-            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color.white.opacity(0.16), lineWidth: 0.75))
+        background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.primary.opacity(0.06)))
+            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color.primary.opacity(0.14), lineWidth: 0.75))
     }
 }
 
@@ -114,27 +104,21 @@ struct HUDPanel<Content: View, Accessory: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 8) {
-                Text(code)
-                    .font(HUD.micro(9.5))
-                    .foregroundStyle(accent)
-                    .padding(.horizontal, 6).padding(.vertical, 2)
-                    .background(Capsule().fill(accent.opacity(0.16)))
-                Text(title.uppercased())
-                    .font(HUD.micro(10.5))
-                    .tracking(1.4)
-                    .foregroundStyle(HUD.text.opacity(0.85))
+                Circle().fill(accent).frame(width: 6, height: 6)
+                Text(title)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(HUD.text)
                     .accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 8)
                 accessory
             }
             .padding(.horizontal, 16)
             .frame(height: 40)
-            Rectangle().fill(LinearGradient(colors: [.white.opacity(0.0), .white.opacity(0.16), .white.opacity(0.0)],
-                                            startPoint: .leading, endPoint: .trailing)).frame(height: 0.75)
+            Rectangle().fill(HUD.line).frame(height: 0.75)
             content
                 .padding(16)
         }
-        .glass(radius: 18, tint: accent, strength: 0.7)
+        .glass(radius: 16, tint: .white, strength: 0.55, frosted: false)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(title)
     }
@@ -156,12 +140,12 @@ struct HUDButtonStyle: ButtonStyle {
         configuration.label
             .font(HUD.micro(10.5))
             .tracking(0.6)
-            .foregroundStyle(prominent ? Color(red: 0.02, green: 0.05, blue: 0.12) : HUD.text)
+            .foregroundStyle(prominent ? Color.white : HUD.text)
             .padding(.horizontal, 12)
             .frame(height: 28)
             .background {
                 if prominent {
-                    Capsule().fill(LinearGradient(colors: [tint, tint.opacity(0.72)], startPoint: .top, endPoint: .bottom))
+                    Capsule().fill(tint)
                         .shadow(color: tint.opacity(0.45), radius: 10, y: 2)
                 } else {
                     Capsule().fill(tint.opacity(configuration.isPressed ? 0.30 : 0.16))
@@ -182,10 +166,9 @@ struct HUDGauge: View {
     var body: some View {
         GeometryReader { proxy in
             ZStack(alignment: .leading) {
-                Capsule().fill(Color.white.opacity(0.12))
-                Capsule().fill(LinearGradient(colors: [color, color.opacity(0.55)], startPoint: .trailing, endPoint: .leading))
+                Capsule().fill(Color.primary.opacity(0.12))
+                Capsule().fill(color)
                     .frame(width: max(4, max(0, min(1, value)) * proxy.size.width))
-                    .shadow(color: color.opacity(0.5), radius: 4)
             }
         }
         .frame(height: 5)

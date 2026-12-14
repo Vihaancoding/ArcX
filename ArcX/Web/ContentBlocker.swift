@@ -4,14 +4,51 @@ import WebKit
 /// Compiled WKContentRuleList (native WebKit content blocking — no JavaScript involved).
 @MainActor
 final class ContentBlocker: ObservableObject {
-    nonisolated static let identifier = "arcx-basic-blocklist-v1"
     nonisolated static let enabledKey = "contentBlockerEnabled"
+    nonisolated static let allowedKey = "contentBlockerAllowedSites"
 
     @Published private(set) var ruleList: WKContentRuleList?
     @Published private(set) var status = "Loading…"
+    /// Sites where the user turned blocking off (a site covers its subdomains), sorted.
+    @Published private(set) var allowedSites: [String] =
+        (UserDefaults.standard.stringArray(forKey: ContentBlocker.allowedKey) ?? []).sorted()
 
     var isEnabled: Bool {
         UserDefaults.standard.object(forKey: Self.enabledKey) as? Bool ?? true
+    }
+
+    /// True when ads are allowed on `host` (it, or a domain it belongs to, is on the allow list).
+    func isAllowed(_ host: String) -> Bool {
+        allowedSites.contains { SiteRules.matches(host: host, domain: $0) }
+    }
+
+    /// The compiled list's name. It changes with the allow list, so each set of exceptions is its
+    /// own compiled list. FNV-1a, because Swift's `hashValue` changes between launches.
+    nonisolated static func identifier(allowing sites: [String]) -> String {
+        guard !sites.isEmpty else { return "arcx-blocklist-v2" }
+        var hash: UInt64 = 0xcbf29ce484222325
+        for byte in sites.sorted().joined(separator: ",").utf8 {
+            hash ^= UInt64(byte)
+            hash = hash &* 0x100000001b3
+        }
+        return "arcx-blocklist-v2-" + String(hash, radix: 16)
+    }
+
+    /// Adds or removes a site from the allow list and recompiles. Returns the list that was in use,
+    /// so the caller can take it off open tabs.
+    func setAllowed(_ host: String, _ allowed: Bool) async -> WKContentRuleList? {
+        let old = ruleList
+        let oldID = Self.identifier(allowing: allowedSites)
+        var sites = allowedSites.filter { !SiteRules.matches(host: host, domain: $0) }
+        if allowed { sites.append(host) }
+        allowedSites = sites.sorted()
+        UserDefaults.standard.set(allowedSites, forKey: Self.allowedKey)
+        await load()
+        if oldID != Self.identifier(allowing: allowedSites) {
+            let store: WKContentRuleListStore? = WKContentRuleListStore.default()
+            store?.removeContentRuleList(forIdentifier: oldID) { _ in }
+        }
+        return old
     }
 
     /// Common ad / tracking hosts, blocked when loaded as third-party resources.
@@ -32,7 +69,7 @@ final class ContentBlocker: ObservableObject {
         "propellerads.com", "popads.net", "adcolony.com", "unityads.unity3d.com", "app-measurement.com"
     ]
 
-    nonisolated static var rulesJSON: String {
+    nonisolated static func rulesJSON(allowing sites: [String] = []) -> String {
         var rules: [[String: Any]] = blockedDomains.map { domain in
             [
                 "trigger": [
@@ -49,6 +86,13 @@ final class ContentBlocker: ObservableObject {
                 "selector": "ins.adsbygoogle, .adsbygoogle, [id^='google_ads_iframe'], [id^='div-gpt-ad'], .ad-slot, .advertisement"
             ]
         ])
+        if !sites.isEmpty {
+            // Must come last: it cancels every rule above on pages of the allowed sites.
+            rules.append([
+                "trigger": ["url-filter": ".*", "if-domain": sites.map { "*" + $0 }],
+                "action": ["type": "ignore-previous-rules"]
+            ])
+        }
         guard let data = try? JSONSerialization.data(withJSONObject: rules),
               let json = String(data: data, encoding: .utf8) else { return "[]" }
         return json
@@ -62,30 +106,38 @@ final class ContentBlocker: ObservableObject {
         }
         if let existing = await lookUp(in: store) {
             ruleList = existing
-            status = "\(Self.blockedDomains.count) tracker/ad domains blocked"
+            status = statusText
             return
         }
         let (list, errorMessage) = await compile(in: store)
         if let list {
             ruleList = list
-            status = "\(Self.blockedDomains.count) tracker/ad domains blocked"
+            status = statusText
+            store.removeContentRuleList(forIdentifier: "arcx-basic-blocklist-v1") { _ in }   // the list before exceptions
         } else {
             status = "Rule list failed to compile: \(errorMessage ?? "unknown error")"
         }
     }
 
+    private var statusText: String {
+        let base = "\(Self.blockedDomains.count) tracker/ad domains blocked"
+        return allowedSites.isEmpty ? base : base + " · allowed on \(allowedSites.count) site\(allowedSites.count == 1 ? "" : "s")"
+    }
+
     private func lookUp(in store: WKContentRuleListStore) async -> WKContentRuleList? {
-        await withCheckedContinuation { continuation in
-            store.lookUpContentRuleList(forIdentifier: Self.identifier) { list, _ in
+        let identifier = Self.identifier(allowing: allowedSites)
+        return await withCheckedContinuation { continuation in
+            store.lookUpContentRuleList(forIdentifier: identifier) { list, _ in
                 continuation.resume(returning: list)
             }
         }
     }
 
     private func compile(in store: WKContentRuleListStore) async -> (WKContentRuleList?, String?) {
-        let json = Self.rulesJSON
+        let json = Self.rulesJSON(allowing: allowedSites)
+        let identifier = Self.identifier(allowing: allowedSites)
         return await withCheckedContinuation { continuation in
-            store.compileContentRuleList(forIdentifier: Self.identifier, encodedContentRuleList: json) { list, error in
+            store.compileContentRuleList(forIdentifier: identifier, encodedContentRuleList: json) { list, error in
                 continuation.resume(returning: (list, error?.localizedDescription))
             }
         }

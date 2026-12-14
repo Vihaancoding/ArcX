@@ -18,6 +18,24 @@ struct WorkspaceCommands: Commands {
             Button("Save Page to Reading Queue") { state.saveCurrentPageToReadingQueue() }
                 .disabled(state.selectedTab?.url == nil)
             Divider()
+            Button("Summarise This Page") { state.summarizeCurrentPage() }
+                .keyboardShortcut("s", modifiers: [.command, .option])
+                .disabled(PageIdentity.key(state.selectedTab?.url) == nil)
+            Button("Copy Citation (\(CitationStyle.last.rawValue))") { state.copyCitation() }
+                .keyboardShortcut("c", modifiers: [.command, .option])
+                .disabled(PageIdentity.key(state.selectedTab?.url) == nil)
+            Menu("Copy Citation As") {
+                ForEach(CitationStyle.allCases) { style in
+                    Button(style.label) { state.copyCitation(style) }
+                }
+            }
+            .disabled(PageIdentity.key(state.selectedTab?.url) == nil)
+            Toggle("Allow Ads on This Site", isOn: Binding(
+                get: { state.selectedTab?.url?.siteHost.map { state.contentBlocker.isAllowed($0) } ?? false },
+                set: { state.setAdsAllowed($0) }
+            ))
+            .disabled(state.selectedTab?.url?.siteHost == nil || !state.contentBlocker.isEnabled)
+            Divider()
             Button("Search Open Tabs…") { state.showTabSearch() }
                 .keyboardShortcut("a", modifiers: [.command, .shift])
             Button("Close Duplicate Tabs…") { state.confirmCloseDuplicates() }

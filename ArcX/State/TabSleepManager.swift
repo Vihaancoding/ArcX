@@ -18,6 +18,7 @@ final class TabSleepManager: ObservableObject {
 
     private var timer: Timer?
     private var observers: [NSObjectProtocol] = []
+    private var pressureSource: DispatchSourceMemoryPressure?
 
     /// nil = never sleep tabs.
     var sleepAfter: TimeInterval? {
@@ -25,7 +26,24 @@ final class TabSleepManager: ObservableObject {
         return minutes > 0 ? TimeInterval(minutes) * 60 : nil
     }
 
+    /// When macOS reports memory pressure, put every background tab to sleep at once (media, Picture in
+    /// Picture, downloads and the camera still protect a tab). Event-driven: no timer.
+    private func watchMemoryPressure() {
+        guard pressureSource == nil else { return }
+        let source = DispatchSource.makeMemoryPressureSource(eventMask: [.warning, .critical], queue: .main)
+        source.setEventHandler { [weak self] in
+            MainActor.assumeIsolated { self?.handleMemoryPressure() }
+        }
+        source.resume()
+        pressureSource = source
+    }
+
+    func handleMemoryPressure() {
+        Task { _ = await sleepAllBackgroundTabs() }
+    }
+
     func start() {
+        watchMemoryPressure()
         guard observers.isEmpty else { return }
         let center = NotificationCenter.default
         let names: [Notification.Name] = [

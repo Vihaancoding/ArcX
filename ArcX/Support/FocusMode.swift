@@ -230,4 +230,6 @@ final class UsageLimits: ObservableObject {
 enum PageBlock: Equatable {
     case focus(host: String)
     case limit(UsageLimits.Scope)
+    /// A site you made hard to open: the gate page asks for a wait, a finished task or a reason.
+    case gate(host: String)
 }

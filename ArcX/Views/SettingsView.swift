@@ -27,7 +27,7 @@ struct SettingsView: View {
             DeveloperSettingsView()
                 .tabItem { Label("Developer", systemImage: "hammer") }
         }
-        .frame(width: 640, height: 560)
+        .frame(width: 780, height: 560)
     }
 }
 
@@ -48,6 +48,7 @@ private struct GeneralSettingsView: View {
 
     var body: some View {
         Form {
+            DefaultBrowserSection()
             Section("Tab sleeping") {
                 Picker("Put background tabs to sleep after", selection: $sleepMinutes) {
                     ForEach(options.indices, id: \.self) { index in
@@ -131,6 +132,7 @@ private struct PrivacySettingsView: View {
             Section("Content blocking") {
                 Toggle("Block common ads and trackers", isOn: $blockerEnabled)
                 BlockerStatus(blocker: state.contentBlocker)
+                AllowedAdSites(blocker: state.contentBlocker)
                 Text("Uses WebKit’s compiled content rule lists (WKContentRuleList). Blocking happens inside WebKit — no JavaScript is injected into pages.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -460,6 +462,59 @@ struct PasswordsSettingsView: View {
         DispatchQueue.main.asyncAfter(deadline: .now() + 60) {
             if NSPasteboard.general.changeCount == changeCount {
                 NSPasteboard.general.clearContents()
+            }
+        }
+    }
+}
+
+
+/// Settings › General › Default browser: shows whether ArcX opens web links, and asks macOS to make it so.
+private struct DefaultBrowserSection: View {
+    @State private var isDefault = DefaultBrowser.isDefault
+    @State private var message: String?
+
+    var body: some View {
+        Section {
+            LabeledContent("Opens web links") {
+                Text(isDefault ? "ArcX" : "Another browser").foregroundStyle(isDefault ? .green : .secondary)
+            }
+            if !isDefault {
+                Button("Make ArcX the Default Browser") {
+                    Task {
+                        message = await DefaultBrowser.makeDefault()
+                        isDefault = DefaultBrowser.isDefault
+                    }
+                }
+                .accessibilityIdentifier("make-default-browser")
+            }
+            if let message { Text(message).font(.caption).foregroundStyle(.secondary) }
+        } header: { Text("Default browser") } footer: {
+            Text("macOS asks you to confirm. Links you click in other apps then open in ArcX as new tabs. For this to stick, keep ArcX in your Applications folder.")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+        .onAppear { isDefault = DefaultBrowser.isDefault }
+    }
+}
+
+/// Sites where Tools › Allow Ads on This Site turned blocking off, each with a way to block again.
+private struct AllowedAdSites: View {
+    @EnvironmentObject private var state: BrowserState
+    @ObservedObject var blocker: ContentBlocker
+
+    var body: some View {
+        if blocker.allowedSites.isEmpty {
+            Text("If a site breaks, use Tools › Allow Ads on This Site.")
+                .font(.caption).foregroundStyle(.secondary)
+        } else {
+            ForEach(blocker.allowedSites, id: \.self) { site in
+                LabeledContent("Ads allowed on \(site)") {
+                    Button("Block Again") {
+                        Task {
+                            let old = await blocker.setAllowed(site, false)
+                            state.applyContentBlocker(replacing: old)
+                        }
+                    }
+                }
             }
         }
     }
