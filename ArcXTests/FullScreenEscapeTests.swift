@@ -1,6 +1,7 @@
 import XCTest
 @testable import ArcX
 
+@MainActor
 final class FullScreenEscapeTests: XCTestCase {
     private func outcome(last: TimeInterval? = nil, now: TimeInterval = 10, window: Bool = true,
                          page: Bool = false, other: Bool = false) -> FullScreenEscape.Outcome {
