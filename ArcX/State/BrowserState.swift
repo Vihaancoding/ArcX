@@ -77,12 +77,14 @@ final class BrowserState: ObservableObject {
     private(set) var privateDataStore: WKWebsiteDataStore?
 
     /// The sidebar tab or favorite being dragged right now, recorded when the drag starts so
-    /// drops can resolve it without waiting on the pasteboard. Cleared on drop, or on the next
-    /// mouse-down / key-down if the drag was cancelled.
+    /// drops can resolve it without waiting on the pasteboard. Cleared on drop, once the mouse
+    /// button is released (a cancelled drag), or on the next mouse-down / key-down.
     @Published private(set) var draggingTabID: UUID?
     @Published private(set) var draggingFavoriteID: UUID?
     private(set) var dragStartedAt: Date?
     private var dragEndMonitor: Any?
+    /// Notices that the mouse button is up again after a drag that no drop target took.
+    private var dragEndWatch: Task<Void, Never>?
 
     let downloads = DownloadManager()
     let contentBlocker = ContentBlocker()
@@ -734,6 +736,8 @@ final class BrowserState: ObservableObject {
         let previousSplit = splitTab
         closePeek()
         if let previous, previous !== tab {
+            // The find bar searched the old tab: close it and clear that tab's highlight.
+            if findBarVisible { hideFindBar() }
             previous.lastActive = Date()
             captureSnapshot(of: previous)
         }
@@ -832,6 +836,8 @@ final class BrowserState: ObservableObject {
     func closeTab(_ tab: BrowserTab, reason: ClosedReason = .closed) {
         defer { screenTimeTracker.refresh() }
         guard let space = space(containing: tab) else { return }
+        // Closing the tab the find bar searches closes the find bar too (even with no tab left).
+        if space.selectedTabID == tab.id, space === currentSpace, findBarVisible { hideFindBar() }
         if tab.isPrivate {
             closePrivateTab(tab, in: space)
             return
@@ -1019,6 +1025,12 @@ final class BrowserState: ObservableObject {
         renamingTabID = tab.id
     }
 
+    /// Esc closes a Peek only when nothing in front of it wants Esc first: the command bar, the
+    /// find bar and the inline tab rename handle their own (menu shortcuts run before them).
+    var escapeClosesPeek: Bool {
+        peekTab != nil && !commandBarVisible && !findBarVisible && renamingTabID == nil
+    }
+
     func cancelRename() {
         renamingTabID = nil
     }
@@ -1179,12 +1191,35 @@ final class BrowserState: ObservableObject {
         draggingFavoriteID = nil
         draggingTabID = tab.id
         dragStartedAt = Date()
+        watchForDragEnd()
     }
 
     func beginDrag(favorite: Bookmark) {
         draggingTabID = nil
         draggingFavoriteID = favorite.id
         dragStartedAt = Date()
+        watchForDragEnd()
+    }
+
+    /// The drag session consumes its own mouse-up, and SwiftUI reports no "drag cancelled", so a
+    /// drag dropped nowhere would leave the Favorites drop zone and the Pinned hint up until the
+    /// next click. While a drag is recorded this checks, four times a second, whether the button
+    /// is up; two checks in a row (so a drop that is being delivered right now wins) end it.
+    private func watchForDragEnd() {
+        dragEndWatch?.cancel()
+        dragEndWatch = Task { @MainActor [weak self] in
+            var upChecks = 0
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(250))
+                guard !Task.isCancelled, let self else { return }
+                guard self.draggingTabID != nil || self.draggingFavoriteID != nil else { return }
+                upChecks = NSEvent.pressedMouseButtons & 1 == 0 ? upChecks + 1 : 0
+                if upChecks >= 2 {
+                    self.endDrag()
+                    return
+                }
+            }
+        }
     }
 
     /// Recent drag-and-drop events, kept only under `-ArcXUITest` so the UI test can report
@@ -1200,6 +1235,8 @@ final class BrowserState: ObservableObject {
     func endDrag() {
         if draggingTabID != nil || draggingFavoriteID != nil { logDropEvent("end drag") }
         guard draggingTabID != nil || draggingFavoriteID != nil || dragStartedAt != nil else { return }
+        dragEndWatch?.cancel()
+        dragEndWatch = nil
         draggingTabID = nil
         draggingFavoriteID = nil
         dragStartedAt = nil

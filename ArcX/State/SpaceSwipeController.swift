@@ -17,6 +17,20 @@ final class SpaceSwipeController: ObservableObject {
 
     /// Sidebar frame in window coordinates (top-left origin), reported by the sidebar view.
     var sidebarFrame: CGRect = .zero
+    /// Which sidebar view reported `sidebarFrame` (docked and overlay sidebars both report).
+    private var sidebarFrameOwner: UUID?
+
+    func reportSidebarFrame(_ frame: CGRect, owner: UUID) {
+        sidebarFrame = frame
+        sidebarFrameOwner = owner
+    }
+
+    /// A sidebar went away: forget the frame only if it was the last one to report it.
+    func clearSidebarFrame(owner: UUID) {
+        guard sidebarFrameOwner == owner else { return }
+        sidebarFrame = .zero
+        sidebarFrameOwner = nil
+    }
 
     /// Width of one space page: the neighbor space sits this far to the side while swiping.
     var pageWidth: CGFloat { max(sidebarFrame.width, 1) }

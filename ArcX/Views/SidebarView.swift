@@ -10,6 +10,8 @@ import AppKit
 struct SidebarView: View {
     @EnvironmentObject private var state: BrowserState
     @State private var height: CGFloat = 700
+    /// Identifies this sidebar's report of its frame to the swipe controller.
+    @State private var frameOwner = UUID()
 
     var body: some View {
         VStack(spacing: 0) {
@@ -36,10 +38,12 @@ struct SidebarView: View {
         .onGeometryChange(for: CGRect.self) { proxy in
             proxy.frame(in: .global)
         } action: { frame in
-            state.swipe.sidebarFrame = frame
+            state.swipe.reportSidebarFrame(frame, owner: frameOwner)
             height = frame.height
         }
-        .onDisappear { state.swipe.sidebarFrame = .zero }
+        // The docked and overlay sidebars can overlap while one replaces the other: only clear the
+        // frame if it is still the one this sidebar reported.
+        .onDisappear { state.swipe.clearSidebarFrame(owner: frameOwner) }
     }
 }
 
@@ -535,6 +539,9 @@ struct SiteControlsMenu: View {
             if let tab = state.selectedTab { SitePermissionsView(tab: tab) }
         }
         .holdsSidebarOpen("site-permissions", while: state.showingSitePermissions)
+        // The popover belongs to this sidebar; if the sidebar goes away (hidden, or the overlay
+        // closed) the request goes with it instead of reopening the popover later.
+        .onDisappear { state.showingSitePermissions = false }
     }
 }
 
@@ -1405,6 +1412,10 @@ private struct TabNameField: View {
             .onAppear {
                 text = tab.displayTitle
                 focused = true
+            }
+            // The row can go away mid-edit (sidebar hidden, window narrowed): keep what was typed.
+            .onDisappear {
+                if !cancelled && state.renamingTabID == tab.id { state.rename(tab, to: text) }
             }
             .accessibilityIdentifier("rename-tab-field")
     }

@@ -358,6 +358,8 @@ final class ExtensionHost: NSObject, WKWebExtensionControllerDelegate {
     weak var manager: ExtensionManager?
     private(set) var contexts: [UUID: WKWebExtensionContext] = [:]
     private var adapters: [UUID: ExtensionTabAdapter] = [:]
+    /// Watches the open action popup so the sidebar hold is released when it closes.
+    private var popupCloseObserver: NSObjectProtocol?
 
     var state: BrowserState? { manager?.state }
     var isActive: Bool { !contexts.isEmpty }
@@ -464,8 +466,30 @@ final class ExtensionHost: NSObject, WKWebExtensionControllerDelegate {
             let rect = NSRect(x: 120, y: content.bounds.maxY - 44, width: 1, height: 1)
             popover.show(relativeTo: rect, of: content, preferredEdge: .minY)
         }
+        if popover.isShown { holdSidebar(while: popover) }
         completionHandler(nil)
     }
+
+    /// The popup hangs from the sidebar toolbar. With the sidebar auto-hidden that is a hover
+    /// overlay, which would close (and detach the popup) as the pointer moves into the popup, so
+    /// the sidebar is held open until the popup closes. WebKit owns the popover's delegate, so this
+    /// listens for its close notification instead of replacing the delegate.
+    private func holdSidebar(while popover: NSPopover) {
+        if let popupCloseObserver { NotificationCenter.default.removeObserver(popupCloseObserver) }
+        state?.setSidebarHold(Self.popupHoldKey, true)
+        popupCloseObserver = NotificationCenter.default.addObserver(
+            forName: NSPopover.didCloseNotification, object: popover, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.releasePopupHold() }
+        }
+    }
+
+    private func releasePopupHold() {
+        if let popupCloseObserver { NotificationCenter.default.removeObserver(popupCloseObserver) }
+        popupCloseObserver = nil
+        state?.setSidebarHold(Self.popupHoldKey, false)
+    }
+
+    static let popupHoldKey = "extension-popup"
 
     func webExtensionController(_ controller: WKWebExtensionController,
                                 didUpdate action: WKWebExtension.Action,

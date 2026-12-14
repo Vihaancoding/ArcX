@@ -11,6 +11,10 @@ struct BrowserWindowView: View {
     @State private var peekHovering = false
     @State private var resizingSidebar = false
     @State private var menuTracking = false
+    /// Whether the sidebar is docked, kept outside the GeometryReader for the sheet logic.
+    @State private var sidebarDocked = true
+    /// The one window sheet showing now; see `pendingWindowSheets`.
+    @State private var shownSheet: WindowSheet?
     @AppStorage(DS.Sidebar.widthKey) private var preferredSidebarWidth = DS.Sidebar.defaultWidth
 
     var body: some View {
@@ -119,43 +123,7 @@ struct BrowserWindowView: View {
             // With the sidebar tucked away the traffic lights would sit on the page, so they
             // only show with the sidebar (docked or peeking), like Arc.
             .background(TrafficLights(visible: showsSidebar || peekingSidebar))
-            // Without a docked sidebar there's no tab row to anchor a popover to.
-            .sheet(isPresented: Binding(
-                get: { state.iconPickerTabID != nil && !showsSidebar },
-                set: { if !$0 { state.hideIconPicker() } }
-            )) {
-                if let tab = state.iconPickerTab {
-                    TabIconPicker(tab: tab)
-                        .environmentObject(state)
-                }
-            }
-            .sheet(isPresented: Binding(
-                get: { state.noteDraft != nil },
-                set: { if !$0 { state.noteDraft = nil } }
-            )) {
-                if let draft = state.noteDraft {
-                    NoteSheet(workspace: state.workspace, draft: draft)
-                        .environmentObject(state)
-                }
-            }
-            .sheet(isPresented: Binding(
-                get: { state.sessionNameDraft != nil },
-                set: { if !$0 { state.sessionNameDraft = nil } }
-            )) {
-                if let name = state.sessionNameDraft {
-                    SessionNameSheet(name: name)
-                        .environmentObject(state)
-                }
-            }
-            .sheet(isPresented: Binding(
-                get: { state.renamingTabID != nil && !showsSidebar },
-                set: { if !$0 { state.cancelRename() } }
-            )) {
-                if let tab = state.renamingTab {
-                    RenameTabSheet(tab: tab)
-                        .environmentObject(state)
-                }
-            }
+            .onChange(of: showsSidebar, initial: true) { _, docked in sidebarDocked = docked }
         }
         .background {
             WindowBackground()
@@ -164,8 +132,30 @@ struct BrowserWindowView: View {
         .ignoresSafeArea()
         .animation(DS.Motion.standard, value: peekingSidebar)
         .animation(DS.Motion.surface, value: state.commandBarVisible)
+        // Note, session name, Space editor, and (without a docked sidebar, which edits inline)
+        // the icon picker and tab rename. They hang off the window so they show at once even
+        // while the sidebar is hidden; one at a time, the next waiting for the current to close.
+        .sheet(item: Binding(
+            get: { shownSheet },
+            set: { newValue in
+                if newValue == nil, let closed = shownSheet {
+                    shownSheet = nil
+                    state.dismissWindowSheet(closed)
+                }
+                refreshShownSheet()
+            }
+        )) { sheet in
+            windowSheet(sheet)
+        }
+        .onChange(of: state.pendingWindowSheets(sidebarDocked: sidebarDocked), initial: true) {
+            refreshShownSheet()
+        }
         .onChange(of: state.sidebarVisible) {
             peekingSidebar = false
+        }
+        .onChange(of: peekingSidebar) {
+            // Hover tracking stops reporting once the overlay is gone, so forget it here.
+            if !peekingSidebar { peekHovering = false }
         }
         .onChange(of: resizingSidebar) {
             if !resizingSidebar && !peekHovering { peekingSidebar = false }
@@ -195,6 +185,44 @@ struct BrowserWindowView: View {
 }
 
 extension BrowserWindowView {
+    fileprivate func refreshShownSheet() {
+        let next = BrowserState.nextWindowSheet(showing: shownSheet,
+                                                pending: state.pendingWindowSheets(sidebarDocked: sidebarDocked))
+        if next != shownSheet { shownSheet = next }
+    }
+
+    @ViewBuilder
+    fileprivate func windowSheet(_ sheet: WindowSheet) -> some View {
+        switch sheet {
+        case .iconPicker:
+            if let tab = state.iconPickerTab {
+                TabIconPicker(tab: tab)
+                    .environmentObject(state)
+            }
+        case .note:
+            if let draft = state.noteDraft {
+                NoteSheet(workspace: state.workspace, draft: draft)
+                    .environmentObject(state)
+            }
+        case .sessionName:
+            if let name = state.sessionNameDraft {
+                SessionNameSheet(name: name)
+                    .environmentObject(state)
+            }
+        case .rename:
+            if let tab = state.renamingTab {
+                RenameTabSheet(tab: tab)
+                    .environmentObject(state)
+            }
+        case .space:
+            if let spaceSheet = state.spaceSheet {
+                SpaceEditorView(sheet: spaceSheet)
+                    .id(spaceSheet.id)
+                    .environmentObject(state)
+            }
+        }
+    }
+
     fileprivate var holdsOverlayOpen: Bool { menuTracking || state.libraryVisible || state.sidebarHeldOpen }
 
     /// After a menu or popover closes, the pointer may be anywhere. Give hover tracking a

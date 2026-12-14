@@ -76,13 +76,10 @@ struct SpaceBar: View {
         }
         .padding(.horizontal, DS.Sidebar.gap - 4)
         .padding(.vertical, DS.Sidebar.gap - 2)
-        .sheet(item: $state.spaceSheet) { sheet in
-            SpaceEditorView(sheet: sheet)
-                .environmentObject(state)
-        }
-        // With the sidebar auto-hidden it is only an overlay that closes when the pointer leaves it;
-        // without this the sheet (and so a half-edited color or name) disappeared with it.
-        .holdsSidebarOpen("space-editor", while: state.spaceSheet != nil || spaceToDelete != nil)
+        // The Space editor sheet lives on the window (BrowserWindowView), so it shows even with the
+        // sidebar hidden. This alert stays here: with the sidebar auto-hidden it is only an overlay
+        // that closes when the pointer leaves it, so it is held open while the alert is up.
+        .holdsSidebarOpen("space-delete", while: spaceToDelete != nil)
         .alert("Delete “\(spaceToDelete?.name ?? "")”?", isPresented: Binding(
             get: { spaceToDelete != nil },
             set: { if !$0 { spaceToDelete = nil } }
