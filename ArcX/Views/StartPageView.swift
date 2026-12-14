@@ -6,7 +6,25 @@ struct StartPageView: View {
     @State private var query = ""
     @FocusState private var focused: Bool
 
+    /// Fills the page when it is tall enough and scrolls when it is not (the window can be as
+    /// short as 480 pt), so the Recent list and destinations are never cut off.
     var body: some View {
+        GeometryReader { proxy in
+            ScrollView(.vertical, showsIndicators: false) {
+                page
+                    .frame(maxWidth: .infinity, minHeight: proxy.size.height)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+        }
+        .onAppear { focused = true }
+        // The Welcome Tour takes keyboard focus while it shows; hand it back when it closes,
+        // unless it closed by opening the command bar.
+        .onChange(of: state.onboardingVisible) { _, visible in
+            if !visible && !state.commandBarVisible { focused = true }
+        }
+    }
+
+    private var page: some View {
         VStack(spacing: 0) {
             Spacer(minLength: DS.Spacing.xxxl)
 
@@ -83,14 +101,7 @@ struct StartPageView: View {
             destinations
                 .padding(.bottom, DS.Spacing.xxxl)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .padding(.horizontal, DS.Spacing.xl)
-        .onAppear { focused = true }
-        // The Welcome Tour takes keyboard focus while it shows; hand it back when it closes,
-        // unless it closed by opening the command bar.
-        .onChange(of: state.onboardingVisible) { _, visible in
-            if !visible && !state.commandBarVisible { focused = true }
-        }
     }
 
     private var spaceChips: some View {

@@ -1,11 +1,40 @@
 import SwiftUI
 import AppKit
 
+/// How the summary panel fits beside the page. The window can be as narrow as 760 pt, which
+/// with a wide sidebar leaves well under 500 pt for the page: the panel narrows first, and when
+/// even a narrow panel would squeeze the page (or the two split panes) below their minimum, it
+/// floats over the page's trailing edge instead, so nothing is clipped and the window's minimum
+/// size never grows.
+enum ContentLayout {
+    /// The narrowest a split pane gets.
+    static let splitPaneMinWidth: CGFloat = 160
+    /// The narrowest the page gets with the summary panel beside it.
+    static let pageMinWidth: CGFloat = 200
+    static let summaryWidth: CGFloat = 300
+    static let summaryMinWidth: CGFloat = 200
+
+    struct Summary: Equatable {
+        var width: CGFloat
+        /// True: drawn over the page instead of beside it.
+        var floats: Bool
+    }
+
+    static func summary(available: CGFloat, split: Bool) -> Summary {
+        let page = split ? splitPaneMinWidth * 2 + 1 : pageMinWidth
+        let beside = min(summaryWidth, available - page - 0.5)
+        if beside >= summaryMinWidth { return Summary(width: beside, floats: false) }
+        return Summary(width: max(0, min(summaryWidth, available - DS.Spacing.xl * 2)), floats: true)
+    }
+}
+
 /// Rounded web content area. Shows one tab, or two tabs side by side in split view.
 struct MainContentView: View {
     @EnvironmentObject private var state: BrowserState
+    @State private var contentWidth: CGFloat = 1000
 
     var body: some View {
+        let summary = ContentLayout.summary(available: contentWidth, split: state.splitTab != nil)
         VStack(spacing: 0) {
             if state.findBarVisible {
                 FindBar()
@@ -18,12 +47,31 @@ struct MainContentView: View {
                 } else {
                     StartPageView()
                 }
-                if state.summaryPanelVisible {
+                if state.summaryPanelVisible && !summary.floats {
                     Rectangle().fill(DS.Palette.hairline).frame(width: 0.5)
                     SummaryPanel(summarizer: state.summarizer)
-                        .frame(width: 300)
+                        .frame(width: summary.width)
                         .transition(.move(edge: .trailing).combined(with: .opacity))
                 }
+            }
+            .overlay(alignment: .trailing) {
+                if state.summaryPanelVisible && summary.floats {
+                    SummaryPanel(summarizer: state.summarizer)
+                        .frame(width: summary.width)
+                        .clipShape(RoundedRectangle(cornerRadius: DS.Radius.panel, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: DS.Radius.panel, style: .continuous)
+                                .strokeBorder(DS.Palette.floatingEdge, lineWidth: DS.Border.hairline)
+                        )
+                        .shadow(color: DS.Palette.shadow, radius: 12, x: -2)
+                        .padding(DS.Spacing.xs)
+                        .transition(.move(edge: .trailing).combined(with: .opacity))
+                }
+            }
+            .onGeometryChange(for: CGFloat.self) { proxy in
+                proxy.size.width
+            } action: { width in
+                contentWidth = width
             }
             if let panel = state.devPanel, state.briefing.developerMode {
                 DeveloperPanel(diagnostics: state.diagnostics, selected: panel)
@@ -93,10 +141,10 @@ struct SplitContentView: View {
     var body: some View {
         HSplitView {
             TabPane(tab: primary, showsHeader: true)
-                .frame(minWidth: 280, maxWidth: .infinity)
+                .frame(minWidth: ContentLayout.splitPaneMinWidth, maxWidth: .infinity)
                 .id(primary.id)
             TabPane(tab: secondary, showsHeader: true)
-                .frame(minWidth: 280, maxWidth: .infinity)
+                .frame(minWidth: ContentLayout.splitPaneMinWidth, maxWidth: .infinity)
                 .id(secondary.id)
         }
     }
