@@ -5,15 +5,11 @@ name: ArcX DMG release
 #
 # Trigger it by pushing a version tag (e.g. `git tag v1.0.0 && git push origin v1.0.0`)
 # or manually from the Actions tab (workflow_dispatch) with a tag name.
-# Pushes to m14/** branches build the DMG as a downloadable workflow artifact only (a dry run
-# of the installer window); nothing is released unless a tag or a manual run asks for it.
 
 on:
   push:
     tags:
       - "v*"
-    branches:
-      - "m14/**"
   workflow_dispatch:
     inputs:
       tag:
@@ -33,15 +29,11 @@ jobs:
       - name: Work out version
         id: ver
         run: |
-          RELEASE=true
+          RELEASE=true  # every run of this workflow is a release run
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
             TAG="${{ inputs.tag }}"
-          elif [ "${{ github.ref_type }}" = "tag" ]; then
-            TAG="${GITHUB_REF_NAME}"
           else
-            # A branch push: build the installer to look at it, but release nothing.
-            TAG="v0.0.0"
-            RELEASE=false
+            TAG="${GITHUB_REF_NAME}"
           fi
           VERSION="${TAG#v}"
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
@@ -121,7 +113,7 @@ jobs:
           ls -laO "$MNT"
           test -d "$MNT/ArcX.app"
           test -L "$MNT/Applications"
-          if [ -f "$MNT/.DS_Store" ] && [ -d "$MNT/.background" ]; then
+          if [ -f "$MNT/.DS_Store" ] && [ -f "$MNT/.background.tiff" ]; then
             echo "Installer window layout and background are present."
           else
             echo "::warning::No window layout in this disk image (plain fallback?)"

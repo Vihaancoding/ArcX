@@ -3,3 +3,6 @@ DerivedData/
 *.xcodeproj/
 xcuserdata/
 .DS_Store
+__pycache__/
+*.pyc
+dmg/background.tiff
