@@ -35,6 +35,6 @@ drawn SVG icons, light-mode app at real 13 px proportions scaled up, app bleedin
 ## Audio
 Fully synthesised in `video-source/make_audio.py` (numpy, no samples, no third-party music, so nothing to license). 120 bpm, A minor (Am–F–C–G–Am).
 Sparse kick pulse and riser in the hook, beat drops as the app rises at 2.0 s, plucked arp + bass + hats, clap from 6 s, impact on the end card at 18.3 s.
-SFX are timed to the visuals: line-reveal whooshes, keycap ticks, typing ticks, a low thunk when the private tab locks in, pings on the three summary points,
+SFX are timed to the visuals: keycap ticks, typing ticks, a low thunk when the private tab locks in, pings on the three summary points,
 a chime on "Citation copied", blips on the imports finishing. Mastered to about -15 LUFS, true peak under -2 dB. Re-run with `python3 make_audio.py audio.wav`, then mux.
 You can drop a licensed/trending track in-app over the music bed if you prefer; the SFX stand on their own.

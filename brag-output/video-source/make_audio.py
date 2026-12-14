@@ -129,13 +129,7 @@ add(impact(), 18.3, 1.0)
 add(pad([57, 60, 64, 69], 1.9), 18.3, .22)
 
 # ---------- sound design cues (match index.html) ----------
-add(whoosh(.5, True), 0.02, .55)      # Arc?
-add(whoosh(.5, True), 0.38, .55)      # Dia?
-for i in range(3): add(whoosh(.45, True), 1.15 + i * .12, .4)     # Fast. Private. Actually Mac.
-add(whoosh(.7, False), 1.95, .8)      # app rises
-add(impact(.8), 2.0, .55)
-for tm in (2.5, 5.0, 7.6, 10.0, 13.4, 15.4, 16.9):
-    add(whoosh(.45, True), tm, .45); add(whoosh(.35, True), tm + .09, .3)
+add(impact(.8), 2.0, .55)      # app rises
 for tm in (5.2, 7.8, 10.3, 13.7):      # keycaps land
     for j in range(2 if tm == 5.2 else 3): add(tick(1700 + 250 * j), tm + .06 + .07 * j, .7, pan=-.2 + .2 * j)
 for tm in (3.5, 4.2): add(pop(420), tm, .45)       # space colour changes
@@ -145,14 +139,10 @@ for tm in (5.5, 5.78, 6.06): add(tick(2300), tm, .75)   # typing "res"
 for k, tm in enumerate((5.9, 6.02, 6.14, 6.26)): add(tick(1400 + 120 * k, .03), tm, .35)
 add(tick(1500), 6.8, .6); add(tick(1500), 7.2, .6)       # selection moves
 add(thunk(120), 7.9, .9)                            # private tab: heavy "locked"
-add(whoosh(.5, True), 10.4, .4)                     # summary slides in
 for k, tm in enumerate((11.0, 11.6, 12.2)): add(ping(81 + 3 * k), tm + .1, .7, pan=.15)
-add(whoosh(.4, False), 13.7, .35)
 add(tick(1800), 14.15, .8); add(tick(2000), 14.65, .8)   # chips cycle MLA → APA → Harvard
 add(ping(93, 1.0), 14.58, .9); add(ping(100, 1.0), 14.66, .6)  # "copied" chime
-add(whoosh(.4, True), 15.45, .35)
 add(ping(88, .5), 16.3, .7, pan=-.2); add(ping(95, .6), 16.6, .7, pan=.2)  # imports done
-add(whoosh(.55, False), 17.0, .7)                   # sidebar hides
 add(thunk(160, .18), 17.55, .6)                     # split opens
 add(riser(.8), 17.5, .7)
 for tm, g in ((18.65, .6), (18.8, .5), (18.95, .5)): add(tick(2600, .05), tm, g)
