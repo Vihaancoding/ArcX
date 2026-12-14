@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Privacy policy · Wren</title>
+<meta name="description" content="What Wren stores, what it sends and who it sends it to. Wren has no accounts and no analytics, and keeps your data on your Mac.">
+<link rel="icon" type="image/png" href="icon.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="site.css">
+<style>
+  .policy { max-width: 680px; margin: 0 auto; padding: var(--s-800) var(--s-300) var(--s-900); }
+  .policy h1 { margin-bottom: var(--s-100); text-wrap: balance; }
+  .policy h2 { margin-top: var(--s-600); margin-bottom: var(--s-100); text-wrap: balance; }
+  .policy h3 { margin-top: var(--s-300); margin-bottom: var(--s-50); }
+  .policy p, .policy li { color: var(--ink-2); text-wrap: pretty; }
+  .policy p { margin-top: var(--s-100); }
+  .policy ul { margin: var(--s-100) 0 0 var(--s-300); }
+  .policy li { margin-top: var(--s-75); }
+  .policy a { color: var(--accent-text); text-underline-offset: 3px; }
+  .policy .meta { color: var(--ink-3); }
+  .policy .tldr { margin-top: var(--s-400); padding: var(--s-300); border: 1px solid var(--line); border-radius: var(--r-2xl); background: var(--surface); }
+  .policy .tldr h2 { margin-top: 0; }
+  .policy .tldr ul { margin-top: var(--s-100); }
+  .policy-top { display: flex; align-items: center; justify-content: space-between; padding: var(--s-200) var(--s-300); max-width: 1120px; margin: 0 auto; }
+  .policy-top .brand { display: inline-flex; align-items: center; gap: var(--s-75); color: var(--ink); text-decoration: none; }
+  .policy-top a.back { color: var(--ink-2); text-decoration: none; }
+  .policy-top a:focus-visible, .policy a:focus-visible { outline: none; box-shadow: var(--focus); border-radius: var(--r); }
+</style>
+</head>
+<body>
+<a class="skip body-4" href="#main">Skip to content</a>
+<header class="policy-top">
+  <a class="brand title-3" href="index.html"><img src="icon.png" alt="" width="24" height="24">Wren</a>
+  <a class="back body-5" href="index.html">Back to the home page</a>
+</header>
+
+<main id="main" class="policy">
+  <h1 class="heading-2">Privacy policy</h1>
+  <p class="meta body-5">Effective 14 December 2026 · Applies to the Wren app for macOS and this website</p>
+
+  <div class="tldr">
+    <h2 class="heading-5">The short version</h2>
+    <ul class="body-3">
+      <li>Wren has no accounts, no analytics and no tracking. The people who make Wren do not receive your browsing, passwords, bookmarks or history.</li>
+      <li>Your data stays on your Mac, in the app's sandbox and in your Keychain.</li>
+      <li>Wren sends a request only when you open a page, add a feed, ask for a cloud summary, or when it checks GitHub for a new version. This page lists every one.</li>
+      <li>Page summaries run on your Mac by default. A cloud model is used only if you turn it on and add your own key.</li>
+    </ul>
+  </div>
+
+  <h2 class="heading-4">Who this covers</h2>
+  <p class="body-3">Wren is an independent, open source project, maintained on GitHub by Vihaancoding. This policy covers the Wren app and this website. It does not cover the websites you visit with Wren, or the services Wren connects to at your request, which have their own policies.</p>
+
+  <h2 class="heading-4">What stays on your Mac</h2>
+  <p class="body-3">Wren keeps these on your own computer and nowhere else:</p>
+  <ul class="body-3">
+    <li><strong>Your browsing setup:</strong> open tabs, Spaces, favorites, bookmarks, history, the archive of closed tabs, notes, your reading queue and your settings. These are plain files in the app's folder at <code>~/Library/Containers/local.wren.browser</code>.</li>
+    <li><strong>Website data:</strong> cookies, cached files and site storage, kept by WebKit separately for each Space's profile.</li>
+    <li><strong>Passwords you choose to save:</strong> in your login Keychain, only if you leave password saving on.</li>
+    <li><strong>Your Summaries key:</strong> if you add a cloud key, it is stored in your Keychain.</li>
+    <li><strong>Screen Time and Focus:</strong> the time you spend on sites and your limits, counted on your Mac and never sent anywhere.</li>
+    <li><strong>Site permissions:</strong> the camera, microphone and location choices you make for each site.</li>
+  </ul>
+  <p class="body-3"><strong>Private tabs</strong> use a store that is kept in memory only. They are left out of saved sessions, history, favorites, notes, the reading queue, recents and the downloads list.</p>
+  <p class="body-3">To remove everything Wren has stored, quit Wren, delete the app, and delete the folder above. Passwords and keys that Wren saved can be removed in the Keychain Access app.</p>
+
+  <h2 class="heading-4">What Wren sends, and to whom</h2>
+  <p class="body-3">Apart from loading pages, Wren makes only these requests. None of them goes to a server run by the Wren project.</p>
+
+  <h3 class="title-2">Pages you open</h3>
+  <p class="body-3">Wren is a browser, so when you visit a site, that site receives the usual request details, such as your IP address and browser type, and can set cookies. Wren also loads each site's icon from the address the site gives for it. What the site does with this is covered by its own policy. When you search from the command bar, your search goes to the search engine you picked in Settings: Google, DuckDuckGo, Bing or Ecosia.</p>
+
+  <h3 class="title-2">Update checks</h3>
+  <p class="body-3">A few seconds after Wren opens, and at most once a day, it asks GitHub (<code>api.github.com</code>) whether a newer version exists. The request names the app as "Wren" and carries no cookies and no account. GitHub sees your IP address, as any website would. If you choose Download, the installer comes from GitHub and is saved to your Downloads folder. You can also check by hand with Check for Updates.</p>
+
+  <h3 class="title-2">Feeds you add</h3>
+  <p class="body-3">If you add RSS or Atom feeds to the briefing, Wren fetches those addresses when the briefing opens, and not more often than every thirty minutes. These requests carry no cookies and nothing about your browsing.</p>
+
+  <h3 class="title-2">Summarise this page</h3>
+  <p class="body-3">Nothing is sent until you ask for a summary of a page.</p>
+  <ul class="body-3">
+    <li><strong>Local, the default:</strong> the page text goes to Ollama, running on your own Mac (<code>127.0.0.1</code>). It does not leave your computer. If you point Wren at an Ollama server on another machine, the page text goes to that machine, and Wren warns you.</li>
+    <li><strong>Cloud, off unless you turn it on:</strong> if you add your own Anthropic key, Wren sends the page's title, its address and up to 12,000 characters of its text to Anthropic (<code>api.anthropic.com</code>), along with your key. Anthropic's terms and privacy policy then apply to that request.</li>
+    <li>Summaries are kept on your Mac so that asking again for the same page does not repeat the request.</li>
+  </ul>
+
+  <h3 class="title-2">Importing and citations</h3>
+  <p class="body-3">Importing from Arc or Dia reads files in the folder you choose, on your Mac. If you ask to bring in passwords or cookies, macOS asks for permission to use the other browser's Keychain item. Nothing is uploaded. Copying a citation works entirely on your Mac.</p>
+
+  <h3 class="title-2">Extensions</h3>
+  <p class="body-3">If you install a web extension, it can see and send what its permissions allow. That is between you and the extension's author.</p>
+
+  <h2 class="heading-4">What the Wren project receives</h2>
+  <p class="body-3">Nothing from the app. Wren has no servers, accounts or analytics, and does not know who uses it. The project can see what GitHub shows every owner: download counts, and the issues and comments people post publicly.</p>
+  <p class="body-3">We do not sell or share your data. We do not have it.</p>
+
+  <h2 class="heading-4">This website</h2>
+  <p class="body-3">This site is hosted on GitHub Pages, so GitHub may log requests to it, such as your IP address, under GitHub's own privacy statement. The site loads the Geist typeface from Google Fonts, so Google receives your IP address and browser details when a page loads. The site sets no cookies of its own and uses no analytics.</p>
+
+  <h2 class="heading-4">Your choices</h2>
+  <ul class="body-3">
+    <li>Turn off password saving, cloud summaries, update checks and the briefing's feeds in Settings.</li>
+    <li>Use a private tab when you do not want a visit saved.</li>
+    <li>Delete your data at any time, as described above.</li>
+    <li>If privacy law where you live gives you rights to see, correct or delete personal data, the project holds none about you from the app. If you think it does, open an issue on GitHub and we will answer.</li>
+  </ul>
+
+  <h2 class="heading-4">Security</h2>
+  <p class="body-3">Wren runs in the macOS App Sandbox. Saved passwords and keys sit in your Keychain. Update downloads are checked against a SHA 256 checksum published with each release. Wren is not yet notarized by Apple, so macOS asks you to approve the first launch. No software is perfectly secure, and Wren cannot promise it is.</p>
+
+  <h2 class="heading-4">Children</h2>
+  <p class="body-3">Wren is a general purpose browser and is not directed at children. It collects no personal information from anyone.</p>
+
+  <h2 class="heading-4">Changes to this policy</h2>
+  <p class="body-3">If Wren starts to handle data in a new way, this page changes first and the effective date at the top is updated. Every earlier version is in the project's history on GitHub.</p>
+
+  <h2 class="heading-4">Contact</h2>
+  <p class="body-3">Questions about privacy go in an issue at <a href="https://github.com/Vihaancoding/Wren/issues">github.com/Vihaancoding/Wren/issues</a>. Please do not post anything private there.</p>
+</main>
+</body>
+</html>

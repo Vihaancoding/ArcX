@@ -177,8 +177,8 @@ if a site doesn't work.
 set daily or per-site limits, and start a Focus session that blocks distracting sites. All of this stays on your Mac.
 
 **Updates:** once a day, a few seconds after it opens, Wren asks GitHub (api.github.com) whether a newer
-version has been released. It sends no personal information, and this is the only request Wren makes
-on its own. If there is one, a small card in the corner offers *Download*, *Later* or *Skip This Version*.
+version has been released. It sends no personal information, and apart from the pages you open and the feeds you add, this is
+the only request Wren makes on its own. The full policy is in [privacy.html](privacy.html). If there is one, a small card in the corner offers *Download*, *Later* or *Skip This Version*.
 *Download* saves the disk image to your Downloads folder, checks it against its published checksum and
 opens it: quit Wren, then drag the new Wren to Applications and replace the old one. Because Wren isn't
 notarized, macOS may ask you to allow it again under **System Settings › Privacy & Security › Open Anyway**.

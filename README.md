@@ -61,7 +61,7 @@ Wren looks for a newer release on GitHub Releases. It asks
 * **Privacy.** Wren contacts GitHub (api.github.com) to look for a newer version. It sends no personal
   information: the request carries only `User-Agent: Wren` and an `Accept` header, no cookies and no
   identifiers. This is the one network request Wren makes on its own; everything else is a page you
-  open, a feed you add or a feature you turn on.
+  open, a feed you add or a feature you turn on. The full policy is in [docs/privacy.html](docs/privacy.html).
 * **Turning it off.** Settings › General › Updates › *Check for updates automatically*. Manual checks
   still work.
 * **What happens.** A small card in the corner says "Wren 1.0.2 is available" with the first lines of
