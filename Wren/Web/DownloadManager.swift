@@ -47,24 +47,39 @@ final class DownloadItem: ObservableObject, Identifiable {
 @MainActor
 final class DownloadManager: NSObject, ObservableObject, WKDownloadDelegate {
     @Published private(set) var items: [DownloadItem] = []
+    /// Bumped when a download starts / finishes successfully. The Library button watches these to
+    /// play its drop-in and check animations.
+    @Published private(set) var startedCount = 0
+    @Published private(set) var finishedCount = 0
+    /// Average progress (0...1) of the downloads that are running, for the ring on the button.
+    @Published private(set) var overallFraction: Double = 0
     weak var state: BrowserState?
 
     var hasActiveDownloads: Bool { items.contains { $0.isActive } }
+
+    private func refreshOverall() {
+        let active = items.filter { $0.isActive }
+        let value = active.isEmpty ? 0 : active.map(\.fraction).reduce(0, +) / Double(active.count)
+        if abs(value - overallFraction) > 0.005 || active.isEmpty { overallFraction = value }
+    }
 
     func begin(_ download: WKDownload, tab: BrowserTab?) {
         download.delegate = self
         let item = DownloadItem(download: download, tab: tab)
         tab?.activeDownloads += 1
-        item.progressObservation = download.progress.observe(\.fractionCompleted, options: [.new]) { [weak item] progress, _ in
+        item.progressObservation = download.progress.observe(\.fractionCompleted, options: [.new]) { [weak item, weak self] progress, _ in
             let fraction = progress.fractionCompleted
             Task { @MainActor in
                 guard let item else { return }
                 if fraction - item.fraction >= 0.01 || fraction >= 1 {
                     item.fraction = fraction
+                    self?.refreshOverall()
                 }
             }
         }
         items.insert(item, at: 0)
+        startedCount += 1
+        refreshOverall()
     }
 
     func cancel(_ item: DownloadItem) {
@@ -104,6 +119,7 @@ final class DownloadManager: NSObject, ObservableObject, WKDownloadDelegate {
             if let tab = item.tab { tab.activeDownloads = max(0, tab.activeDownloads - 1) }
         }
         if item.forgetWhenDone { items.removeAll { $0 === item } }
+        refreshOverall()
     }
 
     // MARK: WKDownloadDelegate
@@ -126,6 +142,7 @@ final class DownloadManager: NSObject, ObservableObject, WKDownloadDelegate {
         item.fraction = 1
         item.status = .finished
         finish(item)
+        finishedCount += 1
     }
 
     func download(_ download: WKDownload, didFailWithError error: Error, resumeData: Data?) {

@@ -30,20 +30,56 @@ struct LibraryButton: View {
     @EnvironmentObject private var state: BrowserState
     @EnvironmentObject private var downloads: DownloadManager
     let anchor: LibraryAnchor
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var dropIcon = false
+    @State private var showCheck = false
+    @State private var bounce = false
+    @State private var dropToken = 0
+    @State private var checkToken = 0
 
     var body: some View {
         ToolbarIconButton(systemName: "archivebox", help: "Archive and Downloads") {
             state.libraryAnchor = state.libraryAnchor == anchor ? nil : anchor
         }
-        .overlay(alignment: .topTrailing) {
+        .scaleEffect(bounce ? 0.86 : 1)
+        .overlay {
+            // Progress ring around the button while something downloads.
             if downloads.hasActiveDownloads {
                 Circle()
-                    .fill(Color.accentColor)
-                    .frame(width: 6, height: 6)
-                    .offset(x: -4, y: 4)
+                    .trim(from: 0, to: max(0.05, downloads.overallFraction))
+                    .stroke(Color.accentColor, style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+                    .padding(2)
+                    .animation(.linear(duration: 0.25), value: downloads.overallFraction)
+                    .transition(.opacity)
                     .allowsHitTesting(false)
             }
         }
+        .overlay {
+            // A file drops into the button when a download starts.
+            if dropIcon {
+                Image(systemName: "arrow.down.doc.fill")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(Color.accentColor)
+                    .transition(.asymmetric(
+                        insertion: .offset(y: -26).combined(with: .opacity),
+                        removal: .scale(scale: 0.3).combined(with: .opacity)))
+                    .allowsHitTesting(false)
+            }
+        }
+        .overlay {
+            // A check pops when a download finishes.
+            if showCheck {
+                Image(systemName: "checkmark.circle.fill")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(.green, Color(nsColor: .windowBackgroundColor))
+                    .transition(.scale(scale: 0.3).combined(with: .opacity))
+                    .allowsHitTesting(false)
+            }
+        }
+        .animation(.easeOut(duration: 0.2), value: downloads.hasActiveDownloads)
+        .onChange(of: downloads.startedCount) { _, _ in playDrop() }
+        .onChange(of: downloads.finishedCount) { _, _ in playCheck() }
         .popover(isPresented: Binding(
             get: { state.libraryAnchor == anchor },
             set: { if !$0 && state.libraryAnchor == anchor { state.libraryAnchor = nil } }
@@ -53,6 +89,35 @@ struct LibraryButton: View {
                 .environmentObject(downloads)
         }
         .accessibilityIdentifier("library-button")
+    }
+
+    /// Download started: the file icon drops in, then the button gives a small bounce.
+    private func playDrop() {
+        guard !reduceMotion else { return }
+        dropToken += 1
+        let token = dropToken
+        withAnimation(.easeIn(duration: 0.4)) { dropIcon = true }
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 400_000_000)
+            guard token == dropToken else { return }
+            withAnimation(.easeOut(duration: 0.15)) { dropIcon = false }
+            withAnimation(.spring(response: 0.2, dampingFraction: 0.5)) { bounce = true }
+            try? await Task.sleep(nanoseconds: 120_000_000)
+            withAnimation(.spring(response: 0.3, dampingFraction: 0.55)) { bounce = false }
+        }
+    }
+
+    /// Download finished: a green check pops over the button for a moment.
+    private func playCheck() {
+        guard !reduceMotion else { return }
+        checkToken += 1
+        let token = checkToken
+        withAnimation(.spring(response: 0.3, dampingFraction: 0.6)) { showCheck = true }
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 1_100_000_000)
+            guard token == checkToken else { return }
+            withAnimation(.easeOut(duration: 0.2)) { showCheck = false }
+        }
     }
 }
 
