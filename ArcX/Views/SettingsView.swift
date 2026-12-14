@@ -22,6 +22,8 @@ struct SettingsView: View {
                 .tabItem { Label("Focus", systemImage: "scope") }
             BriefingSettingsView()
                 .tabItem { Label("Briefing", systemImage: "sun.horizon") }
+            SummarySettingsView()
+                .tabItem { Label("Summaries", systemImage: "list.bullet.rectangle") }
             DeveloperSettingsView()
                 .tabItem { Label("Developer", systemImage: "hammer") }
         }

@@ -12,10 +12,18 @@ struct MainContentView: View {
                     .transition(.move(edge: .top).combined(with: .opacity))
                 Rectangle().fill(DS.Palette.hairline).frame(height: 0.5)
             }
-            if let space = state.currentSpace {
-                SpaceContent(space: space)
-            } else {
-                StartPageView()
+            HStack(spacing: 0) {
+                if let space = state.currentSpace {
+                    SpaceContent(space: space)
+                } else {
+                    StartPageView()
+                }
+                if state.summaryPanelVisible {
+                    Rectangle().fill(DS.Palette.hairline).frame(width: 0.5)
+                    SummaryPanel(summarizer: state.summarizer)
+                        .frame(width: 300)
+                        .transition(.move(edge: .trailing).combined(with: .opacity))
+                }
             }
             if let panel = state.devPanel, state.briefing.developerMode {
                 DeveloperPanel(diagnostics: state.diagnostics, selected: panel)

@@ -437,6 +437,9 @@ struct CommandBarView: View {
         add("Add Note to This Page…", "note.text.badge.plus", nil, keywords: "annotate annotation comment memo", enabled: tab?.url != nil) {
             state.beginNote()
         }
+        add("Summarise This Page", "list.bullet.rectangle", "⌥⌘S", keywords: "summary summarize tldr key points ollama llama", enabled: tab?.url != nil) {
+            state.summarizeCurrentPage()
+        }
         add("Search Open Tabs…", "rectangle.stack", "⇧⌘A", keywords: "find tab across spaces switch") { state.showTabSearch() }
         add("Close Duplicate Tabs…", "square.on.square.dashed", nil, keywords: "duplicates same tidy dedupe",
             enabled: !state.duplicateTabGroups().isEmpty) {

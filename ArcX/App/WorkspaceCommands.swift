@@ -19,6 +19,10 @@ struct WorkspaceCommands: Commands {
             Button("Save Page to Reading Queue") { state.saveCurrentPageToReadingQueue() }
                 .disabled(state.selectedTab?.url == nil)
             Divider()
+            Button("Summarise This Page") { state.toggleSummaryPanel() }
+                .keyboardShortcut("s", modifiers: [.command, .option])
+                .disabled(state.selectedTab?.url == nil && !state.summaryPanelVisible)
+            Divider()
             Button("Search Open Tabs…") { state.showTabSearch() }
                 .keyboardShortcut("a", modifiers: [.command, .shift])
             Button("Close Duplicate Tabs…") { state.confirmCloseDuplicates() }

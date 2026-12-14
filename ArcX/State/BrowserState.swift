@@ -117,6 +117,11 @@ final class BrowserState: ObservableObject {
     let agenda = DayAgenda()
     let diagnostics = NavigationDiagnostics()
     @Published var briefingVisible = false
+    /// Summarise This Page (see `BrowserState+Summary.swift`). The key lives in the Keychain, except in UI tests.
+    let summarizer = PageSummarizer(
+        settings: SummarySettings(defaults: BrowserState.preferences),
+        keyStore: UITestSupport.isActive ? InMemorySummaryKeyStore() : KeychainSummaryKeyStore())
+    @Published var summaryPanelVisible = false
     @Published var devPanel: DevPanelTab?
     @Published var viewport: ViewportSize?
     @Published var noteDraft: NoteDraft?
@@ -239,6 +244,14 @@ final class BrowserState: ObservableObject {
     func releasePrivateStoreIfUnused() {
         guard privateTabs.isEmpty, peekTab?.isPrivate != true else { return }
         privateDataStore = nil
+        forgetPrivateSummary()
+    }
+
+    /// A summary of a private page is not kept once the last private tab is gone.
+    func forgetPrivateSummary() {
+        guard summarizer.pageIsPrivate else { return }
+        summarizer.reset()
+        summaryPanelVisible = false
     }
 
     /// The profile whose storage the tab uses: its space's.
@@ -908,6 +921,7 @@ final class BrowserState: ObservableObject {
             }
         }
         privateDataStore = nil
+        forgetPrivateSummary()
     }
 
     /// Frees a pinned tab's web view but keeps it pinned (Arc's ⌘W on a pinned tab). Like Arc,

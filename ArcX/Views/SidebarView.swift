@@ -492,6 +492,8 @@ struct SiteControlsMenu: View {
                 .disabled(state.selectedTab?.url == nil)
             Button { state.beginNote() } label: { Label("Add Note to This Page…", systemImage: "note.text.badge.plus") }
                 .disabled(PageIdentity.key(state.selectedTab?.url) == nil)
+            Button { state.summarizeCurrentPage() } label: { Label("Summarise This Page", systemImage: "list.bullet.rectangle") }
+                .disabled(state.selectedTab?.url == nil)
             if state.briefing.developerMode {
                 Menu {
                     ForEach(DevAction.allCases, id: \.rawValue) { action in

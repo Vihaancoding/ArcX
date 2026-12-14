@@ -44,6 +44,48 @@ enum KeychainStore {
         return data
     }
 
+    /// A generic password ArcX owns itself (for example the Summaries API key), by service and account.
+    static func genericPassword(service: String, account: String) -> Data? {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: account,
+            kSecReturnData as String: true,
+            kSecMatchLimit as String: kSecMatchLimitOne
+        ]
+        var result: AnyObject?
+        guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess else { return nil }
+        return result as? Data
+    }
+
+    static func saveGenericPassword(service: String, account: String, data: Data) throws {
+        let base: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: account
+        ]
+        var attributes = base
+        attributes[kSecValueData as String] = data
+        attributes[kSecAttrLabel as String] = "ArcX Summaries"
+        let status = SecItemAdd(attributes as CFDictionary, nil)
+        if status == errSecDuplicateItem {
+            let update: [String: Any] = [kSecValueData as String: data]
+            let updateStatus = SecItemUpdate(base as CFDictionary, update as CFDictionary)
+            guard updateStatus == errSecSuccess else { throw KeychainError.status(updateStatus) }
+        } else if status != errSecSuccess {
+            throw KeychainError.status(status)
+        }
+    }
+
+    static func deleteGenericPassword(service: String, account: String) {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: account
+        ]
+        SecItemDelete(query as CFDictionary)
+    }
+
     static func savePassword(server: String, account: String, password: Data, secure: Bool,
                              description: String = importedDescription) throws {
         let protocolValue = secure ? kSecAttrProtocolHTTPS : kSecAttrProtocolHTTP
