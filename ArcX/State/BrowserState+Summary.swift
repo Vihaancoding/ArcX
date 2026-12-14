@@ -61,6 +61,10 @@ extension BrowserState {
 
     /// Saves the points as a note on the page, in the same notes as Add Note to This Page.
     func saveSummaryAsNote() {
+        guard !summarizer.pageIsPrivate else {
+            showNotice(Self.privateSaveNotice)
+            return
+        }
         guard let text = summaryPlainText, let page = summarizer.page, PageIdentity.key(page.url) != nil else {
             showNotice("Notes attach to web pages")
             return

@@ -552,7 +552,8 @@ private struct FavoritesSection: View {
     let maxHeight: CGFloat
 
     var body: some View {
-        let draggingTab = state.draggingTabID != nil
+        // A private tab can't become a favorite, so dragging one shows no drop zone or outline.
+        let draggingTab = state.draggingTabID != nil && !state.draggingPrivateTab
         VStack(spacing: 0) {
             if !space.favorites.isEmpty {
                 FavoritesGrid(space: space, maxHeight: maxHeight, showsDropOutline: draggingTab)
@@ -640,7 +641,7 @@ private struct FavoritesGrid: View {
             }
         }
         .contentShape(Rectangle())
-        .sidebarDrop("favorites-grid", isTargeted: $targeted) { item in
+        .sidebarDrop("favorites-grid", isTargeted: $targeted, rejectsPrivateTabs: true) { item in
             TabDrag.addToFavorites(item, state: state, space: space, before: nil)
         }
         .animation(DS.Motion.hover, value: targeted)
@@ -675,7 +676,7 @@ private struct FavoritesDropZone: View {
                               style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
         )
         .contentShape(Rectangle())
-        .sidebarDrop("favorites-drop-zone", isTargeted: $targeted) { item in
+        .sidebarDrop("favorites-drop-zone", isTargeted: $targeted, rejectsPrivateTabs: true) { item in
             TabDrag.addToFavorites(item, state: state, space: space, before: nil)
         }
         .animation(DS.Motion.hover, value: targeted)
@@ -755,7 +756,7 @@ private struct FavoriteTile: View {
                 DragPreview(title: favorite.title, faviconURL: nil, pageURL: favorite.url,
                             customIcon: favorite.customIcon, customIconColor: favorite.customIconColor)
             }
-            .sidebarDrop("favorite-tile", isTargeted: $dropTargeted) { item in
+            .sidebarDrop("favorite-tile", isTargeted: $dropTargeted, rejectsPrivateTabs: true) { item in
                 TabDrag.addToFavorites(item, state: state, space: space, before: favorite)
             }
             .help(favorite.title)

@@ -144,10 +144,12 @@ enum TabDrag {
 
 extension View {
     /// Accepts sidebar tabs, favorites, links and URL text.
-    /// `name` only labels the target in the UI-test drop log.
-    func sidebarDrop(_ name: String, isTargeted: Binding<Bool>?,
+    /// `name` only labels the target in the UI-test drop log. `rejectsPrivateTabs` makes the
+    /// target ignore (and not highlight for) a private tab, as Favorites must: they are saved.
+    func sidebarDrop(_ name: String, isTargeted: Binding<Bool>?, rejectsPrivateTabs: Bool = false,
                      perform: @escaping @MainActor (SidebarDropItem) -> Void) -> some View {
-        modifier(SidebarDropModifier(name: name, isTargeted: isTargeted, perform: perform))
+        modifier(SidebarDropModifier(name: name, isTargeted: isTargeted, rejectsPrivateTabs: rejectsPrivateTabs,
+                                     perform: perform))
     }
 }
 
@@ -155,11 +157,13 @@ private struct SidebarDropModifier: ViewModifier {
     @EnvironmentObject private var state: BrowserState
     let name: String
     let isTargeted: Binding<Bool>?
+    let rejectsPrivateTabs: Bool
     let perform: @MainActor (SidebarDropItem) -> Void
 
     func body(content: Content) -> some View {
         content.onDrop(of: TabDrag.dropTypes,
-                       delegate: SidebarDropDelegate(name: name, state: state, isTargeted: isTargeted, perform: perform))
+                       delegate: SidebarDropDelegate(name: name, state: state, isTargeted: isTargeted,
+                                                     rejectsPrivateTabs: rejectsPrivateTabs, perform: perform))
     }
 }
 
@@ -170,16 +174,21 @@ private struct SidebarDropDelegate: DropDelegate {
     let name: String
     let state: BrowserState
     let isTargeted: Binding<Bool>?
+    let rejectsPrivateTabs: Bool
     let perform: @MainActor (SidebarDropItem) -> Void
 
+    /// A private tab dragged over a target that must not take one.
+    private var refused: Bool { rejectsPrivateTabs && state.draggingPrivateTab }
+
     func validateDrop(info: DropInfo) -> Bool {
-        let valid = info.hasItemsConforming(to: TabDrag.dropTypes)
+        let valid = !refused && info.hasItemsConforming(to: TabDrag.dropTypes)
         state.logDropEvent("\(name) validate \(valid)")
         return valid
     }
 
     func dropEntered(info: DropInfo) {
         state.logDropEvent("\(name) entered")
+        guard !refused else { return }
         isTargeted?.wrappedValue = true
     }
 
@@ -189,6 +198,7 @@ private struct SidebarDropDelegate: DropDelegate {
     }
 
     func dropUpdated(info: DropInfo) -> DropProposal? {
+        if refused { return DropProposal(operation: .forbidden) }
         let internalDrag = state.draggingTabID != nil || state.draggingFavoriteID != nil
         state.logDropEvent("\(name) updated \(internalDrag ? "move" : "copy")")
         return DropProposal(operation: internalDrag ? .move : .copy)
@@ -196,6 +206,10 @@ private struct SidebarDropDelegate: DropDelegate {
 
     func performDrop(info: DropInfo) -> Bool {
         isTargeted?.wrappedValue = false
+        guard !refused else {
+            state.endDrag()
+            return false
+        }
         let accepted = TabDrag.resolve(info.itemProviders(for: TabDrag.dropTypes), state: state, perform: perform)
         state.logDropEvent("\(name) perform \(accepted)")
         return accepted

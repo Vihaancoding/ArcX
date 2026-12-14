@@ -127,6 +127,10 @@ extension BrowserState {
 
     // MARK: Reading queue and capture
 
+    /// Shown instead of saving when the page is in a private tab: notes, the reading queue,
+    /// captures and saved sessions are written to disk, and nothing about a private tab is.
+    static let privateSaveNotice = "Private tabs can't be saved to notes or the reading queue"
+
     @discardableResult
     func saveToReadingQueue(_ url: URL, title: String) -> Bool {
         guard let item = workspace.addReading(url: url, title: title, profileID: currentProfileID) else {
@@ -142,18 +146,29 @@ extension BrowserState {
             showNotice("There is no page to save")
             return
         }
+        guard !tab.isPrivate else {
+            showNotice(Self.privateSaveNotice)
+            return
+        }
         saveToReadingQueue(url, title: tab.displayTitle)
     }
 
     /// Quick Capture: `kind` and text in, saved, one line of confirmation.
     func quickCapture(_ kind: CaptureItem.Kind, text: String) {
         var link: URL?
+        // A private tab's address and title are never captured; a typed link keeps its own text.
+        let onPrivateTab = selectedTab?.isPrivate == true
         if kind == .link {
             let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
             link = URLParser.url(from: trimmed).flatMap { PageIdentity.key($0) != nil ? $0 : nil }
+            if link == nil, trimmed.isEmpty, onPrivateTab {
+                showNotice(Self.privateSaveNotice)
+                return
+            }
             if link == nil, let page = selectedTab?.url, trimmed.isEmpty { link = page }
         }
-        if let item = workspace.capture(kind, text: kind == .link ? (selectedTab?.displayTitle ?? text) : text,
+        let linkTitle = onPrivateTab ? text : (selectedTab?.displayTitle ?? text)
+        if let item = workspace.capture(kind, text: kind == .link ? linkTitle : text,
                                         url: link, profileID: currentProfileID) {
             if kind == .link, let url = item.url { workspace.addReading(url: url, title: item.text, profileID: currentProfileID) }
             showNotice("Captured \(kind.label.lowercased())")
@@ -165,6 +180,10 @@ extension BrowserState {
     func capturePage() {
         guard let tab = selectedTab, let url = tab.url, PageIdentity.key(url) != nil else {
             showNotice("There is no page to capture")
+            return
+        }
+        guard !tab.isPrivate else {
+            showNotice(Self.privateSaveNotice)
             return
         }
         workspace.capture(.link, text: tab.displayTitle, url: url, profileID: currentProfileID)
@@ -188,6 +207,10 @@ extension BrowserState {
             showNotice("Notes attach to web pages")
             return
         }
+        guard !tab.isPrivate else {
+            showNotice(Self.privateSaveNotice)
+            return
+        }
         hideBriefing()
         noteDraft = NoteDraft(url: url, pageTitle: tab.displayTitle)
     }
@@ -205,11 +228,11 @@ extension BrowserState {
 
     // MARK: Saved sessions
 
-    /// Saves the tabs of the current Space (pinned and Today) under a name.
+    /// Saves the tabs of the current Space (pinned and Today) under a name. Private tabs are left out.
     @discardableResult
     func saveSession(named name: String) -> Bool {
         guard let space = currentSpace else { return false }
-        let entries = space.allTabs.compactMap { tab -> SavedSession.Entry? in
+        let entries = (space.pinnedTabs + space.tabs).compactMap { tab -> SavedSession.Entry? in
             guard let url = tab.url, PageIdentity.key(url) != nil else { return nil }
             return SavedSession.Entry(url: url, title: tab.displayTitle, spaceName: space.name, spaceID: space.id, pinned: tab.isPinned)
         }

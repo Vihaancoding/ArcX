@@ -250,6 +250,7 @@ final class BrowserState: ObservableObject {
         guard privateTabs.isEmpty, peekTab?.isPrivate != true else { return }
         privateDataStore = nil
         forgetPrivateSummary()
+        downloads.forgetPrivateDownloads()
     }
 
     /// A summary of a private page is not kept once the last private tab is gone.
@@ -928,6 +929,7 @@ final class BrowserState: ObservableObject {
         }
         privateDataStore = nil
         forgetPrivateSummary()
+        downloads.forgetPrivateDownloads()
     }
 
     /// Frees a pinned tab's web view but keeps it pinned (Arc's ⌘W on a pinned tab). Like Arc,
@@ -1214,6 +1216,12 @@ final class BrowserState: ObservableObject {
         return tab(withID: id)
     }
 
+    /// True while the tab being dragged is a private one (Favorites refuse it).
+    var draggingPrivateTab: Bool {
+        guard let id = draggingTabID else { return false }
+        return tab(withID: id)?.isPrivate == true
+    }
+
     var draggedFavorite: Bookmark? {
         guard dragIsFresh, let id = draggingFavoriteID else { return nil }
         return favorite(withID: id)
@@ -1255,8 +1263,9 @@ final class BrowserState: ObservableObject {
 
     /// Adds the tab's page as a favorite of the current space at `index` (nil = end). The tab
     /// stays open. If the page already is one of the space's favorites, it moves to `index` instead.
+    /// A private tab's page is never made a favorite: favorites are saved with the session.
     func addToFavorites(_ tab: BrowserTab, at index: Int?, in target: Space? = nil) {
-        guard let url = tab.url else { return }
+        guard !tab.isPrivate, let url = tab.url else { return }
         addFavorite(Bookmark(title: tab.displayTitle, url: url,
                              customIcon: tab.customIcon, customIconColor: tab.customIconColor), at: index, in: target)
     }

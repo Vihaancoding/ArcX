@@ -19,7 +19,8 @@ struct TabHit: Identifiable {
 @MainActor
 enum TabTools {
     /// Tabs of `profileID` whose title or address contains every word of `query`. An empty query
-    /// lists the most recently active tabs. Cheap enough for thousands of tabs: one pass, no sorting
+    /// lists the most recently active tabs, leaving private tabs out (a typed query finds them, and
+    /// callers label them "Private"). Cheap enough for thousands of tabs: one pass, no sorting
     /// of the whole set for a typed query beyond the matches.
     static func search(_ query: String, in spaces: [Space], profileID: UUID?, limit: Int = 50) -> [TabHit] {
         let words = query.lowercased().split(whereSeparator: { $0.isWhitespace }).map(String.init)
@@ -27,6 +28,7 @@ enum TabTools {
         for space in spaces where profileID == nil || space.profileID == profileID {
             for tab in space.allTabs {
                 if words.isEmpty {
+                    if tab.isPrivate { continue }
                     hits.append(TabHit(tab: tab, space: space))
                     continue
                 }

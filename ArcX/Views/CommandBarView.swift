@@ -210,8 +210,9 @@ struct CommandBarView: View {
         var seenURLs = Set<String>()
 
         if query.isEmpty {
+            // Private tabs are not offered as "recent"; typing finds them, labelled Private.
             let recent = (state.currentSpace?.allTabs ?? [])
-                .filter { $0 !== state.selectedTab }
+                .filter { $0 !== state.selectedTab && !$0.isPrivate }
                 .sorted { $0.lastActive > $1.lastActive }
                 .prefix(5)
             groups.append(CommandResultGroup(section: .tabs, items: recent.map(tabItem)))

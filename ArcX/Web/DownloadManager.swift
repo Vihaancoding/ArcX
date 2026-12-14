@@ -14,6 +14,11 @@ final class DownloadItem: ObservableObject, Identifiable {
     let id = UUID()
     let download: WKDownload
     weak var tab: BrowserTab?
+    /// Started from a private tab. Such items leave the list once the private tabs are closed.
+    let isPrivate: Bool
+    /// Set when the private tabs closed while this download was still running: it leaves the
+    /// list as soon as it ends.
+    var forgetWhenDone = false
 
     @Published var filename: String
     @Published var destination: URL?
@@ -26,6 +31,7 @@ final class DownloadItem: ObservableObject, Identifiable {
     init(download: WKDownload, tab: BrowserTab?) {
         self.download = download
         self.tab = tab
+        self.isPrivate = tab?.isPrivate ?? false
         self.filename = download.originalRequest?.url?.lastPathComponent ?? "Download"
     }
 
@@ -71,6 +77,21 @@ final class DownloadManager: NSObject, ObservableObject, WKDownloadDelegate {
         items.removeAll { !$0.isActive }
     }
 
+    /// The private tabs are all closed: their downloads leave the list. Only the list entry goes;
+    /// the downloaded file stays in the Downloads folder, where the user chose to keep it. A
+    /// download that is still running is forgotten when it ends.
+    func forgetPrivateDownloads() {
+        for item in items where item.isPrivate && item.isActive { item.forgetWhenDone = true }
+        items = Self.keptAfterPrivateTabsClose(items, isPrivate: { $0.isPrivate }, isActive: { $0.isActive })
+    }
+
+    /// Which entries stay once the private tabs have closed: everything except finished, failed
+    /// or cancelled private downloads (a running one stays until it ends). Pure, for the tests.
+    static func keptAfterPrivateTabsClose<Item>(_ items: [Item], isPrivate: (Item) -> Bool,
+                                                isActive: (Item) -> Bool) -> [Item] {
+        items.filter { !isPrivate($0) || isActive($0) }
+    }
+
     private func item(for download: WKDownload) -> DownloadItem? {
         items.first { $0.download === download }
     }
@@ -82,6 +103,7 @@ final class DownloadManager: NSObject, ObservableObject, WKDownloadDelegate {
             item.countedAsActive = false
             if let tab = item.tab { tab.activeDownloads = max(0, tab.activeDownloads - 1) }
         }
+        if item.forgetWhenDone { items.removeAll { $0 === item } }
     }
 
     // MARK: WKDownloadDelegate

@@ -168,10 +168,12 @@ ArcX looks for a newer release on GitHub Releases. It asks
   never a profile's store, which is thrown away when the last private tab closes (or with *Close All*,
   or on quit). Nothing about them is written to disk: they are not in `session.json`, History, the
   Archive or ⇧⌘T, Screen Time doesn't record their sites, passwords are neither offered nor saved,
-  no snapshots or favicons are kept, and they are never put to sleep or archived. Extensions don't
-  run in them; content blocking still does. They don't hide you: the sites you visit, your network
-  provider and your employer or school can still see your visits, and downloads and bookmarks you
-  make are kept.
+  no snapshots or favicons are kept, and they are never put to sleep or archived. A private page
+  can't be added to Favorites, notes, the Reading Queue, Quick Capture or a saved session, and it is
+  left out of the command bar's recent tabs (typing still finds it, marked *Private*). Extensions
+  don't run in them; content blocking still does. They don't hide you: the sites you visit, your
+  network provider and your employer or school can still see your visits. Files you download stay in
+  your Downloads folder; they leave ArcX's Downloads list when the private tabs close.
 * **Summarise This Page (⌥⌘S).** Three short points in a panel beside the page, with *Copy*, *Save
   as Note* and *Regenerate*. By default it runs on this Mac with [Ollama](https://ollama.com)
   (`http://127.0.0.1:11434`, the first installed Llama model; run `ollama pull llama3.2` once), so

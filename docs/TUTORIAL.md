@@ -147,10 +147,12 @@ and the address shows a **Private** badge. While they are open they share cookie
 each other only. When the last one closes (or you click **Close All** in the group, or quit ArcX), that
 data is thrown away. ArcX doesn't keep their history, doesn't save them with your tabs, doesn't add them
 to the Archive or to Reopen Closed Tab, doesn't count their sites in Screen Time, and doesn't offer to
-save passwords in them. Extensions don't run in private tabs; content blocking does.
+save passwords in them. A private page can't be added to Favorites, notes, the Reading Queue or a saved
+session. Extensions don't run in private tabs; content blocking does.
 
 A private tab doesn't hide you. The sites you visit, your network provider and your employer or school
-can still see your visits. Files you download and bookmarks you add are kept. For a separate set of
+can still see your visits. Files you download stay in your Downloads folder (they leave ArcX's
+Downloads list when the private tabs close). For a separate set of
 logins you want to keep, use a profile instead.
 
 **Clearing data:**
