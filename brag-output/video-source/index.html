@@ -1,132 +1,165 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><title>ArcX launch video</title>
 <style>
-:root{--p:#6F51FB;--bg:#0d0c14;--ink:#f4f2ff;--mut:#9c98b8;--win:#1b1a23;--line:rgba(255,255,255,.09)}
+@font-face{font-family:"Bricolage";src:url(fonts/bricolage-latin.woff2) format("woff2");font-weight:800}
+:root{--p:#6F51FB;--pd:#5a3de0;--cream:#F6F1E7;--ink:#17141f;--priv:#544FC7}
 *{box-sizing:border-box;margin:0;padding:0}
-html,body{width:1080px;height:1920px;overflow:hidden;background:var(--bg);font-family:Inter,"Inter Display",system-ui,sans-serif;color:var(--ink)}
-#stage{position:absolute;inset:0;overflow:hidden;background:radial-gradient(900px 700px at 80% 8%,rgba(111,81,251,.30),transparent 60%),radial-gradient(800px 700px at 0% 100%,rgba(111,81,251,.20),transparent 60%),var(--bg)}
-.cap{position:absolute;left:60px;right:60px;top:150px;height:290px;display:flex;flex-direction:column;justify-content:center;font-weight:800;font-size:88px;line-height:1.02;letter-spacing:-2.6px;opacity:0}
-.cap small{display:block;font-size:36px;font-weight:500;letter-spacing:-.3px;color:var(--mut);margin-top:22px;line-height:1.25}
-.cap em{font-style:normal;color:#a493ff}
-#win{position:absolute;left:40px;top:470px;width:1000px;height:1030px;border-radius:26px;background:var(--win);box-shadow:0 50px 120px rgba(0,0,0,.55),0 0 0 1.5px rgba(255,255,255,.10);overflow:hidden}
-#side{position:absolute;left:0;top:0;bottom:0;width:300px;padding:22px 16px;border-right:1px solid var(--line);overflow:hidden}
-#sidebg{position:absolute!important;inset:0}
+html,body{width:1080px;height:1920px;overflow:hidden;background:var(--p);font-family:Inter,system-ui,sans-serif;color:var(--ink)}
+#stage{position:absolute;inset:0;background:var(--p);overflow:hidden}
+svg{display:block}
+
+.disp{font-family:Bricolage,Inter,sans-serif;font-weight:800;color:var(--cream);letter-spacing:-.03em;line-height:.94}
+.ln{overflow:hidden;display:block;padding-bottom:.08em;margin-bottom:-.08em}
+.ln>span{display:block;transform:translateY(112%)}
+.cap{position:absolute;left:64px;right:40px;top:150px;font-size:118px;height:300px}
+.sub{position:absolute;left:68px;top:494px;font:600 30px Inter;color:rgba(246,241,231,.78);letter-spacing:-.01em;opacity:0}
+#hook{position:absolute;left:64px;right:40px;top:0;bottom:0}
+#hook .big{position:absolute;left:0;font-size:236px}
+#hook .mid{position:absolute;left:0;font-size:132px}
+
+#keys{position:absolute;left:64px;top:392px;display:flex;gap:12px;opacity:0}
+.k{min-width:72px;height:72px;border-radius:16px;background:var(--cream);color:var(--p);display:flex;align-items:center;justify-content:center;font:700 38px Inter;padding:0 16px;box-shadow:0 6px 0 rgba(24,10,80,.38)}
+
+#winwrap{position:absolute;left:36px;top:560px;width:1008px;height:1360px}
+#win{position:absolute;left:0;top:0;width:640px;height:864px;transform:scale(1.575);transform-origin:0 0;border-radius:14px;background:#fff;overflow:hidden;box-shadow:0 18px 40px rgba(30,10,100,.35),0 0 0 .6px rgba(0,0,0,.25)}
+#side{position:absolute;left:0;top:0;bottom:0;width:220px;padding:12px 11px;overflow:hidden;background:#f1eff7}
+#sidebg{position:absolute;inset:0}
 #side>*{position:relative}
-.dots{display:flex;gap:9px;margin:2px 4px 18px}.dots i{width:14px;height:14px;border-radius:50%;display:block}
-.pill{height:44px;border-radius:12px;background:rgba(255,255,255,.09);display:flex;align-items:center;padding:0 14px;font-size:17px;color:#d9d6ee;font-weight:500;gap:10px;white-space:nowrap;overflow:hidden}
-.badge{margin-left:auto;font-size:13px;font-weight:700;padding:3px 9px;border-radius:7px;background:rgba(84,79,199,.30);color:#b9b6ff;opacity:0}
-.favs{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:14px 0}
-.fav{height:54px;border-radius:12px;background:rgba(255,255,255,.07);display:flex;align-items:center;justify-content:center}
-.fav b{width:26px;height:26px;border-radius:7px;display:block}
-.sh{display:flex;align-items:center;gap:10px;font-weight:700;font-size:17px;margin:10px 4px 10px}.sh i{width:12px;height:12px;border-radius:50%}
-.row{height:44px;border-radius:10px;display:flex;align-items:center;gap:12px;padding:0 12px;font-size:17px;color:#cfcce4;white-space:nowrap}
-.row b{width:20px;height:20px;border-radius:6px;display:block;flex:none}
-.row.sel{background:rgba(255,255,255,.16);color:#fff;font-weight:600}
-.div{height:1px;background:rgba(255,255,255,.14);margin:8px 6px}
-#privgrp{border-radius:12px;background:rgba(84,79,199,.14);margin-top:10px;padding:6px 0;overflow:hidden}
-#privgrp .gl{font-size:13px;font-weight:700;color:#b9b6ff;padding:6px 12px 2px;letter-spacing:.2px}
-#spacebar{position:absolute!important;left:16px;right:16px;bottom:18px;height:54px;border-radius:14px;background:rgba(255,255,255,.07);display:flex;align-items:center;justify-content:center;gap:22px}
-#spacebar i{width:22px;height:22px;border-radius:50%;display:block;opacity:.55;transition:none}
-#page{position:absolute;top:0;bottom:0;right:0;background:#fff;color:#1a1a22;overflow:hidden}
-.pg{position:absolute;inset:0;padding:44px 48px}
-.pg h1{font-size:40px;letter-spacing:-1px;font-weight:800;margin-bottom:8px}
-.pg .by{font-size:16px;color:#8a8a99;margin-bottom:26px}
-.bar{height:14px;border-radius:7px;background:#e7e6ee;margin:0 0 14px}
-.hero{height:210px;border-radius:16px;margin:0 0 26px}
-#pane2{position:absolute;top:0;bottom:0;right:0;background:#fff;color:#1a1a22;overflow:hidden;opacity:0;border-left:2px solid #d9d8e4}
-.phead{height:44px;background:#f1f0f7;border-bottom:1px solid #e1e0ea;display:flex;align-items:center;gap:8px;padding:0 14px;font-size:15px;font-weight:600;color:#55546a}
-#cmd{position:absolute;left:50%;top:150px;width:680px;margin-left:-340px;border-radius:20px;background:#24232e;box-shadow:0 40px 90px rgba(0,0,0,.6),0 0 0 1.5px rgba(255,255,255,.14);opacity:0;overflow:hidden}
-#cmd .in{height:78px;display:flex;align-items:center;padding:0 26px;font-size:30px;gap:14px;border-bottom:1px solid var(--line)}
-#cmd .in .caret{width:3px;height:34px;background:var(--p);display:inline-block}
-.grp{font-size:13px;font-weight:700;color:#8e8aaa;padding:14px 26px 6px;letter-spacing:.3px}
-.res{height:54px;margin:0 12px;border-radius:12px;display:flex;align-items:center;gap:14px;padding:0 14px;font-size:20px;color:#e6e4f5}
+.dots{display:flex;gap:7px;margin:0 3px 12px}.dots i{width:10px;height:10px;border-radius:50%;display:block}
+.nav{display:flex;gap:2px;margin:-2px 0 8px;color:#6b6880}
+.nav svg{width:26px;height:26px;padding:6px}
+.pill{height:30px;border-radius:9px;background:rgba(255,255,255,.62);display:flex;align-items:center;padding:0 9px;font-size:12.5px;color:#34314a;font-weight:500;gap:7px;white-space:nowrap}
+.pill svg{width:12px;height:12px;flex:none;color:#7a7790}
+.badge{margin-left:auto;font-size:10px;font-weight:700;padding:2px 7px;border-radius:5px;background:rgba(84,79,199,.16);color:var(--priv);opacity:0}
+.favs{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:10px 0 12px}
+.fav{height:36px;border-radius:9px;background:rgba(255,255,255,.55);display:flex;align-items:center;justify-content:center}
+.fi{width:20px;height:20px;border-radius:6px;display:flex;align-items:center;justify-content:center;color:#fff;font:700 11px Inter;flex:none}
+.sh{display:flex;align-items:center;gap:7px;font-weight:700;font-size:12.5px;margin:2px 4px 7px;color:#1d1a2b}
+.sh i{width:9px;height:9px;border-radius:50%}
+.row{height:31px;border-radius:8px;display:flex;align-items:center;gap:9px;padding:0 9px;font-size:13px;color:#2a2740;white-space:nowrap}
+.row.sel{background:rgba(255,255,255,.85);font-weight:600;box-shadow:0 1px 2px rgba(20,10,60,.12)}
+.div{height:1px;background:rgba(30,20,70,.14);margin:6px 4px}
+#privgrp{border-radius:9px;background:rgba(84,79,199,.12);margin-top:8px;padding:4px 0;overflow:hidden;display:none}
+#privgrp .gl{display:flex;align-items:center;gap:5px;font-size:10px;font-weight:800;color:var(--priv);padding:4px 9px 2px;letter-spacing:.04em}
+#privgrp .gl svg{width:10px;height:10px}
+#spacebar{position:absolute!important;left:11px;right:11px;bottom:12px;height:34px;border-radius:10px;background:rgba(255,255,255,.55);display:flex;align-items:center;justify-content:center;gap:16px}
+.sp{width:20px;height:20px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#fff;opacity:.5}
+.sp svg{width:11px;height:11px}
+#page{position:absolute;top:0;bottom:0;right:0;left:220px;background:#fff;overflow:hidden}
+.pg{position:absolute;inset:0;padding:30px 30px}
+.pg h1{font-size:26px;letter-spacing:-.025em;font-weight:800;margin-bottom:5px;color:#1a1722}
+.pg .by{font-size:11px;color:#8d8aa0;margin-bottom:16px}
+.bar{height:8px;border-radius:4px;background:#ebe9f2;margin:0 0 9px}
+.hero{border-radius:10px;margin:0 0 16px}
+#pane2{position:absolute;top:0;bottom:0;right:0;background:#fff;overflow:hidden;opacity:0;border-left:1px solid #d9d7e6}
+.phead{height:30px;background:#f3f1f8;border-bottom:1px solid #e3e1ed;display:flex;align-items:center;gap:6px;padding:0 10px;font-size:11px;font-weight:600;color:#55526b}
+.phead svg{width:10px;height:10px;color:#8a879f}
+#cmd{position:absolute;left:112px;top:58px;width:416px;border-radius:13px;background:#fff;box-shadow:0 22px 50px rgba(20,10,70,.38),0 0 0 .6px rgba(0,0,0,.2);opacity:0;overflow:hidden}
+#cmd .in{height:50px;display:flex;align-items:center;padding:0 16px;font-size:18px;gap:10px;border-bottom:1px solid #ecebf3;color:#1a1722}
+#cmd .in svg{width:16px;height:16px;color:#8b88a1}
+#cmd .caret{width:2px;height:22px;background:var(--p);display:inline-block;margin-left:-8px}
+.grp{font-size:10px;font-weight:700;color:#8a87a2;padding:10px 16px 3px;letter-spacing:.04em}
+.res{height:36px;margin:0 8px;border-radius:8px;display:flex;align-items:center;gap:10px;padding:0 9px;font-size:14px;color:#26233a}
 .res.hot{background:var(--p);color:#fff}
-.res b{width:24px;height:24px;border-radius:7px;display:block}
-.res kbd{margin-left:auto;font:600 15px Inter;opacity:.8}
-#sum{position:absolute;top:0;bottom:0;width:390px;right:0;background:#16151d;border-left:1px solid var(--line);padding:30px 28px;opacity:0;color:#eceaf8}
-#sum h3{font-size:26px;font-weight:800;display:flex;align-items:center;gap:12px}
-.loc{font-size:14px;font-weight:700;padding:4px 10px;border-radius:8px;background:rgba(111,81,251,.25);color:#c0b4ff}
-.pt{display:flex;gap:14px;margin-top:22px;font-size:20px;line-height:1.38;color:#dcd9ee;opacity:0}
-.pt i{flex:none;width:30px;height:30px;border-radius:50%;background:var(--p);color:#fff;font:700 16px/30px Inter;text-align:center;font-style:normal;margin-top:2px}
-.btns{position:absolute;left:28px;right:28px;bottom:28px;display:flex;gap:10px}
-.btn{flex:1;height:48px;border-radius:12px;background:rgba(255,255,255,.09);display:flex;align-items:center;justify-content:center;font-size:16px;font-weight:600}
-.btn.p{background:var(--p)}
-#cite{position:absolute;left:44px;right:44px;bottom:60px;border-radius:20px;background:#24232e;padding:26px 28px;box-shadow:0 30px 70px rgba(0,0,0,.5),0 0 0 1.5px rgba(255,255,255,.14);opacity:0;color:#eceaf8}
-.chips{display:flex;gap:10px;margin-bottom:18px}
-.chip{padding:9px 18px;border-radius:30px;background:rgba(255,255,255,.09);font-weight:700;font-size:18px}
+.res kbd{margin-left:auto;font:600 11px Inter;opacity:.7}
+#sum{position:absolute;top:0;bottom:0;width:262px;right:0;background:#faf9fd;border-left:1px solid #e6e4f0;padding:20px 18px;opacity:0}
+#sum h3{font-size:16px;font-weight:800;display:flex;align-items:center;gap:8px;color:#1a1722;letter-spacing:-.01em}
+.loc{font-size:10px;font-weight:700;padding:3px 7px;border-radius:6px;background:rgba(111,81,251,.14);color:var(--pd)}
+.pt{display:flex;gap:10px;margin-top:15px;font-size:13px;line-height:1.38;color:#34314a;opacity:0}
+.pt i{flex:none;width:19px;height:19px;border-radius:50%;background:var(--p);color:#fff;font:700 10.5px/19px Inter;text-align:center;font-style:normal;margin-top:1px}
+.btns{position:absolute;left:18px;right:18px;top:240px;display:flex;gap:6px}
+.btn{flex:1;height:30px;border-radius:8px;background:#ece9f6;display:flex;align-items:center;justify-content:center;font-size:10.5px;font-weight:600;color:#3a3752;white-space:nowrap}
+.btn.p{background:var(--p);color:#fff}
+#cite{position:absolute;left:18px;right:18px;top:410px;border-radius:13px;background:#fff;padding:16px 18px;box-shadow:0 18px 44px rgba(20,10,70,.30),0 0 0 .6px rgba(0,0,0,.2);opacity:0}
+.chips{display:flex;gap:6px;margin-bottom:11px}
+.chip{padding:5px 12px;border-radius:20px;background:#ece9f6;font-weight:700;font-size:12px;color:#4a4663}
 .chip.on{background:var(--p);color:#fff}
-#cite p{font-size:21px;line-height:1.45;color:#e3e0f4}
-#toast{position:absolute;left:650px;top:40px;transform:translateX(-50%);padding:14px 26px;border-radius:30px;background:rgba(20,19,27,.96);font-weight:700;font-size:20px;box-shadow:0 0 0 1.5px rgba(255,255,255,.14);opacity:0;white-space:nowrap;color:#fff}
-#imp{position:absolute;left:50%;top:50%;width:640px;margin:-200px 0 0 -320px;border-radius:22px;background:#24232e;box-shadow:0 40px 90px rgba(0,0,0,.6),0 0 0 1.5px rgba(255,255,255,.14);padding:34px;opacity:0}
-#imp h3{font-size:28px;font-weight:800;margin-bottom:22px}
-.imp{height:78px;border-radius:16px;background:rgba(255,255,255,.07);margin-bottom:14px;display:flex;align-items:center;padding:0 24px;gap:16px;font-size:24px;font-weight:700;position:relative;overflow:hidden}
-.imp .fill{position:absolute;left:0;top:0;bottom:0;background:rgba(111,81,251,.40);width:0}
-.imp span{position:relative}.imp .ck{margin-left:auto;font-size:26px;color:#9cf2c4;opacity:0}
-#keys{position:absolute;left:0;right:0;top:1540px;display:flex;justify-content:center;gap:14px;opacity:0}
-.k{min-width:92px;height:92px;border-radius:22px;background:linear-gradient(#3a3850,#2a2940);box-shadow:0 8px 0 #17162a,0 0 0 1.5px rgba(255,255,255,.12);display:flex;align-items:center;justify-content:center;font-size:46px;font-weight:700;padding:0 20px}
-#end{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;opacity:0}
-#end .mark{font-size:200px;font-weight:900;letter-spacing:-9px;line-height:1;background:linear-gradient(135deg,#a493ff,#6F51FB 55%,#4d34d8);-webkit-background-clip:text;color:transparent}
-#end .t{font-size:58px;font-weight:700;letter-spacing:-1.4px;margin-top:26px}
-#end .u{margin-top:44px;font-size:34px;font-weight:600;color:#fff;padding:20px 36px;border-radius:60px;background:var(--p);box-shadow:0 20px 60px rgba(111,81,251,.55)}
-#end .s{margin-top:26px;font-size:26px;color:var(--mut)}
-#hook{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;padding:0 70px;opacity:0}
-#hook .a{font-size:128px;font-weight:900;letter-spacing:-5px;line-height:.98}
-#hook .a em{font-style:normal;color:#a493ff}
-#hook .b{font-size:46px;color:var(--mut);margin-top:40px;font-weight:500;letter-spacing:-.6px}
-#hook .c{font-size:104px;font-weight:900;letter-spacing:-4px;line-height:1;margin-top:44px;opacity:0}
+#cite p{font-size:13px;line-height:1.5;color:#2a2740}
+#toast{position:absolute;left:50%;top:14px;transform:translateX(-50%);padding:8px 16px;border-radius:20px;background:#17141f;font-weight:700;font-size:12.5px;opacity:0;white-space:nowrap;color:#fff;box-shadow:0 8px 20px rgba(0,0,0,.25)}
+#imp{position:absolute;left:50%;top:150px;width:392px;margin-left:-196px;border-radius:14px;background:#fff;box-shadow:0 22px 50px rgba(20,10,70,.38),0 0 0 .6px rgba(0,0,0,.2);padding:20px;opacity:0}
+#imp h3{font-size:17px;font-weight:800;margin-bottom:12px;letter-spacing:-.01em;color:#1a1722}
+.imp{height:46px;border-radius:10px;background:#f1eff8;margin-bottom:8px;display:flex;align-items:center;padding:0 14px;font-size:14px;font-weight:700;position:relative;overflow:hidden;color:#26233a}
+.imp .fill{position:absolute;left:0;top:0;bottom:0;background:rgba(111,81,251,.22);width:0}
+.imp span{position:relative}.imp .ck{margin-left:auto;opacity:0}.imp .ck svg{width:18px;height:18px;color:var(--p)}
+.imp-note{font-size:11.5px;color:#7d7a93;margin-top:4px}
+
+#end{position:absolute;inset:0;opacity:0}
+#end .mark{position:absolute;left:64px;top:700px;font-size:330px}
+#end .t{position:absolute;left:68px;top:1050px;font:700 54px Inter;letter-spacing:-.025em;color:var(--cream)}
+#end .u{position:absolute;left:68px;top:1160px;font:700 36px Inter;letter-spacing:-.015em;color:var(--p);background:var(--cream);padding:22px 36px;border-radius:18px;box-shadow:0 8px 0 rgba(24,10,80,.38)}
+#end .s{position:absolute;left:70px;top:1290px;font:600 28px Inter;color:rgba(246,241,231,.7)}
 </style></head><body>
 <div id="stage">
 
 <div id="hook">
-  <div class="a" id="h1">Coming from<br><em>Arc</em> or <em>Dia</em>?</div>
-  <div class="b" id="h2">Want fast. Want private.<br>Want it to just feel like a Mac app.</div>
-  <div class="c" id="h3">Meet ArcX.</div>
+  <div class="disp big" id="hArc" style="top:380px"><span class="ln"><span>Arc?</span></span></div>
+  <div class="disp big" id="hDia" style="top:640px"><span class="ln"><span>Dia?</span></span></div>
+  <div class="disp mid" id="hMid" style="top:1010px"><span class="ln"><span>Fast.</span></span><span class="ln"><span>Private.</span></span><span class="ln"><span>Actually Mac.</span></span></div>
 </div>
 
-<div class="cap" id="c1">Spaces with <em>their own colour.</em><small>Pinned tabs up top. Everything else below.</small></div>
-<div class="cap" id="c2">One bar to<br><em>find anything.</em><small>Tabs, spaces, bookmarks, history, commands.</small></div>
-<div class="cap" id="c3">Private tabs<br><em>never get saved.</em><small>Not to history. Not to disk.</small></div>
-<div class="cap" id="c4">Summarise it.<br><em>On your Mac.</em><small>Local model by default. Nothing leaves.</small></div>
-<div class="cap" id="c5">Cite it in<br><em>one keystroke.</em><small>MLA, APA or Harvard.</small></div>
-<div class="cap" id="c6">Bring your stuff.<br><em>Leave the clutter.</em><small>Import from Arc and Dia.</small></div>
-<div class="cap" id="c7">Sidebar hides.<br><em>Split view shows up.</em></div>
+<div class="disp cap" id="c1"><span class="ln"><span>Spaces,</span></span><span class="ln"><span>colour-coded.</span></span></div>
+<div class="disp cap" id="c2"><span class="ln"><span>One bar.</span></span><span class="ln"><span>Finds anything.</span></span></div>
+<div class="disp cap" id="c3"><span class="ln"><span>Private means</span></span><span class="ln"><span>never saved.</span></span></div>
+<div class="disp cap" id="c4"><span class="ln"><span>Summaries stay</span></span><span class="ln"><span>on your Mac.</span></span></div>
+<div class="disp cap" id="c5"><span class="ln"><span>Citations,</span></span><span class="ln"><span>no crying.</span></span></div>
+<div class="disp cap" id="c6"><span class="ln"><span>Moving in?</span></span><span class="ln"><span>Bring the lot.</span></span></div>
+<div class="disp cap" id="c7"><span class="ln"><span>Sidebar hides.</span></span><span class="ln"><span>Split view shows.</span></span></div>
+<div class="sub" id="s1">Pinned tabs up top. Everything else below.</div>
+<div class="sub" id="s3">Not to history. Not to disk.</div>
+<div class="sub" id="s4">Local model by default.</div>
+<div class="sub" id="s5">MLA, APA or Harvard.</div>
+<div class="sub" id="s6">Arc and Dia bookmarks, history, passwords.</div>
+<div id="keys"></div>
 
-<div id="win">
+<div id="winwrap"><div id="win">
   <div id="side">
     <div id="sidebg"></div>
     <div class="dots"><i style="background:#ff5f57"></i><i style="background:#febc2e"></i><i style="background:#28c840"></i></div>
-    <div class="pill"><span style="opacity:.6">🔒</span><span id="urltxt">example.com/article</span><span class="badge" id="pbadge">Private</span></div>
-    <div class="favs"><div class="fav"><b style="background:#7C5CFF"></b></div><div class="fav"><b style="background:#FF5C8A"></b></div><div class="fav"><b style="background:#3DD68C"></b></div><div class="fav"><b style="background:#F5C542"></b></div></div>
+    <div class="nav">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></svg>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="opacity:.45"><path d="M9 6l6 6-6 6"/></svg>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5"/></svg>
+    </div>
+    <div class="pill"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="9" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg><span id="urltxt">example.com/article</span><span class="badge" id="pbadge">Private</span></div>
+    <div class="favs">
+      <div class="fav"><div class="fi" style="background:#7C5CFF">A</div></div><div class="fav"><div class="fi" style="background:#FF5C8A">B</div></div>
+      <div class="fav"><div class="fi" style="background:#3DD68C">C</div></div><div class="fav"><div class="fi" style="background:#F5C542">D</div></div>
+    </div>
     <div class="sh"><i id="shdot"></i><span id="shname">Studio</span></div>
     <div id="pinned">
-      <div class="row"><b style="background:#8E8E93"></b>Inbox</div>
-      <div class="row"><b style="background:#5C7CFF"></b>Docs</div>
-      <div class="row"><b style="background:#FF8A3D"></b>Board</div>
+      <div class="row"><div class="fi" style="background:#8E8E93;width:17px;height:17px;border-radius:5px;font-size:9px">M</div>Inbox</div>
+      <div class="row"><div class="fi" style="background:#5C7CFF;width:17px;height:17px;border-radius:5px;font-size:9px">D</div>Docs</div>
+      <div class="row"><div class="fi" style="background:#FF8A3D;width:17px;height:17px;border-radius:5px;font-size:9px">B</div>Board</div>
     </div>
     <div class="div"></div>
     <div id="open">
-      <div class="row sel" id="rowSel"><b style="background:#2EB8E6"></b><span id="seltitle">Example Article</span></div>
-      <div class="row"><b style="background:#3DD68C"></b>Research notes</div>
-      <div class="row"><b style="background:#F5C542"></b>Reading list</div>
+      <div class="row sel" id="rowSel"><div class="fi" style="background:#2EB8E6;width:17px;height:17px;border-radius:5px;font-size:9px">E</div>Example Article</div>
+      <div class="row"><div class="fi" style="background:#3DD68C;width:17px;height:17px;border-radius:5px;font-size:9px">R</div>Research notes</div>
+      <div class="row"><div class="fi" style="background:#F5C542;width:17px;height:17px;border-radius:5px;font-size:9px">L</div>Reading list</div>
     </div>
-    <div id="privgrp" style="display:none"><div class="gl">🔒 PRIVATE</div><div class="row sel" style="background:rgba(84,79,199,.28)"><b style="background:#8b87ff"></b>Private Tab</div></div>
-    <div id="spacebar"><i style="background:#7C5CFF"></i><i style="background:#2EB8E6"></i><i style="background:#FF8A3D"></i></div>
+    <div id="privgrp"><div class="gl"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="9" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>PRIVATE</div><div class="row sel" style="background:rgba(84,79,199,.18);box-shadow:none"><div class="fi" style="background:#7d78e6;width:17px;height:17px;border-radius:5px;font-size:9px">P</div>Private Tab</div></div>
+    <div id="spacebar">
+      <div class="sp" style="background:#7C5CFF"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></div>
+      <div class="sp" style="background:#2EB8E6"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M20 3C10 3 4 8 4 15c0 1.5.4 2.8 1 4 1-4 4-7 8-9-3 3-5 6-5.5 10.5C16 21 20 14 20 3z"/></svg></div>
+      <div class="sp" style="background:#FF8A3D"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2c1 4 5 6 5 11a5 5 0 0 1-10 0c0-2 1-3 2-4 0 2 1 3 2 3-1-4 0-7 1-10z"/></svg></div>
+    </div>
   </div>
 
   <div id="page">
     <div class="pg" id="pg1">
       <h1>Example Article Title</h1>
       <div class="by">Example Site · Placeholder page</div>
-      <div class="hero" style="background:linear-gradient(120deg,#d9d2ff,#b8e9ff)"></div>
-      <div class="bar" style="width:96%"></div><div class="bar" style="width:92%"></div><div class="bar" style="width:97%"></div><div class="bar" style="width:70%"></div>
-      <div style="height:18px"></div>
-      <div class="bar" style="width:94%"></div><div class="bar" style="width:98%"></div><div class="bar" style="width:88%"></div><div class="bar" style="width:60%"></div>
+      <div class="hero" style="height:124px;background:#ddd6ff"></div>
+      <div class="bar" style="width:96%"></div><div class="bar" style="width:92%"></div><div class="bar" style="width:97%"></div><div class="bar" style="width:68%"></div>
+      <div style="height:12px"></div>
+      <div class="bar" style="width:94%"></div><div class="bar" style="width:98%"></div><div class="bar" style="width:88%"></div><div class="bar" style="width:58%"></div><div style="height:16px"></div><div class="hero" style="height:90px;background:#f0edfb"></div><div class="bar" style="width:95%"></div><div class="bar" style="width:90%"></div><div class="bar" style="width:97%"></div><div class="bar" style="width:84%"></div><div class="bar" style="width:93%"></div><div class="bar" style="width:70%"></div><div class="bar" style="width:96%"></div><div class="bar" style="width:91%"></div><div class="bar" style="width:60%"></div>
     </div>
     <div id="sum">
       <h3>Summary <span class="loc">on this Mac</span></h3>
       <div class="pt" id="pt1"><i>1</i><span>The page’s main point, up front.</span></div>
       <div class="pt" id="pt2"><i>2</i><span>One supporting detail, from the page text.</span></div>
-      <div class="pt" id="pt3"><i>3</i><span>A closing takeaway, in a single sentence.</span></div>
+      <div class="pt" id="pt3"><i>3</i><span>A closing takeaway, in one sentence.</span></div>
       <div class="btns"><div class="btn p">Copy</div><div class="btn">Save as Note</div><div class="btn">Regenerate</div></div>
     </div>
     <div id="cite">
@@ -135,55 +168,59 @@ html,body{width:1080px;height:1920px;overflow:hidden;background:var(--bg);font-f
     </div>
   </div>
   <div id="pane2">
-    <div class="phead"><span style="opacity:.6">🔒</span>example.org/other</div>
-    <div class="pg" style="padding-top:30px"><h1 style="font-size:32px">Second Page</h1><div class="by">Placeholder</div>
-      <div class="hero" style="height:150px;background:linear-gradient(120deg,#ffd6e4,#ffe9b8)"></div>
-      <div class="bar" style="width:95%"></div><div class="bar" style="width:90%"></div><div class="bar" style="width:96%"></div><div class="bar" style="width:64%"></div></div>
+    <div class="phead"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="9" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>example.org/other</div>
+    <div class="pg" style="padding-top:22px"><h1 style="font-size:20px">Second Page</h1><div class="by">Placeholder</div>
+      <div class="hero" style="height:90px;background:#ffd9e5"></div>
+      <div class="bar" style="width:95%"></div><div class="bar" style="width:90%"></div><div class="bar" style="width:96%"></div><div class="bar" style="width:62%"></div></div>
   </div>
 
   <div id="cmd">
-    <div class="in"><span style="color:var(--p);font-weight:800">⌘</span><span id="cmdtxt"></span><span class="caret"></span></div>
+    <div class="in"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><span id="cmdtxt"></span><span class="caret"></span></div>
     <div class="grp">TABS</div>
-    <div class="res hot" id="r1"><b style="background:#3DD68C"></b>Research notes</div>
+    <div class="res hot" id="r1"><div class="fi" style="background:#3DD68C;width:18px;height:18px;border-radius:5px;font-size:9px">R</div>Research notes</div>
     <div class="grp">SPACES</div>
-    <div class="res" id="r2"><b style="background:#2EB8E6"></b>Study</div>
+    <div class="res" id="r2"><div class="sp" style="background:#2EB8E6;opacity:1;width:18px;height:18px"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M20 3C10 3 4 8 4 15c0 1.5.4 2.8 1 4 1-4 4-7 8-9-3 3-5 6-5.5 10.5C16 21 20 14 20 3z"/></svg></div>Study</div>
     <div class="grp">COMMANDS</div>
-    <div class="res" id="r3"><b style="background:#6F51FB"></b>New Private Tab<kbd>⇧⌘N</kbd></div>
-    <div class="res" id="r4" style="margin-bottom:14px"><b style="background:#6F51FB"></b>Summarise This Page<kbd>⌥⌘S</kbd></div>
+    <div class="res" id="r3">New Private Tab<kbd>⇧⌘N</kbd></div>
+    <div class="res" id="r4" style="margin-bottom:10px">Summarise This Page<kbd>⌥⌘S</kbd></div>
   </div>
 
   <div id="imp">
     <h3>Import</h3>
-    <div class="imp" id="i1"><div class="fill"></div><span>Import from Arc…</span><span class="ck">✓</span></div>
-    <div class="imp" id="i2"><div class="fill"></div><span>Import from Dia…</span><span class="ck">✓</span></div>
-    <div style="font-size:19px;color:var(--mut);margin-top:6px">Bookmarks, history and passwords.</div>
+    <div class="imp" id="i1"><div class="fill"></div><span>Import from Arc…</span><span class="ck"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7"/></svg></span></div>
+    <div class="imp" id="i2"><div class="fill"></div><span>Import from Dia…</span><span class="ck"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7"/></svg></span></div>
+    <div class="imp-note">Bookmarks, history and passwords.</div>
   </div>
   <div id="toast"></div>
-</div>
-
-<div id="keys"></div>
+</div></div>
 
 <div id="end">
-  <div class="mark">ArcX</div>
-  <div class="t">A native Mac browser.</div>
-  <div class="u">github.com/Vihaancoding/ArcX/releases</div>
-  <div class="s">macOS · Apple Silicon</div>
+  <div class="disp mark" id="eMark"><span class="ln"><span>ArcX</span></span></div>
+  <div class="t" id="eT">A native Mac browser.</div>
+  <div class="u" id="eU">github.com/Vihaancoding/ArcX/releases</div>
+  <div class="s" id="eS">macOS · Apple Silicon</div>
 </div>
 </div>
 
 <script>
-const clamp=x=>x<0?0:x>1?1:x, ease=x=>1-Math.pow(1-clamp(x),3);
-const seg=(t,a,b)=>ease((t-a)/(b-a));
+const clamp=x=>x<0?0:x>1?1:x;
+const eo=x=>{x=clamp(x);return x>=1?1:1-Math.pow(2,-10*x)};
+const seg=(t,a,b)=>eo((t-a)/(b-a));
+const lin=(t,a,b)=>clamp((t-a)/(b-a));
 const mix=(a,b,k)=>a+(b-a)*k;
 const $=id=>document.getElementById(id);
 const hex=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16));
-const SP=[{n:'Studio',c:'#7C5CFF'},{n:'Study',c:'#2EB8E6'},{n:'Life',c:'#FF8A3D'}];
-// window of visibility with fades
-const vis=(t,a,b,f=.3)=>Math.min(seg(t,a,a+f),1-seg(t,b-f,b));
-function show(el,o,dy=0){el.style.opacity=o;el.style.transform=`translateY(${(1-o)*dy}px)`}
-
+const vis=(t,a,b,f=.3)=>Math.min(seg(t,a,a+f),1-lin(t,b-f*.8,b));
+const spans=el=>[...el.querySelectorAll('.ln>span')];
+function reveal(el,tin,tout,t,stag=.09){
+  spans(el).forEach((s,i)=>{
+    const a=seg(t,tin+i*stag,tin+i*stag+.55), b=lin(t,tout+i*.04,tout+i*.04+.28);
+    s.style.transform=`translateY(${(1-a)*112 + b*(-112)}%)`;
+  });
+}
 const caps=[['c1',2.5,5.0],['c2',5.0,7.6],['c3',7.6,10.0],['c4',10.0,13.4],['c5',13.4,15.4],['c6',15.4,16.9],['c7',16.9,18.2]];
-const keys=[[2.9,4.9,[]],[5.2,7.5,['⌘','T']],[7.8,9.9,['⇧','⌘','N']],[10.3,13.3,['⌥','⌘','S']],[13.7,15.3,['⌥','⌘','C']]];
+const subs=[['s1',2.9,5.0],['s3',8.0,10.0],['s4',10.4,13.4],['s5',13.8,15.4],['s6',15.8,16.9]];
+const keys=[[5.2,7.5,['⌘','T']],[7.8,9.9,['⇧','⌘','N']],[10.3,13.3,['⌥','⌘','S']],[13.7,15.3,['⌥','⌘','C']]];
 const CITES=[
  ['MLA','Surname, Given. “Example Article Title.” <i>Example Site</i>, 1 Jan. 2025, example.com/article.'],
  ['APA','Surname, G. (2025, January 1). Example article title. <i>Example Site</i>. https://example.com/article'],
@@ -191,112 +228,80 @@ const CITES=[
 let lastKeys='';
 
 function render(t){
-  // ---- hook
-  const hk=$('hook');
-  show(hk,Math.min(seg(t,0,.25),1-seg(t,2.2,2.55)),0);
-  show($('h1'),seg(t,.05,.5),50);
-  show($('h2'),seg(t,.75,1.2),40);
-  show($('h3'),seg(t,1.55,1.9),40);
-  // ---- captions
-  caps.forEach(([id,a,b])=>show($(id),vis(t,a,b,.35),40));
-  // ---- window
-  const w=$('win');
-  const wIn=seg(t,2.2,2.9), wOut=seg(t,18.1,18.7);
-  const wo=wIn*(1-wOut);
-  w.style.opacity=wo; w.style.transform=`translateY(${(1-wIn)*120+wOut*-60}px) scale(${mix(.96,1,wIn)*mix(1,.92,wOut)})`;
-
-  // ---- spaces / sidebar tint
-  let si=0,k=0;
-  if(t>3.5){k=seg(t,3.5,4.0);si=1}
-  if(t>4.2){k=seg(t,4.2,4.7);si=2}
-  if(t>5.0) {si=2;k=1}
-  if(t>7.4){si=0;k=1}      // back to studio after private scene
-  let cols=SP.map(s=>hex(s.c)), from, to;
-  if(t<3.5){from=cols[0];to=cols[0]}
-  else if(t<4.2){from=cols[0];to=cols[1]}
-  else if(t<5.0){from=cols[1];to=cols[2]}
-  else if(t<7.4){from=cols[2];to=cols[2]}
-  else {from=cols[2];to=cols[0];k=seg(t,7.4,7.9)}
-  if(t<3.5)k=0; if(t>=5.0&&t<7.4)k=0;
-  const rgb=from.map((v,i)=>Math.round(mix(v,to[i],k)));
-  const cur=`rgb(${rgb})`;
-  $('sidebg').style.background=`linear-gradient(180deg,rgba(${rgb},.85),rgba(${rgb},.30) 75%),#1b1a23`;
-  $('shdot').style.background=cur;
-  const idx=t<3.9?0:t<4.6?1:t<7.5?2:0;
-  const names=['Studio','Study','Life'];
-  $('shname').textContent=(t<3.5)?'Studio':(t<4.2?(k>.5?'Study':'Studio'):(t<5.0?(k>.5?'Life':'Study'):(t<7.4?'Life':(k>.5?'Studio':'Life'))));
-  [...$('spacebar').children].forEach((e,i)=>{
-    const active=(t<3.5?0:t<4.2?(k>.5?1:0):t<5.0?(k>.5?2:1):t<7.4?2:(k>.5?0:2))===i;
-    e.style.opacity=active?1:.45; e.style.transform=`scale(${active?1.35:1})`;
+  const hOut=lin(t,2.05,2.4);
+  const hs=[$('hArc'),$('hDia'),$('hMid')];
+  [[0,.1],[1,.45],[2,1.15]].forEach(([i,a])=>{
+    spans(hs[i]).forEach((s,j)=>{
+      const k=seg(t,a+j*.12,a+j*.12+.55);
+      s.style.transform=`translateY(${(1-k)*112 - hOut*112}%)`;
+    });
   });
 
-  // ---- command bar (5.1 - 7.5)
-  const cb=$('cmd');
+  caps.forEach(([id,a,b])=>reveal($(id),a,b,t));
+  subs.forEach(([id,a,b])=>{const o=vis(t,a+.2,b,.3);$(id).style.opacity=o;$(id).style.transform=`translateY(${(1-o)*14}px)`});
+  let kk=null; for(const [a,b,arr] of keys) if(t>=a&&t<b) kk={a,b,arr};
+  const kel=$('keys');
+  if(kk){const sig=kk.arr.join('');if(sig!==lastKeys){kel.innerHTML=kk.arr.map(x=>`<div class="k">${x}</div>`).join('');lastKeys=sig}
+    const o=vis(t,kk.a,kk.b,.25);kel.style.opacity=o;kel.style.transform=`translateY(${(1-o)*16}px)`}
+  else kel.style.opacity=0;
+
+  const rise=seg(t,1.95,2.75), drop=lin(t,17.95,18.5);
+  $('winwrap').style.transform=`translateY(${(1-rise)*1450 + drop*drop*1450}px)`;
+
+  const cols=['#7C5CFF','#2EB8E6','#FF8A3D'].map(hex);
+  let a=0,b=0,k=0;
+  if(t<3.5){a=b=0}
+  else if(t<4.2){a=0;b=1;k=lin(t,3.5,3.95)}
+  else if(t<5.0){a=1;b=2;k=lin(t,4.2,4.65)}
+  else if(t<7.4){a=b=2}
+  else {a=2;b=0;k=lin(t,7.4,7.85)}
+  const rgb=cols[a].map((v,i)=>Math.round(mix(v,cols[b][i],eo(k))));
+  $('sidebg').style.background=`linear-gradient(180deg,rgba(${rgb},.56),rgba(${rgb},.12) 85%)`;
+  $('shdot').style.background=`rgb(${rgb})`;
+  const act=k>.5?b:a;
+  $('shname').textContent=['Studio','Study','Life'][act];
+  [...$('spacebar').children].forEach((e,i)=>{const on=i===act;e.style.opacity=on?1:.5;e.style.transform=`scale(${on?1.22:1})`});
+
   const co=vis(t,5.15,7.5,.3);
-  cb.style.opacity=co; cb.style.transform=`translateY(${(1-co)*-30}px) scale(${mix(.97,1,co)})`;
-  const typed='res'.slice(0,Math.max(0,Math.floor((t-5.5)/.28)));
-  $('cmdtxt').textContent=typed;
+  $('cmd').style.opacity=co; $('cmd').style.transform=`translateY(${(1-co)*-16}px) scale(${mix(.97,1,co)})`;
+  $('cmdtxt').textContent='res'.slice(0,Math.max(0,Math.floor((t-5.5)/.28)));
   ['r1','r2','r3','r4'].forEach((id,i)=>{$(id).style.opacity=t>5.9+i*.12?1:0});
-  $('r1').classList.toggle('hot',t<6.8); $('r3').classList.toggle('hot',t>=6.8&&t<7.2);$('r4').classList.toggle('hot',t>=7.2);
+  $('r1').classList.toggle('hot',t<6.8);$('r3').classList.toggle('hot',t>=6.8&&t<7.2);$('r4').classList.toggle('hot',t>=7.2);
 
-  // ---- private (7.7 - 10.0)
-  const pr=seg(t,7.9,8.3)*(1-seg(t,9.8,10.1));
-  $('privgrp').style.display=pr>.01?'block':'none';
-  $('privgrp').style.opacity=pr;
-  $('pbadge').style.opacity=pr;
+  const pr=seg(t,7.9,8.3)*(1-lin(t,9.8,10.05));
+  $('privgrp').style.display=pr>.01?'block':'none'; $('privgrp').style.opacity=pr; $('pbadge').style.opacity=pr;
   $('urltxt').textContent=pr>.5?'Private tab':'example.com/article';
-  $('seltitle').textContent='Example Article';
-  // when private, de-select regular row
-  $('rowSel').style.background=pr>.5?'transparent':'';
-  $('pg1').style.background=pr>.5?'#f3f2fb':'#fff';
+  $('rowSel').style.background=pr>.5?'transparent':'';$('rowSel').style.boxShadow=pr>.5?'none':'';
+  $('pg1').style.background=pr>.5?'#efedf8':'#fff';
 
-  // ---- summary (10.4 - 13.4)
-  const sm=$('sum'); const so=vis(t,10.4,13.3,.35);
-  sm.style.opacity=so; sm.style.transform=`translateX(${(1-so)*60}px)`;
-  [['pt1',11.0],['pt2',11.6],['pt3',12.2]].forEach(([id,a])=>show($(id),seg(t,a,a+.4),16));
-  // ---- citation (13.7 - 15.4)
-  const ct=$('cite'); const cto=vis(t,13.7,15.35,.3);
-  ct.style.opacity=cto; ct.style.transform=`translateY(${(1-cto)*50}px)`;
+  const so=vis(t,10.4,13.3,.35);
+  $('sum').style.opacity=so; $('sum').style.transform=`translateX(${(1-so)*40}px)`;
+  [['pt1',11.0],['pt2',11.6],['pt3',12.2]].forEach(([id,x])=>{const o=seg(t,x,x+.4);$(id).style.opacity=o;$(id).style.transform=`translateY(${(1-o)*10}px)`});
+
+  const cto=vis(t,13.7,15.35,.3);
+  $('cite').style.opacity=cto; $('cite').style.transform=`translateY(${(1-cto)*30}px)`;
   const ci=t<14.15?0:t<14.65?1:2;
   for(let i=0;i<3;i++)$('ch'+i).classList.toggle('on',i===ci);
   $('citetxt').innerHTML=CITES[ci][1];
-  const ts=$('toast'); const tso=vis(t,14.55,15.3,.2);
-  ts.style.opacity=tso; ts.textContent='Citation copied ('+CITES[ci][0]+')';
+  const tso=vis(t,14.55,15.3,.2);$('toast').style.opacity=tso;$('toast').textContent='Citation copied ('+CITES[ci][0]+')';
 
-  // ---- import (15.5 - 16.9)
-  const im=$('imp'); const imo=vis(t,15.45,16.9,.3);
-  im.style.opacity=imo; im.style.transform=`scale(${mix(.96,1,imo)})`;
-  const f1=seg(t,15.8,16.3), f2=seg(t,16.1,16.6);
-  document.querySelector('#i1 .fill').style.width=(f1*100)+'%';
-  document.querySelector('#i2 .fill').style.width=(f2*100)+'%';
-  document.querySelector('#i1 .ck').style.opacity=f1>=.99?1:0;
-  document.querySelector('#i2 .ck').style.opacity=f2>=.99?1:0;
+  const imo=vis(t,15.45,16.9,.3);
+  $('imp').style.opacity=imo; $('imp').style.transform=`scale(${mix(.96,1,imo)})`;
+  const f1=lin(t,15.8,16.3), f2=lin(t,16.1,16.6);
+  document.querySelector('#i1 .fill').style.width=(f1*100)+'%';document.querySelector('#i2 .fill').style.width=(f2*100)+'%';
+  document.querySelector('#i1 .ck').style.opacity=f1>=1?1:0;document.querySelector('#i2 .ck').style.opacity=f2>=1?1:0;
 
-  // ---- autohide + split (17.0 - 18.2)
-  const hide=seg(t,17.0,17.45);       // sidebar slides away
-  const split=seg(t,17.55,18.0);      // split view opens
-  const sw=300*(1-hide);
-  $('side').style.width=sw+'px'; $('side').style.opacity=1-hide*.3; $('side').style.transform=`translateX(${-hide*40}px)`;
-  const pageLeft=sw, pageW=1000-sw;
-  const pg=$('page'); pg.style.left=pageLeft+'px'; pg.style.width=(pageW*(1-split*.5))+'px';
-  const p2=$('pane2'); p2.style.opacity=split; p2.style.left=(pageLeft+pageW*(1-split*.5))+'px'; p2.style.width=(pageW*.5)+'px';
-  if(split===0){pg.style.width=pageW+'px';}
+  const hide=seg(t,17.0,17.5), split=seg(t,17.55,18.0);
+  const sw=220*(1-hide);
+  $('side').style.width=sw+'px'; $('side').style.transform=`translateX(${-hide*30}px)`; $('side').style.opacity=1-hide;
+  const pw=640-sw;
+  $('page').style.left=sw+'px'; $('page').style.width=(pw*(1-split*.5))+'px';
+  $('pane2').style.opacity=split; $('pane2').style.left=(sw+pw*(1-split*.5))+'px'; $('pane2').style.width=(pw*.5)+'px';
 
-  // ---- keycaps
-  let kk=null;
-  for(const [a,b,arr] of keys){ if(t>=a&&t<b&&arr.length) kk={a,b,arr}; }
-  const kel=$('keys');
-  if(kk){
-    const sig=kk.arr.join('');
-    if(sig!==lastKeys){kel.innerHTML=kk.arr.map(x=>`<div class="k">${x}</div>`).join('');lastKeys=sig}
-    const o=vis(t,kk.a,kk.b,.25);
-    kel.style.opacity=o; kel.style.transform=`translateY(${(1-o)*30}px)`;
-  } else {kel.style.opacity=0;}
-
-  // ---- end card
-  const eo=seg(t,18.3,18.9);
-  const en=$('end'); en.style.opacity=eo; en.style.transform=`scale(${mix(.94,1,eo)})`;
+  const e0=18.3;
+  $('end').style.opacity=t>=e0?1:0;
+  spans($('eMark')).forEach(s=>{s.style.transform=`translateY(${(1-seg(t,e0,e0+.6))*112}%)`});
+  [['eT',.35],['eU',.5],['eS',.65]].forEach(([id,d])=>{const o=seg(t,e0+d,e0+d+.5);$(id).style.opacity=o;$(id).style.transform=`translateY(${(1-o)*24}px)`});
 }
-window.render=render;
-render(0);
+window.render=render; render(0);
 </script></body></html>
