@@ -24,7 +24,7 @@ default) or remove it completely.
 * Only feeds you add are contacted. A feed is fetched when the briefing opens **and** its cache is older
   than 30 minutes, when you add it, or when you press refresh (not more than once a minute).
   There is no timer and no background polling.
-* Requests are ephemeral: no cookies, no ArcX identity beyond a plain `ArcX` user agent, 15 s timeout,
+* Requests are ephemeral: no cookies, no Wren identity beyond a plain `Wren` user agent, 15 s timeout,
   2 MB cap, http(s) only.
 * A failed refresh keeps the last good articles and shows the reason ("The server answered 503.").
 * Articles are opened only by an explicit choice (new tab / current tab) and can be saved to the queue.
@@ -36,7 +36,7 @@ allow access. States are distinct: *off*, *needs permission*, *denied in System 
 
 ## Local data
 
-`workspace.json` in ArcX's Application Support folder holds the reading queue, notes, captures, saved
+`workspace.json` in Wren's Application Support folder holds the reading queue, notes, captures, saved
 sessions, feed list and feed cache. It is written atomically (debounced, and at quit) and never uploaded.
 Notes, queue items, captures and sessions carry the profile they were created in and are only shown in
 that profile. Nothing here is sent to any AI service.
@@ -78,7 +78,7 @@ inspectable.
 
 * **Web Inspector.** Pages are `isInspectable` (macOS 13.3+), so right-click › *Inspect Element* and Safari's
   Develop menu work. WebKit has no public call that opens the inspector window, so the **Open Web Inspector**
-  action uses WebKit's own `_inspector` selector after checking that it exists; if it does not, ArcX says to use
+  action uses WebKit's own `_inspector` selector after checking that it exists; if it does not, Wren says to use
   Inspect Element instead. *Not verified on a real Mac in CI* (the inspector window is not testable headless).
 * **Navigation diagnostics** lists what `WKNavigationDelegate` reports: start, server redirects, commit, finish,
   failure (with the error), content-process crash, web view created/released, plus start→commit/finish timing.
@@ -98,6 +98,6 @@ inspectable.
 1. ⇧⌘B: layout at 760 pt wide, full screen, light and dark system appearance; Reduce Motion on (no pulsing dots).
 2. Settings › Briefing › Calendar on → macOS prompt → events appear; deny → "Access is off" message.
 3. Add a real feed (e.g. a blog's `/feed`), refresh, open an article in a new tab, save one to the queue.
-4. Right-click a page › Developer › Open Web Inspector; ⌥⌘I; Safari › Develop › ArcX.
+4. Right-click a page › Developer › Open Web Inspector; ⌥⌘I; Safari › Develop › Wren.
 5. Restore a session twice; confirm no duplicates and no closed tabs.
 6. Clear Data for This Site while signed in somewhere; confirm sign-out and that another profile is untouched.

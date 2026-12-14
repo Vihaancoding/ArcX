@@ -1,4 +1,4 @@
-name: ArcX macOS build
+name: Wren macOS build
 
 on:
   push:
@@ -32,7 +32,7 @@ jobs:
       - name: Build (Sign to Run Locally)
         run: |
           set -o pipefail
-          xcodebuild -project ArcX.xcodeproj -scheme ArcX -configuration Debug \
+          xcodebuild -project Wren.xcodeproj -scheme Wren -configuration Debug \
             -destination 'platform=macOS,arch=arm64' build 2>&1 | tee build.log | grep -E "error:|warning: .*(MainActor|Sendable)|BUILD (SUCCEEDED|FAILED)" || true
           if ! grep -q "BUILD SUCCEEDED" build.log; then
             # Surface compiler errors as annotations, readable through the API.
@@ -43,8 +43,8 @@ jobs:
         if: ${{ !inputs.ui_tests }}
         run: |
           set -o pipefail
-          xcodebuild -project ArcX.xcodeproj -scheme ArcX -configuration Debug \
-            -destination 'platform=macOS,arch=arm64' -only-testing:ArcXTests test 2>&1 | tee test.log | grep -E "error:|Executed|TEST (SUCCEEDED|FAILED)" || true
+          xcodebuild -project Wren.xcodeproj -scheme Wren -configuration Debug \
+            -destination 'platform=macOS,arch=arm64' -only-testing:WrenTests test 2>&1 | tee test.log | grep -E "error:|Executed|TEST (SUCCEEDED|FAILED)" || true
           grep -E "Executed [0-9]+ tests" test.log | tail -1 | while IFS= read -r line; do echo "::notice::${line:0:600}"; done
           if ! grep -q "TEST SUCCEEDED" test.log; then
             grep -E "error:|XCTAssert|failed" test.log | sort -u | head -30 | while IFS= read -r line; do echo "::error::${line:0:900}"; done
@@ -54,7 +54,7 @@ jobs:
         if: ${{ inputs.ui_tests }}
         run: |
           set -o pipefail
-          xcodebuild -project ArcX.xcodeproj -scheme ArcX -configuration Debug \
+          xcodebuild -project Wren.xcodeproj -scheme Wren -configuration Debug \
             -destination 'platform=macOS,arch=arm64' -resultBundlePath TestResults.xcresult \
             test 2>&1 | tee test.log | grep -E "error:|Test Case|Executed|TEST (SUCCEEDED|FAILED)|XCTAssert|DROP-LOG" || true
           # Measurements and totals, readable as annotations.

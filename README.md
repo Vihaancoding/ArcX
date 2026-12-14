@@ -1,4 +1,4 @@
-# ArcX — an Arc-style browser for macOS (Swift · SwiftUI · WebKit)
+# Wren — an Arc-style browser for macOS (Swift · SwiftUI · WebKit)
 
 A native macOS browser with Arc's layout (vertical sidebar, Spaces, pinned tabs, command bar,
 split view). It uses stock `WKWebView` only, so it keeps WebKit's battery and memory behavior.
@@ -13,26 +13,26 @@ split view). It uses stock `WKWebView` only, so it keeps WebKit's battery and me
 
 ```bash
 brew install xcodegen          # free
-cd ArcX
-xcodegen generate              # creates ArcX.xcodeproj from project.yml
-open ArcX.xcodeproj
+cd Wren
+xcodegen generate              # creates Wren.xcodeproj from project.yml
+open Wren.xcodeproj
 ```
 
-In Xcode, pick the **ArcX** scheme and **My Mac**, then press **⌘R**.
-Press **⌘U** to run the unit tests (`ArcXTests/`), which check that custom tab icons survive
+In Xcode, pick the **Wren** scheme and **My Mac**, then press **⌘R**.
+Press **⌘U** to run the unit tests (`WrenTests/`), which check that custom tab icons survive
 saving and loading the session, and the profile rules (first run, migration, isolation, deletion).
 
 Signing is preset to *Sign to Run Locally* (`CODE_SIGN_IDENTITY = "-"`). If Xcode asks, open
-**Target ArcX › Signing & Capabilities** and either leave *Sign to Run Locally* selected or choose
+**Target Wren › Signing & Capabilities** and either leave *Sign to Run Locally* selected or choose
 your free *Personal Team* (Xcode › Settings › Accounts › add your Apple ID).
 
 ### Option B: plain Xcode (no XcodeGen)
 
-1. Xcode › File › New › Project › **macOS › App**. Product Name `ArcX`, Interface **SwiftUI**,
+1. Xcode › File › New › Project › **macOS › App**. Product Name `Wren`, Interface **SwiftUI**,
    Language **Swift**, and no tests or Core Data.
-2. Delete the generated `ContentView.swift` and `ArcXApp.swift`.
-3. Drag the folders inside `ArcX/` (`App`, `Models`, `State`, `Web`, `Views`, `Import`,
-   `Support`) into the project navigator. Choose *Copy items if needed* and *Create groups*, with the ArcX target checked.
+2. Delete the generated `ContentView.swift` and `WrenApp.swift`.
+3. Drag the folders inside `Wren/` (`App`, `Models`, `State`, `Web`, `Views`, `Import`,
+   `Support`) into the project navigator. Choose *Copy items if needed* and *Create groups*, with the Wren target checked.
 4. Target › **General**: Minimum Deployments **macOS 15.0**.
 5. Target › **Build Settings**: set *Swift Language Version* to **Swift 5**.
 6. Target › **Signing & Capabilities** › App Sandbox: check **Outgoing Connections (Client)**,
@@ -43,35 +43,35 @@ your free *Personal Team* (Xcode › Settings › Accounts › add your Apple ID
 
 ## Installer (DMG)
 
-Pushing a version tag such as `v1.0.2` builds `ArcX-1.0.2.dmg` on GitHub and attaches it to a Release
-(workflow *ArcX DMG release*). The disk image opens to a drag-to-Applications window; its artwork and
+Pushing a version tag such as `v1.0.2` builds `Wren-1.0.2.dmg` on GitHub and attaches it to a Release
+(workflow *Wren DMG release*). The disk image opens to a drag-to-Applications window; its artwork and
 icon positions live in `dmg/` (`background.html` is the source, `render-background.js` re-renders the PNGs,
-`settings.py` sets the window layout). ArcX is not notarized, so on first launch macOS asks you to allow it
+`settings.py` sets the window layout). Wren is not notarized, so on first launch macOS asks you to allow it
 under System Settings › Privacy & Security › Open Anyway.
 
 ## Updates
 
-ArcX looks for a newer release on GitHub Releases. It asks
-`https://api.github.com/repos/Vihaancoding/ArcX/releases/latest` for the latest published release
+Wren looks for a newer release on GitHub Releases. It asks
+`https://api.github.com/repos/Vihaancoding/Wren/releases/latest` for the latest published release
 (drafts and pre-releases are ignored) and compares its tag with the running version.
 
 * **When.** Automatically a few seconds after launch, at most once every 24 hours, and silently: you
-  only see something when there is a newer version. **ArcX › Check for Updates…** and **Check Now** in
+  only see something when there is a newer version. **Wren › Check for Updates…** and **Check Now** in
   Settings › General › Updates check right away and always show the result.
-* **Privacy.** ArcX contacts GitHub (api.github.com) to look for a newer version. It sends no personal
-  information: the request carries only `User-Agent: ArcX` and an `Accept` header, no cookies and no
-  identifiers. This is the one network request ArcX makes on its own; everything else is a page you
+* **Privacy.** Wren contacts GitHub (api.github.com) to look for a newer version. It sends no personal
+  information: the request carries only `User-Agent: Wren` and an `Accept` header, no cookies and no
+  identifiers. This is the one network request Wren makes on its own; everything else is a page you
   open, a feed you add or a feature you turn on.
 * **Turning it off.** Settings › General › Updates › *Check for updates automatically*. Manual checks
   still work.
-* **What happens.** A small card in the corner says "ArcX 1.0.2 is available" with the first lines of
+* **What happens.** A small card in the corner says "Wren 1.0.2 is available" with the first lines of
   the release notes (as plain text) and *Download*, *Later* and *Skip This Version*. It waits while the
-  Welcome Tour or the command bar is open. *Download* saves `ArcX-X.Y.Z.dmg` to your Downloads folder
+  Welcome Tour or the command bar is open. *Download* saves `Wren-X.Y.Z.dmg` to your Downloads folder
   (never overwriting a different file: it adds " (1)"), checks it against the release's `.sha256` file
   and deletes it if they don't match, then opens it so the usual drag-to-Applications window appears.
-* **What it can't do.** ArcX is ad-hoc signed and not notarized, so it can't install itself the way
-  Sparkle-based apps do. Quit ArcX, drag the new copy to Applications and replace the old one. macOS
-  may then ask you to allow ArcX again under System Settings › Privacy & Security › Open Anyway.
+* **What it can't do.** Wren is ad-hoc signed and not notarized, so it can't install itself the way
+  Sparkle-based apps do. Quit Wren, drag the new copy to Applications and replace the old one. macOS
+  may then ask you to allow Wren again under System Settings › Privacy & Security › Open Anyway.
 
 ## Design: Apple × Arc
 
@@ -117,12 +117,12 @@ ArcX looks for a newer release on GitHub Releases. It asks
   field shows the level when it isn't 100% (click it for the controls). Reset all sites in Settings › Privacy.
 * **Print and save.** ⌘P prints (with preview, paper size and scaling), *Page Setup…*, *Export as PDF…*
   (paginated), *Save Page As…* (⇧⌘S, a `.webarchive` with images and styles) and *Reload From Origin* (⇧⌘R).
-* **Extensions (macOS 15.4+).** ArcX hosts web extensions with WebKit's own `WKWebExtension` engine, the
+* **Extensions (macOS 15.4+).** Wren hosts web extensions with WebKit's own `WKWebExtension` engine, the
   one Safari uses. Add an unpacked folder with `manifest.json`, a `.zip`, a Chrome `.crx`, or an app that
   contains a Safari extension (Settings › Extensions, or the command bar). Content scripts, background
   service workers, toolbar popups, `tabs`, `storage` and messaging work; native messaging and
   Chrome-only APIs don't. Extensions open from the puzzle-piece button next to Back/Forward.
-  ArcX lists the permissions an extension asks for before adding it, and copies its files into its
+  Wren lists the permissions an extension asks for before adding it, and copies its files into its
   own container, so the original folder can be deleted.
 * **Rename tabs.** Double-click a tab in the sidebar (or right-click › *Rename Tab…*, the ⋯ menu,
   Tabs › Rename Tab…, or the command bar) and type a name. Return saves, Escape cancels. The name
@@ -153,9 +153,9 @@ ArcX looks for a newer release on GitHub Releases. It asks
 * **Picture in Picture.** ⌥⌘P floats the page's main video. Leaving a tab whose video plays with
   sound moves it into Picture in Picture automatically; coming back puts it back in the page
   (Settings › General).
-* **Welcome tour.** On a brand-new install ArcX shows a small card in the corner of the window; it
+* **Welcome tour.** On a brand-new install Wren shows a small card in the corner of the window; it
   doesn't block the sidebar, the address pill or the page. *Start Browsing* (Return) closes it. *New to
-  ArcX* has you try two things for real (open the command bar, pin a tab), and each step moves on when
+  Wren* has you try two things for real (open the command bar, pin a tab), and each step moves on when
   you do it or skip it. *Coming from Arc or Dia* goes straight to *Import from Arc…* and *Import from Dia…*. Spaces and profiles, Peek
   and split view, and privacy are optional *More Tips*. Close it at any time with Esc or the close
   button. Installs that already had saved data are not shown it. Whether it was seen, the last step and
@@ -173,7 +173,7 @@ ArcX looks for a newer release on GitHub Releases. It asks
   left out of the command bar's recent tabs (typing still finds it, marked *Private*). Extensions
   don't run in them; content blocking still does. They don't hide you: the sites you visit, your
   network provider and your employer or school can still see your visits. Files you download stay in
-  your Downloads folder; they leave ArcX's Downloads list when the private tabs close.
+  your Downloads folder; they leave Wren's Downloads list when the private tabs close.
 * **Summarise This Page (⌥⌘S).** Three short points in a panel beside the page, with *Copy*, *Save
   as Note* and *Regenerate*. By default it runs on this Mac with [Ollama](https://ollama.com)
   (`http://127.0.0.1:11434`, the first installed Llama model; run `ollama pull llama3.2` once), so
@@ -191,7 +191,7 @@ ArcX looks for a newer release on GitHub Releases. It asks
   Google Docs (plain text, RTF and HTML on one pasteboard item). When no author or date is found the
   confirmation says so: check those citations by hand.
 
-Not possible in this build: dragging tabs into *another window*, because ArcX is a single-window app.
+Not possible in this build: dragging tabs into *another window*, because Wren is a single-window app.
 
 ## Keyboard shortcuts
 
@@ -223,8 +223,8 @@ Not possible in this build: dragging tabs into *another window*, because ArcX is
 ## Architecture (MVVM)
 
 ```
-ArcX/
-  App/        ArcXApp (scenes), BrowserCommands (menus & shortcuts)
+Wren/
+  App/        WrenApp (scenes), BrowserCommands (menus & shortcuts)
   Models/     Space, BrowserTab ("Tab"), Codable records
   State/      BrowserState (view model, + Summary, Citation, Workspace extensions), TabSleepManager
   Web/        WebViewRepresentable (+ WebViewController: WKNavigationDelegate, WKUIDelegate),
@@ -242,7 +242,7 @@ ArcX/
 
 The tab model is `BrowserTab` and not `Tab`, because SwiftUI on macOS 15 already has a `Tab` type.
 
-Data is stored in `~/Library/Containers/local.arcx.browser/Data/Library/Application Support/ArcX/`
+Data is stored in `~/Library/Containers/local.wren.browser/Data/Library/Application Support/Wren/`
 (`session.json` with profiles and spaces, each space with its tabs and favorites, `history.json`, `bookmarks.json`, `archive.json`, `extensions.json`,
 and the extensions' files in `Extensions/`). Each
 Profile has its own persistent `WKWebsiteDataStore(forIdentifier:)`, keyed by the profile's id, and
@@ -252,13 +252,13 @@ into a profile of its own that keeps the space's old data store, so nobody is si
 ## How WebKit's advantages are kept
 
 * **Stock WKWebView only.** No private API and no Chromium flags. Apart from the password script
-  below, the only JavaScript ArcX runs is one-off `evaluateJavaScript` calls. These run on events (read
+  below, the only JavaScript Wren runs is one-off `evaluateJavaScript` calls. These run on events (read
   the favicon link after load, read/restore scroll position, check or toggle Picture in Picture,
   read the page's text or citation tags when you ask for a summary or a citation).
   Nothing polls. (Extensions you add run their own content scripts through WebKit's extension
   engine; with none installed, nothing is injected.)
 * **Password script.** Saving and autofill use one small user script in its own `WKContentWorld`
-  ("ArcXPasswords"). Pages can't see its variables or message handler. It only listens for focus,
+  ("WrenPasswords"). Pages can't see its variables or message handler. It only listens for focus,
   submit, click and Enter events, and draws the account list in a closed shadow root that accepts
   only real clicks. The site is taken from WebKit's `WKFrameInfo.securityOrigin`, not from the page,
   so a frame only gets its own site's passwords, and https passwords are never offered to http
@@ -269,7 +269,7 @@ into a profile of its own that keeps the space's old data store, so nobody is si
   and a JPEG-compressed snapshot. The view is recreated when you select the tab. Tabs that are playing
   media, in Picture in Picture, fullscreen, using the camera or microphone, or downloading are never put to sleep.
 * **No hidden work.** The sleep timer runs every 15–60 s with 50% tolerance, and only while an
-  ArcX window is visible. It is removed when the app is hidden or occluded, and a catch-up check runs
+  Wren window is visible. It is removed when the app is hidden or occluded, and a catch-up check runs
   when a window becomes visible again. The progress bar animates only while a page is loading. The memory
   view refreshes only when you ask.
 * **No preview web views.** Command bar suggestions come from in-memory tabs, bookmarks and history.
@@ -286,7 +286,7 @@ switch away from a few tabs. Then press *Run Sleep Check Now*, or wait. In Activ
 ## Importing from Arc (File › Import from Arc…)
 
 1. **Choose Arc Folder…** opens an `NSOpenPanel` at `~/Library/Application Support/Arc`.
-   ArcX reads only inside the folder you grant (security-scoped access), and assumes no sandbox exemptions.
+   Wren reads only inside the folder you grant (security-scoped access), and assumes no sandbox exemptions.
 2. **Import** reads:
    * `StorableSidebar.json`: spaces (name, color, emoji/icon), pinned tabs, folders (shown as
      collapsible groups under Pinned), favorites (the grid at the top of the sidebar) and open tabs.
@@ -300,8 +300,8 @@ switch away from a few tabs. Then press *Run Sleep Check Now*, or wait. In Activ
    risk. It reads the "Arc Safe Storage" Keychain item, and macOS asks you to allow that. It derives the
    key with PBKDF2-SHA1 (salt `saltysalt`, 1003 rounds) and decrypts Chromium's `v10` AES-128-CBC values.
    Passwords go only into your login Keychain, where autofill finds them. Cookies go only into the matching profile's
-   `WKHTTPCookieStore` (Arc's Default profile maps to the first ArcX profile; other Arc profiles
-   become ArcX profiles of their own when their spaces are imported). Nothing decrypted is logged or written anywhere else.
+   `WKHTTPCookieStore` (Arc's Default profile maps to the first Wren profile; other Arc profiles
+   become Wren profiles of their own when their spaces are imported). Nothing decrypted is logged or written anywhere else.
    **Safer alternative:** export passwords from Arc as CSV and use **Import Passwords CSV…**, then delete the CSV.
 4. A summary lists what was imported, what was skipped, and any errors.
 
@@ -309,7 +309,7 @@ switch away from a few tabs. Then press *Run Sleep Check Now*, or wait. In Activ
 
 * **Extensions.** Arc doesn't export them. Add each one again in Settings › Extensions (see below).
 * **Boosts.** These are Arc-specific page modifications. Re-creating them would mean injecting user
-  scripts, which ArcX deliberately avoids.
+  scripts, which Wren deliberately avoids.
 * **Easels and Notes.** These are Arc-only formats.
 * **Split-view layouts.** The tabs are imported individually.
 * Little Arc, Air Traffic Control and Arc Max features.
@@ -318,12 +318,12 @@ switch away from a few tabs. Then press *Run Sleep Check Now*, or wait. In Activ
 
 ## Importing from Dia (File › Import from Dia…)
 
-Dia (from The Browser Company) is built on Chromium, so ArcX reads the same standard Chromium files
+Dia (from The Browser Company) is built on Chromium, so Wren reads the same standard Chromium files
 as for Arc, with the same code (`Import/ChromiumProfileData.swift`).
 
 1. **Choose Dia Folder…** opens an `NSOpenPanel` at `~/Library/Application Support/Dia`. That location
    is where Dia is expected to keep its data but isn't verified for every Dia version, so the panel
-   says so: pick the folder that contains `User Data` if it's elsewhere. ArcX reads only inside the folder
+   says so: pick the folder that contains `User Data` if it's elsewhere. Wren reads only inside the folder
    you grant (security-scoped access). If Dia has several profiles (`Default`, `Profile 1`, …), each one
    is listed by its name from `Preferences` and you choose which to import.
 2. **Import** reads, for each chosen profile, `User Data/<profile>/Bookmarks` and
@@ -338,9 +338,9 @@ as for Arc, with the same code (`Import/ChromiumProfileData.swift`).
 ### What can't be imported from Dia
 
 * **Spaces and open tabs.** Dia keeps them in Chromium's binary session files, which have no documented
-  format, so ArcX doesn't read them. The summary lists this as skipped.
+  format, so Wren doesn't read them. The summary lists this as skipped.
 * **Extensions.** Add each one again in Settings › Extensions.
-* **Dia's assistant, Skills and chat history.** Dia-only features with no ArcX equivalent.
+* **Dia's assistant, Skills and chat history.** Dia-only features with no Wren equivalent.
 
 ## Known limitations
 
@@ -356,11 +356,15 @@ as for Arc, with the same code (`Import/ChromiumProfileData.swift`).
 
 ## Screen Time, limits and Focus
 
-All of this runs inside ArcX and stays on your Mac. Nothing is sent anywhere.
+All of this runs inside Wren and stays on your Mac. Nothing is sent anywhere.
 
-- **Screen Time** (Settings › Screen Time) counts time on web pages while ArcX is the active app, a window is visible, the Mac is awake and you used the keyboard or pointer in the last five minutes. Background tabs are not counted; each moment belongs to one site, so split view and Peek never double count. Days run midnight to midnight in your Mac's time zone (time across midnight is split between the two days), and 90 days are kept in `screentime.json`. Time stops counting when the Mac or its displays go to sleep, and no single update adds more than a minute, so a missed sleep notice can't credit a whole night.
-- **Limits** (same pane): an optional daily limit and per-site limits (a site covers its subdomains). ArcX warns in the sidebar when about a fifth of a limit (at most 10 minutes) is left. At the limit the page is replaced by a calm interruption screen with *Close Tab*, *Continue for 15 Minutes* and *Change Limits…*; limits can be paused or turned off in Settings. Accuracy: time is credited every 30 seconds and on every tab or focus change, so a limit can overrun by up to about 30 seconds.
-- **Focus** (command bar: *Start Focus…*, the site-controls menu, or Settings › Focus): optional 25/50 minute timer or until you stop it, a list of sites to avoid, and an option to hold back website notifications. A blocked site shows the interruption screen with *Allow for 10 Minutes* and *End Focus*. It only affects ArcX; it does not turn on macOS Focus. It applies to every Space and Profile, survives a restart, and a timed session ends by itself at its end date. Focus has no timer of its own and shares Screen Time's clock; a page behind an interruption screen is not counted.
+- **Screen Time** (Settings › Screen Time) counts time on web pages while Wren is the active app, a window is visible, the Mac is awake and you used the keyboard or pointer in the last five minutes. Background tabs are not counted; each moment belongs to one site, so split view and Peek never double count. Days run midnight to midnight in your Mac's time zone (time across midnight is split between the two days), and 90 days are kept in `screentime.json`. Time stops counting when the Mac or its displays go to sleep, and no single update adds more than a minute, so a missed sleep notice can't credit a whole night.
+- **Limits** (same pane): an optional daily limit and per-site limits (a site covers its subdomains). Wren warns in the sidebar when about a fifth of a limit (at most 10 minutes) is left. At the limit the page is replaced by a calm interruption screen with *Close Tab*, *Continue for 15 Minutes* and *Change Limits…*; limits can be paused or turned off in Settings. Accuracy: time is credited every 30 seconds and on every tab or focus change, so a limit can overrun by up to about 30 seconds.
+- **Focus** (command bar: *Start Focus…*, the site-controls menu, or Settings › Focus): optional 25/50 minute timer or until you stop it, a list of sites to avoid, and an option to hold back website notifications. A blocked site shows the interruption screen with *Allow for 10 Minutes* and *End Focus*. It only affects Wren; it does not turn on macOS Focus. It applies to every Space and Profile, survives a restart, and a timed session ends by itself at its end date. Focus has no timer of its own and shares Screen Time's clock; a page behind an interruption screen is not counted.
 - **Archive** is the one recovery list of closed tabs: tabs you close, archive, tidy, clear, or leave unused are kept with their Space, reason and time (Library › Archive). It is separate from History (a record of visits). Favorites are bookmarks, not tabs, and never appear in it.
 
 See `docs/PERMISSIONS.md` for website permissions.
+
+## License
+
+Wren is open source under the [MIT License](LICENSE). The app icon is not covered by the licence.

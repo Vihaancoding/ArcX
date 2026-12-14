@@ -1,6 +1,6 @@
-name: ArcX DMG release
+name: Wren DMG release
 
-# Builds ArcX in Release configuration on a macOS runner, packages it as a
+# Builds Wren in Release configuration on a macOS runner, packages it as a
 # drag-to-Applications disk image, and attaches it to a GitHub Release.
 #
 # Trigger it by pushing a version tag (e.g. `git tag v1.0.0 && git push origin v1.0.0`)
@@ -54,13 +54,13 @@ jobs:
 
       - name: Stamp version into Info.plist
         run: |
-          /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString ${{ steps.ver.outputs.version }}" ArcX/Info.plist
-          /usr/libexec/PlistBuddy -c "Set :CFBundleVersion ${{ github.run_number }}" ArcX/Info.plist
+          /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString ${{ steps.ver.outputs.version }}" Wren/Info.plist
+          /usr/libexec/PlistBuddy -c "Set :CFBundleVersion ${{ github.run_number }}" Wren/Info.plist
 
       - name: Build Release app
         run: |
           set -o pipefail
-          xcodebuild -project ArcX.xcodeproj -scheme ArcX -configuration Release \
+          xcodebuild -project Wren.xcodeproj -scheme Wren -configuration Release \
             -destination 'platform=macOS,arch=arm64' \
             -derivedDataPath build \
             build 2>&1 | tee build.log | grep -E "error:|BUILD (SUCCEEDED|FAILED)" || true
@@ -68,7 +68,7 @@ jobs:
             grep -E "error:" build.log | sort -u | head -20
             exit 1
           fi
-          APP="build/Build/Products/Release/ArcX.app"
+          APP="build/Build/Products/Release/Wren.app"
           test -d "$APP"
           codesign -dv "$APP" 2>&1 | head -5
 
@@ -76,8 +76,8 @@ jobs:
         run: |
           set -euo pipefail
           VERSION="${{ steps.ver.outputs.version }}"
-          APP="build/Build/Products/Release/ArcX.app"
-          DMG="ArcX-${VERSION}.dmg"
+          APP="build/Build/Products/Release/Wren.app"
+          DMG="Wren-${VERSION}.dmg"
           ICON="$APP/Contents/Resources/AppIcon.icns"
           [ -f "$ICON" ] || echo "::warning::AppIcon.icns not found in the built app; the disk image gets the default volume icon"
 
@@ -88,7 +88,7 @@ jobs:
              && tiffutil -cathidpicheck dmg/background.png dmg/background@2x.png -out dmg/background.tiff \
              && .dmgenv/bin/dmgbuild -s dmg/settings.py \
                   -D app="$APP" -D background=dmg/background.tiff -D icon="$ICON" \
-                  "ArcX ${VERSION}" "$DMG"; then
+                  "Wren ${VERSION}" "$DMG"; then
             echo "Built the styled installer with dmgbuild."
           else
             echo "::warning::Styled installer failed; falling back to a plain disk image"
@@ -97,7 +97,7 @@ jobs:
             rm -rf "$STAGE" && mkdir -p "$STAGE"
             cp -R "$APP" "$STAGE/"
             ln -s /Applications "$STAGE/Applications"
-            hdiutil create -volname "ArcX ${VERSION}" -srcfolder "$STAGE" -ov -format UDZO -imagekey zlib-level=9 "$DMG"
+            hdiutil create -volname "Wren ${VERSION}" -srcfolder "$STAGE" -ov -format UDZO -imagekey zlib-level=9 "$DMG"
           fi
 
           hdiutil verify "$DMG"
@@ -110,14 +110,13 @@ jobs:
       - name: Check the disk image contents
         run: |
           set -euo pipefail
-          DMG="ArcX-${{ steps.ver.outputs.version }}.dmg"
+          DMG="Wren-${{ steps.ver.outputs.version }}.dmg"
           MNT=$(mktemp -d)
           hdiutil attach "$DMG" -mountpoint "$MNT" -nobrowse -readonly -quiet
           trap 'hdiutil detach "$MNT" -quiet || true' EXIT
           ls -laO "$MNT"
-          test -d "$MNT/ArcX.app"
+          test -d "$MNT/Wren.app"
           test -L "$MNT/Applications"
-          test -x "$MNT/Open ArcX First.command"
           if [ -f "$MNT/.DS_Store" ] && [ -f "$MNT/.background.tiff" ]; then
             echo "Installer window layout and background are present."
           else
@@ -127,10 +126,10 @@ jobs:
       - name: Upload DMG as workflow artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ArcX-${{ steps.ver.outputs.version }}-dmg
+          name: Wren-${{ steps.ver.outputs.version }}-dmg
           path: |
-            ArcX-${{ steps.ver.outputs.version }}.dmg
-            ArcX-${{ steps.ver.outputs.version }}.dmg.sha256
+            Wren-${{ steps.ver.outputs.version }}.dmg
+            Wren-${{ steps.ver.outputs.version }}.dmg.sha256
 
       - name: Publish GitHub Release
         if: steps.ver.outputs.release == 'true'
@@ -138,26 +137,22 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           TAG="${{ steps.ver.outputs.tag }}"
-          DMG="ArcX-${{ steps.ver.outputs.version }}.dmg"
+          DMG="Wren-${{ steps.ver.outputs.version }}.dmg"
           cat > release-notes.md <<'EOF'
-          ## ArcX for macOS
+          ## Wren for macOS
 
-          **Install:** open the `.dmg`, then drag **ArcX** onto **Applications**.
+          **Install:** open the `.dmg`, then drag **Wren** onto **Applications**.
 
-          **First launch.** ArcX is signed with an ad-hoc ("Sign to Run Locally") signature and is not notarized by Apple, so macOS blocks it the first time:
+          **First launch.** Wren is signed with an ad-hoc ("Sign to Run Locally") signature and is not notarized by Apple, so macOS blocks it the first time:
 
-          Easiest: double-click **Open ArcX First** in the disk image. It installs ArcX, clears the block and opens it.
-
-          Otherwise:
-
-          1. Open ArcX from Applications. macOS says it cannot be opened.
-          2. Open **System Settings › Privacy & Security**, scroll down, and click **Open Anyway** next to ArcX.
+          1. Open Wren from Applications. macOS says it cannot be opened.
+          2. Open **System Settings › Privacy & Security**, scroll down, and click **Open Anyway** next to Wren.
           3. Confirm with your password or Touch ID. After that it opens normally.
 
           Or, in Terminal:
 
           ```bash
-          xattr -dr com.apple.quarantine /Applications/ArcX.app
+          xattr -dr com.apple.quarantine /Applications/Wren.app
           ```
 
           Requires macOS 15 or later on an Apple silicon Mac. The `.sha256` file is the checksum of the disk image.
@@ -166,5 +161,5 @@ jobs:
             gh release upload "$TAG" "$DMG" "$DMG.sha256" --clobber
           else
             gh release create "$TAG" "$DMG" "$DMG.sha256" \
-              --target "$GITHUB_SHA" --title "ArcX $TAG" --notes-file release-notes.md
+              --target "$GITHUB_SHA" --title "Wren $TAG" --notes-file release-notes.md
           fi

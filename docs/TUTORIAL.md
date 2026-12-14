@@ -1,12 +1,12 @@
-# ArcX tutorial
+# Wren tutorial
 
-A short guide to ArcX, the Arc-style browser for macOS. It covers the interface, navigation,
+A short guide to Wren, the Arc-style browser for macOS. It covers the interface, navigation,
 tabs, bookmarks and history, downloads, privacy and customization. The last part explains how
-ArcX is built, for anyone who wants to make a browser like it.
+Wren is built, for anyone who wants to make a browser like it.
 
-The first time you open ArcX it shows a small **Welcome Tour** card in the corner of the window. It
+The first time you open Wren it shows a small **Welcome Tour** card in the corner of the window. It
 doesn't block anything, so you can start browsing straight away (press Return or Esc to close it).
-Choose *New to ArcX* to try opening the command bar and pinning a tab, or *Coming from Arc or Dia* to
+Choose *New to Wren* to try opening the command bar and pinning a tab, or *Coming from Arc or Dia* to
 import from either browser (see "Coming from Arc or Dia" in section 3). *More Tips* covers the sidebar, Spaces, Peek and split
 view, and privacy. You can replay it any time from **Help › Welcome Tour**, or by pressing ⌘K and
 choosing *Show Welcome Tour*.
@@ -18,11 +18,11 @@ The full list is in the README.
 
 ## 1. Interface and core navigation
 
-ArcX has no traditional toolbar. Everything is in the **sidebar** on the left:
+Wren has no traditional toolbar. Everything is in the **sidebar** on the left:
 
 - **Navigation row:** the sidebar button, Back, Forward and Reload, plus the extensions button.
 - **URL pill:** the address bar. Click it, or press **⌘L**, to type a web address or a search.
-  If you type something that isn't a web address, ArcX searches with your search engine.
+  If you type something that isn't a web address, Wren searches with your search engine.
 - **Favorites grid:** a 2-column grid of sites you use often.
 - **Space header:** the name of the current Space (see section 2).
 - **Tab list:** pinned tabs sit above a thin divider. Open tabs sit below it.
@@ -86,22 +86,22 @@ Use the search box to find a page. Archived tabs are listed under History › Ar
 **Clearing history:** in the History window, click **Clear History…**. Confirm to remove it.
 
 **Coming from Arc or Dia:** use **File › Import from Arc…** or **File › Import from Dia…**, then
-**Choose … Folder** (ArcX opens the usual place: `~/Library/Application Support/Arc` or
-`~/Library/Application Support/Dia`) and **Import**. ArcX reads only the folder you choose and uploads nothing.
+**Choose … Folder** (Wren opens the usual place: `~/Library/Application Support/Arc` or
+`~/Library/Application Support/Dia`) and **Import**. Wren reads only the folder you choose and uploads nothing.
 
 - From **Arc**: Spaces, pinned tabs and folders, favorites, open tabs, bookmarks and history.
 - From **Dia**: bookmarks and history, into the profile of the Space you're in. If Dia has several
   profiles, tick the ones you want. Dia's spaces and open tabs can't be imported, because Dia keeps them
-  in files with no documented format. Dia's assistant and Skills have no ArcX equivalent.
+  in files with no documented format. Dia's assistant and Skills have no Wren equivalent.
 - From either, optionally: saved **passwords and cookies**. This shows a warning first, and macOS asks
-  whether ArcX may read "Arc Safe Storage" or "Dia Safe Storage" from your Keychain. The safer choice is
+  whether Wren may read "Arc Safe Storage" or "Dia Safe Storage" from your Keychain. The safer choice is
   to export your passwords as a CSV file, use **Import Passwords CSV…**, then delete the CSV.
 
 ---
 
 ## 4. Downloads and saving pages
 
-- Click a download link as usual. ArcX shows progress in the downloads list.
+- Click a download link as usual. Wren shows progress in the downloads list.
   Files are saved in your **Downloads** folder.
 - To save a page, press **⇧⌘S** (Save Page As). It saves a `.webarchive` file with its images and styles.
 - To keep a page as a PDF, use **File › Export as PDF…**. To print, press **⌘P**.
@@ -146,14 +146,14 @@ apart, give their Spaces different profiles. Create or manage profiles in **Sett
 **Private tabs.** Press **⇧⌘N** (or **File › New Private Tab**, or right-click a link › **Open Link in
 Private Tab**). Private tabs appear in their own indigo **Private** group at the bottom of the tab list,
 and the address shows a **Private** badge. While they are open they share cookies and website data with
-each other only. When the last one closes (or you click **Close All** in the group, or quit ArcX), that
-data is thrown away. ArcX doesn't keep their history, doesn't save them with your tabs, doesn't add them
+each other only. When the last one closes (or you click **Close All** in the group, or quit Wren), that
+data is thrown away. Wren doesn't keep their history, doesn't save them with your tabs, doesn't add them
 to the Archive or to Reopen Closed Tab, doesn't count their sites in Screen Time, and doesn't offer to
 save passwords in them. A private page can't be added to Favorites, notes, the Reading Queue or a saved
 session. Extensions don't run in private tabs; content blocking does.
 
 A private tab doesn't hide you. The sites you visit, your network provider and your employer or school
-can still see your visits. Files you download stay in your Downloads folder (they leave ArcX's
+can still see your visits. Files you download stay in your Downloads folder (they leave Wren's
 Downloads list when the private tabs close). For a separate set of
 logins you want to keep, use a profile instead.
 
@@ -166,23 +166,23 @@ logins you want to keep, use a profile instead.
 **Website permissions:** cameras, microphones and locations are asked for each site the first time.
 See `docs/PERMISSIONS.md` for how each permission works.
 
-**Passwords:** when you sign in, ArcX can offer to save the password in your Mac's Keychain.
+**Passwords:** when you sign in, Wren can offer to save the password in your Mac's Keychain.
 Choose **Not Now**, or **Never for This Website**. Saved accounts appear when you click a sign-in field.
 Manage them in **Settings › Passwords**.
 
-**Content blocking:** ArcX blocks about 80 known ad and tracker domains. Turn this off in **Settings › Privacy**
+**Content blocking:** Wren blocks about 80 known ad and tracker domains. Turn this off in **Settings › Privacy**
 if a site doesn't work.
 
-**Screen Time and Focus:** ArcX can show how long you spend on websites (**Settings › Screen Time**),
+**Screen Time and Focus:** Wren can show how long you spend on websites (**Settings › Screen Time**),
 set daily or per-site limits, and start a Focus session that blocks distracting sites. All of this stays on your Mac.
 
-**Updates:** once a day, a few seconds after it opens, ArcX asks GitHub (api.github.com) whether a newer
-version has been released. It sends no personal information, and this is the only request ArcX makes
+**Updates:** once a day, a few seconds after it opens, Wren asks GitHub (api.github.com) whether a newer
+version has been released. It sends no personal information, and this is the only request Wren makes
 on its own. If there is one, a small card in the corner offers *Download*, *Later* or *Skip This Version*.
 *Download* saves the disk image to your Downloads folder, checks it against its published checksum and
-opens it: quit ArcX, then drag the new ArcX to Applications and replace the old one. Because ArcX isn't
+opens it: quit Wren, then drag the new Wren to Applications and replace the old one. Because Wren isn't
 notarized, macOS may ask you to allow it again under **System Settings › Privacy & Security › Open Anyway**.
-Check by hand with **ArcX › Check for Updates…**, or turn automatic checks off in **Settings › General › Updates**.
+Check by hand with **Wren › Check for Updates…**, or turn automatic checks off in **Settings › General › Updates**.
 
 ---
 
@@ -190,23 +190,23 @@ Check by hand with **ArcX › Check for Updates…**, or turn automatic checks o
 
 - **Search engine:** Google is the default. Change it to DuckDuckGo, Bing or Ecosia in **Settings**.
 - **Sidebar width:** drag the sidebar's right edge (200 to 420 pt), or set it in **Settings › Appearance**.
-- **Zoom:** **⌘=** and **⌘-** zoom in and out, and **⌘0** resets the zoom. ArcX remembers the zoom for each site.
-- **Extensions:** add them from **Settings › Extensions** or the command bar. ArcX shows what an extension
+- **Zoom:** **⌘=** and **⌘-** zoom in and out, and **⌘0** resets the zoom. Wren remembers the zoom for each site.
+- **Extensions:** add them from **Settings › Extensions** or the command bar. Wren shows what an extension
   can access before you add it. Install only extensions you trust, such as an ad blocker from a known publisher.
   Extensions open from the puzzle-piece button next to Back and Forward.
 - **Tab icons:** right-click a tab to give it an emoji or symbol instead of its website icon.
 
 ---
 
-## 7. For developers: how ArcX is built
+## 7. For developers: how Wren is built
 
-ArcX is a real browser, so it is a good example for anyone building one. It follows the usual
+Wren is a real browser, so it is a good example for anyone building one. It follows the usual
 architecture, and it doesn't write its own rendering engine.
 
-| Part of a browser | How ArcX does it |
+| Part of a browser | How Wren does it |
 | --- | --- |
-| **UI shell and window** | SwiftUI for the sidebar, command bar and settings (`ArcX/Views/`). |
-| **Rendering and JavaScript** | Apple's **WebKit**, through the stock `WKWebView`. ArcX doesn't write an HTML, CSS or JavaScript engine. |
+| **UI shell and window** | SwiftUI for the sidebar, command bar and settings (`Wren/Views/`). |
+| **Rendering and JavaScript** | Apple's **WebKit**, through the stock `WKWebView`. Wren doesn't write an HTML, CSS or JavaScript engine. |
 | **Input and URL handling** | `Support/` parses what you type. A valid address gets `https://` added if it is missing. Anything else becomes a search. |
 | **Navigation stack** | `WebViewController` handles back, forward and reload with WebKit's own history, and updates the URL pill as pages change. |
 | **Multiple tabs** | Each tab has its own `BrowserTab` model. Background tabs are put to sleep by `TabSleepManager`, which saves their scroll position and history. Pop-ups (`target="_blank"`) open as a new tab or in Peek. |
@@ -215,4 +215,4 @@ architecture, and it doesn't write its own rendering engine.
 
 If you want to build your own browser, start with the same parts: a window with an address bar and buttons,
 an embedded engine (WebKit on Mac, or Chromium's Content API or Gecko elsewhere), URL parsing,
-the navigation stack, per-tab views, and storage. The README describes how ArcX connects these parts.
+the navigation stack, per-tab views, and storage. The README describes how Wren connects these parts.
