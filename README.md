@@ -130,6 +130,30 @@ your free *Personal Team* (Xcode › Settings › Accounts › add your Apple ID
   how it ended stay in this Mac's preferences only. Replay it from Help › Welcome Tour or ⌘K › *Show
   Welcome Tour*.
 * **Search engine.** Google is the default. DuckDuckGo, Bing and Ecosia can be chosen in Settings.
+* **Private tabs (⇧⌘N).** File › New Private Tab, the command bar, or right-click a link › *Open Link in
+  Private Tab*. Private tabs sit in their own indigo "Private" group at the bottom of the tab list, and
+  the URL pill shows a *Private* badge. They share one in-memory `WKWebsiteDataStore.nonPersistent()`,
+  never a profile's store, which is thrown away when the last private tab closes (or with *Close All*,
+  or on quit). Nothing about them is written to disk: they are not in `session.json`, History, the
+  Archive or ⇧⌘T, Screen Time doesn't record their sites, passwords are neither offered nor saved,
+  no snapshots or favicons are kept, and they are never put to sleep or archived. Extensions don't
+  run in them; content blocking still does. They don't hide you: the sites you visit, your network
+  provider and your employer or school can still see your visits, and downloads and bookmarks you
+  make are kept.
+* **Summarise This Page (⌥⌘S).** Three short points in a panel beside the page, with *Copy*, *Save
+  as Note* and *Regenerate*. By default it runs on this Mac with [Ollama](https://ollama.com)
+  (`http://127.0.0.1:11434`, the first installed Llama model; run `ollama pull llama3.2` once), so
+  nothing leaves your Mac. The page is read once when you ask (its text, capped at 12,000 characters,
+  title and address). Anthropic's API is used only if you turn it on in Settings › Summaries, choose
+  it and save an API key (kept in your Keychain); then the page text is sent to Anthropic. The page
+  text is marked as untrusted data in the prompt, the answer is shown as plain text, and summaries
+  are cached in memory only (never for private tabs, never on disk).
+* **Copy Citation (⌥⌘C).** Copies a citation of the current page in MLA 9, APA 7 or Harvard (Tools ›
+  Copy Citation As, or the command bar); ⌥⌘C uses the last style, MLA 9 at first. Authors, dates, site
+  name, title and the canonical address come from the page's citation, Dublin Core, Open Graph and
+  JSON-LD tags, read once; tracking parameters are dropped. It pastes with italics in Pages, Word and
+  Google Docs (plain text, RTF and HTML on one pasteboard item). When no author or date is found the
+  confirmation says so: check those citations by hand.
 
 Not possible in this build: dragging tabs into *another window*, because ArcX is a single-window app.
 
@@ -155,6 +179,10 @@ Not possible in this build: dragging tabs into *another window*, because ArcX is
 | Picture in Picture | ⌥⌘P |
 | History, bookmarks and archive | ⌘Y |
 | Tab memory debug view | ⌥⌘M |
+| New private tab | ⇧⌘N |
+| Summarise this page | ⌥⌘S |
+| Copy citation (last style) | ⌥⌘C |
+| Quick Capture | ⌥⌘N |
 
 ## Architecture (MVVM)
 
@@ -162,7 +190,7 @@ Not possible in this build: dragging tabs into *another window*, because ArcX is
 ArcX/
   App/        ArcXApp (scenes), BrowserCommands (menus & shortcuts)
   Models/     Space, BrowserTab ("Tab"), Codable records
-  State/      BrowserState (view model), TabSleepManager
+  State/      BrowserState (view model, + Summary, Citation, Workspace extensions), TabSleepManager
   Web/        WebViewRepresentable (+ WebViewController: WKNavigationDelegate, WKUIDelegate),
               BrowserWebView (link context menu), DownloadManager (WKDownloadDelegate),
               ContentBlocker (WKContentRuleList), PasswordManager (save + autofill),
@@ -170,7 +198,8 @@ ArcX/
   Views/      Sidebar, CommandBar, MainContent (split view, find bar), Peek, PasswordPrompt, Settings,
               History, MemoryDebug, ArcImport, SpaceSwitcher (+ downloads popover)
   Import/     ArcImporter, ArcSidebarParser, SQLite wrapper, ChromiumDecryptor, KeychainStore
-  Support/    Persistence, URL parsing, favicons, colors, visual effect, memory stats
+  Support/    Persistence, URL parsing, favicons, colors, visual effect, memory stats,
+              PageSummary (providers, prompt, parser, cache), Citation (formatters, pasteboard)
 ```
 
 The tab model is `BrowserTab` and not `Tab`, because SwiftUI on macOS 15 already has a `Tab` type.
@@ -186,7 +215,8 @@ into a profile of its own that keeps the space's old data store, so nobody is si
 
 * **Stock WKWebView only.** No private API and no Chromium flags. Apart from the password script
   below, the only JavaScript ArcX runs is one-off `evaluateJavaScript` calls. These run on events (read
-  the favicon link after load, read/restore scroll position, check or toggle Picture in Picture).
+  the favicon link after load, read/restore scroll position, check or toggle Picture in Picture,
+  read the page's text or citation tags when you ask for a summary or a citation).
   Nothing polls. (Extensions you add run their own content scripts through WebKit's extension
   engine; with none installed, nothing is injected.)
 * **Password script.** Saving and autofill use one small user script in its own `WKContentWorld`

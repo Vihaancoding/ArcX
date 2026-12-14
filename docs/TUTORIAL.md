@@ -94,6 +94,30 @@ Use the search box to find a page. Archived tabs are listed under History › Ar
 - To save a page, press **⇧⌘S** (Save Page As). It saves a `.webarchive` file with its images and styles.
 - To keep a page as a PDF, use **File › Export as PDF…**. To print, press **⌘P**.
 
+### Summaries
+
+Press **⌥⌘S** (**Tools › Summarise This Page**) for three short points about the page, in a panel
+beside it. **Copy** copies them, **Save as Note** adds them to the page's notes, and **Regenerate** asks
+again. Press **⌥⌘S** again to close the panel.
+
+Summaries run on your Mac with Ollama, so nothing leaves it:
+
+1. Install Ollama from ollama.com and open it (or run `ollama serve` in Terminal).
+2. Run `ollama pull llama3.2` once.
+3. Check it in **Settings › Summaries › Test Connection**.
+
+If Ollama isn't running or has no model, the panel says so and links to Settings. You can instead use
+Anthropic's API: in **Settings › Summaries**, choose **Anthropic**, turn on **Allow summaries in the
+cloud** and save your API key (it is kept in your Keychain). Then the text of each page you summarise is
+sent to Anthropic. Summaries can miss things, so check the page for anything that matters.
+
+### Citations
+
+Press **⌥⌘C** (**Tools › Copy Citation**) to copy a citation of the page, ready to paste into Pages, Word
+or Google Docs with its italics. **Tools › Copy Citation As** offers **MLA 9**, **APA 7** and **Harvard**;
+**⌥⌘C** then uses the style you picked last. If the page doesn't say who wrote it or when, the
+confirmation tells you, so you can fill that in yourself.
+
 ---
 
 ## 5. Privacy and security
@@ -105,9 +129,17 @@ Be careful with sites that have no lock, especially if they ask for passwords or
 Every Space uses one profile, so Spaces that share a profile share their logins. To keep two accounts
 apart, give their Spaces different profiles. Create or manage profiles in **Settings › Profiles**.
 
-**There is no Incognito window in ArcX.** Use a separate profile for a session you don't want kept
-with your other data. Note that a profile doesn't hide your activity from the sites you visit or from
-your internet provider. It only keeps the data in ArcX separate.
+**Private tabs.** Press **⇧⌘N** (or **File › New Private Tab**, or right-click a link › **Open Link in
+Private Tab**). Private tabs appear in their own indigo **Private** group at the bottom of the tab list,
+and the address shows a **Private** badge. While they are open they share cookies and website data with
+each other only. When the last one closes (or you click **Close All** in the group, or quit ArcX), that
+data is thrown away. ArcX doesn't keep their history, doesn't save them with your tabs, doesn't add them
+to the Archive or to Reopen Closed Tab, doesn't count their sites in Screen Time, and doesn't offer to
+save passwords in them. Extensions don't run in private tabs; content blocking does.
+
+A private tab doesn't hide you. The sites you visit, your network provider and your employer or school
+can still see your visits. Files you download and bookmarks you add are kept. For a separate set of
+logins you want to keep, use a profile instead.
 
 **Clearing data:**
 
