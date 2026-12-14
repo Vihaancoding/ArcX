@@ -98,8 +98,11 @@ final class BrowserState: ObservableObject {
     @Published var showingSitePermissions = false
     /// The first-run tour is showing (see `BrowserState+Onboarding.swift`).
     @Published var onboardingVisible = false
-    /// Whether the tour has been seen. Tests replace it with a throwaway store.
+    /// Whether the tour has been seen, and how it ended. Tests replace it with a throwaway store.
     var onboardingProgress = OnboardingProgress(defaults: BrowserState.preferences)
+    /// True when this launch found none of ArcX's saved files: a brand-new install, the only case
+    /// that shows the tour on its own. False for updates and for states built from a given session.
+    private(set) var isNewInstall = false
 
     // Morning Briefing, notes, capture and developer tools (see BrowserState+Workspace.swift).
     let briefing = BriefingSettings(defaults: BrowserState.preferences)
@@ -262,6 +265,8 @@ final class BrowserState: ObservableObject {
             seedForUITests()
             return
         }
+        // Checked before anything is loaded or saved, so the tour can tell a new install from an update.
+        isNewInstall = !Persistence.hasSavedData
         // First run: an empty session becomes a "Default" profile and a "Personal" space.
         let session = Persistence.load(SessionRecord.self, from: Persistence.sessionFile)
             ?? SessionRecord(version: SessionRecord.currentVersion, spaces: [], favorites: [], sidebarVisible: true)

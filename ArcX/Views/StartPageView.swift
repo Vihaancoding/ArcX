@@ -86,6 +86,11 @@ struct StartPageView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .padding(.horizontal, DS.Spacing.xl)
         .onAppear { focused = true }
+        // The Welcome Tour takes keyboard focus while it shows; hand it back when it closes,
+        // unless it closed by opening the command bar.
+        .onChange(of: state.onboardingVisible) { _, visible in
+            if !visible && !state.commandBarVisible { focused = true }
+        }
     }
 
     private var spaceChips: some View {

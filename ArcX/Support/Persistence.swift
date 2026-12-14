@@ -21,6 +21,13 @@ enum Persistence {
         return base
     }()
 
+    /// True when any of ArcX's saved files exists, so this is not a brand-new install.
+    static var hasSavedData: Bool {
+        [sessionFile, historyFile, bookmarksFile, archiveFile].contains { name in
+            FileManager.default.fileExists(atPath: directory.appendingPathComponent(name).path)
+        }
+    }
+
     private static let writeQueue = DispatchQueue(label: "arcx.persistence", qos: .utility)
 
     static func load<T: Decodable>(_ type: T.Type, from name: String) -> T? {
