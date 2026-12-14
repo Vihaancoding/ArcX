@@ -1,0 +1,74 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>ArcX DMG background</title>
+<!--
+  Source for dmg/background.png (660x400) and dmg/background@2x.png (1320x800).
+  Re-render with: node dmg/render-background.js
+  Keep the icon wells in step with dmg/settings.py (icons at x=170 and x=490, y=185).
+  The Finder window frame may cover up to ~28 px of the bottom, so nothing important sits below y=372.
+-->
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 660px; height: 400px; overflow: hidden; }
+  body {
+    font-family: "Inter", -apple-system, "SF Pro Text", "Helvetica Neue", Arial, sans-serif;
+    color: #2a2540;
+    background:
+      radial-gradient(420px 260px at 16% 22%, rgba(111, 81, 251, 0.20), transparent 70%),
+      radial-gradient(380px 240px at 90% 88%, rgba(140, 110, 255, 0.18), transparent 70%),
+      linear-gradient(180deg, #f7f5ff 0%, #ebe6ff 100%);
+    position: relative;
+  }
+  .title { position: absolute; top: 26px; left: 0; right: 0; text-align: center; }
+  .title h1 { font-size: 21px; font-weight: 650; letter-spacing: -0.2px; color: #26203f; }
+  .title p { margin-top: 5px; font-size: 13px; color: #6a6485; }
+
+  /* Soft wells behind the two Finder icons. */
+  .well {
+    position: absolute; top: 110px; width: 150px; height: 150px; border-radius: 34px;
+    background: rgba(255, 255, 255, 0.55);
+    border: 1px solid rgba(111, 81, 251, 0.14);
+    box-shadow: 0 10px 30px rgba(80, 60, 200, 0.10), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  }
+  .well.left  { left: 95px; }   /* centre x = 170 */
+  .well.right { left: 415px; }  /* centre x = 490 */
+
+  .arrow { position: absolute; left: 0; top: 0; width: 660px; height: 400px; }
+
+  .foot { position: absolute; top: 318px; left: 0; right: 0; display: flex; justify-content: center; }
+  .pill {
+    font-size: 12px; color: #5a5478; background: rgba(255, 255, 255, 0.7);
+    border: 1px solid rgba(111, 81, 251, 0.16); border-radius: 999px; padding: 7px 14px;
+  }
+  .pill b { color: #3b2fa0; font-weight: 600; }
+</style>
+</head>
+<body>
+  <div class="title">
+    <h1>Install ArcX</h1>
+    <p>Drag ArcX into your Applications folder.</p>
+  </div>
+
+  <div class="well left"></div>
+  <div class="well right"></div>
+
+  <svg class="arrow" viewBox="0 0 660 400" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <defs>
+      <linearGradient id="g" x1="0" y1="0" x2="1" y2="0">
+        <stop offset="0" stop-color="#8f78ff"/>
+        <stop offset="1" stop-color="#5b3cf5"/>
+      </linearGradient>
+    </defs>
+    <path d="M 258 172 C 300 138, 360 138, 396 168" fill="none" stroke="url(#g)" stroke-width="4"
+          stroke-linecap="round" stroke-dasharray="1 11"/>
+    <path d="M 392.7 153.8 L 398 170 L 381.2 167.7" fill="none" stroke="#5b3cf5" stroke-width="4.5"
+          stroke-linecap="round" stroke-linejoin="round"/>
+  </svg>
+
+  <div class="foot">
+    <div class="pill">Blocked on first launch? <b>System Settings › Privacy &amp; Security › Open Anyway</b></div>
+  </div>
+</body>
+</html>

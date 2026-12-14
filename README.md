@@ -41,6 +41,14 @@ your free *Personal Team* (Xcode › Settings › Accounts › add your Apple ID
 7. Target › **Build Phases › Link Binary With Libraries**: add `libsqlite3.tbd`.
 8. Press **⌘R**.
 
+## Installer (DMG)
+
+Pushing a version tag such as `v1.0.2` builds `ArcX-1.0.2.dmg` on GitHub and attaches it to a Release
+(workflow *ArcX DMG release*). The disk image opens to a drag-to-Applications window; its artwork and
+icon positions live in `dmg/` (`background.html` is the source, `render-background.js` re-renders the PNGs,
+`settings.py` sets the window layout). ArcX is not notarized, so on first launch macOS asks you to allow it
+under System Settings › Privacy & Security › Open Anyway.
+
 ## Design: Apple × Arc
 
 * **Design tokens.** `Support/DesignSystem.swift` holds the 4-pt spacing scale, the radius hierarchy
