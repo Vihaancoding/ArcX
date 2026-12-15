@@ -51,6 +51,14 @@ final class BinaryCookiesTests: XCTestCase {
         XCTAssertTrue(BinaryCookies.parse(data).isEmpty)
     }
 
+    func testSessionCookiesGetAnExpiryAndSurviveARestart() {
+        let data = file([record(domain: ".example.com", name: "session", path: "/", value: "x", flags: 0, expiry: 0)])
+        let cookies = BinaryCookies.parse(data)
+        XCTAssertEqual(cookies.count, 1)
+        XCTAssertNotNil(cookies.first?.expiresDate, "a cookie with no expiry would be dropped when Wren quits")
+        XCTAssertFalse(cookies.first?.isSessionOnly ?? true)
+    }
+
     func testDamagedFilesGiveNoCookiesAndNoCrash() {
         XCTAssertTrue(BinaryCookies.parse(Data()).isEmpty)
         XCTAssertTrue(BinaryCookies.parse(Data("not cookies at all".utf8)).isEmpty)

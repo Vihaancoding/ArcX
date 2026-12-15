@@ -63,6 +63,10 @@ enum BinaryCookies {
                     let date = Date(timeIntervalSinceReferenceDate: expiry)
                     if date <= now { continue }
                     properties[.expires] = date
+                } else {
+                    // A session cookie would be forgotten when Wren quits, and the sign-in with
+                    // it. Give it a month, so an imported login survives a restart.
+                    properties[.expires] = now.addingTimeInterval(30 * 86_400)
                 }
                 if let cookie = HTTPCookie(properties: properties) { cookies.append(cookie) }
             }

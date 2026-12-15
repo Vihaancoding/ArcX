@@ -113,6 +113,9 @@ final class BrowserState: ObservableObject {
     var onboardingProgress = OnboardingProgress(defaults: BrowserState.preferences)
     /// Update checks against GitHub Releases (see `BrowserState+Updates.swift`).
     let updates = UpdateController(defaults: BrowserState.preferences)
+    /// The ArcX import window's choices (folders, what was read). Kept here so closing the window
+    /// doesn't make you pick them again.
+    let arcxImporter = ArcXImporter()
     /// True when this launch found none of Wren's saved files: a brand-new install, the only case
     /// that shows the tour on its own. False for updates and for states built from a given session.
     private(set) var isNewInstall = false

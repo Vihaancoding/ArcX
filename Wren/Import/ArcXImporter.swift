@@ -239,19 +239,28 @@ final class ArcXImporter: ObservableObject {
             }
         }.value
         var total = 0
+        var unmatched = 0
         for (oldID, cookies) in files {
-            guard let profile = map[oldID] else { continue }
+            guard let profile = map[oldID] else { unmatched += cookies.count; continue }
             let store = profile.dataStore.httpCookieStore
+            var added = 0
             for cookie in cookies {
                 await store.setCookie(cookie)
-                total += 1
+                added += 1
             }
+            total += added
+            report.imported.append("Cookies for “\(profile.name)”: \(added)")
         }
         if files.isEmpty {
-            report.errors.append("No cookie files found. Make sure you chose ArcX’s “WebKit” folder.")
+            report.errors.append("No cookie files (Cookies.binarycookies) found in that folder. Choose ArcX’s “WebKit” folder: ~/Library/Containers/local.arcx.browser/Data/Library/WebKit.")
+        } else if total == 0 {
+            let readable = files.reduce(0) { $0 + $1.1.count }
+            report.errors.append("Found \(files.count) cookie file\(files.count == 1 ? "" : "s"), but \(readable == 0 ? "no cookies could be read from them (the file layout may differ on this macOS)" : "none belong to a profile in the ArcX data folder you chose").")
         } else {
-            report.imported.append("Cookies: \(total) added to \(files.count) profile\(files.count == 1 ? "" : "s")")
-            report.skipped.append("Reload sites that are already open. A site that also checks the browser may still ask you to sign in.")
+            report.skipped.append("Quit and reopen Wren, then check a site. A site that also checks the browser may still ask you to sign in.")
+        }
+        if unmatched > 0 {
+            report.skipped.append("\(unmatched) cookies belonged to a profile that isn’t in the ArcX data folder you chose.")
         }
     }
 

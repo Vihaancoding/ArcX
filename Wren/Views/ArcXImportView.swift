@@ -3,7 +3,15 @@ import SwiftUI
 /// File › Import from ArcX: for people who used Wren when it was called ArcX.
 struct ArcXImportView: View {
     @EnvironmentObject private var state: BrowserState
-    @StateObject private var importer = ArcXImporter()
+
+    var body: some View {
+        ArcXImportContent(importer: state.arcxImporter)
+    }
+}
+
+private struct ArcXImportContent: View {
+    @EnvironmentObject private var state: BrowserState
+    @ObservedObject var importer: ArcXImporter
     @State private var confirmingCookies = false
 
     var body: some View {
