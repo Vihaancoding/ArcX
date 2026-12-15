@@ -5,6 +5,8 @@
 //   swift scripts/update-signing.swift sign <file>       prints the signature of <file>
 //                                                        (reads the private key from the
 //                                                        WREN_UPDATE_PRIVATE_KEY environment variable)
+//   swift scripts/update-signing.swift verify <file> <sigfile> <publicKey>
+//                                                        exits 0 only if the signature is valid
 //
 // Keep the private key secret: add it to GitHub as the repository secret WREN_UPDATE_PRIVATE_KEY.
 // The public key goes into UpdateSigning.publicKeyBase64 in the app.
@@ -36,6 +38,18 @@ case "sign":
     }
     let signature = try key.signature(for: data)
     print(signature.base64EncodedString())
+case "verify":
+    guard arguments.count == 5,
+          let data = try? Data(contentsOf: URL(fileURLWithPath: arguments[2])),
+          let text = try? String(contentsOfFile: arguments[3], encoding: .utf8),
+          let signature = Data(base64Encoded: text.trimmingCharacters(in: .whitespacesAndNewlines)),
+          let raw = Data(base64Encoded: arguments[4].trimmingCharacters(in: .whitespacesAndNewlines)),
+          let key = try? Curve25519.Signing.PublicKey(rawRepresentation: raw),
+          key.isValidSignature(signature, for: data) else {
+        FileHandle.standardError.write(Data("signature does not match the public key\n".utf8))
+        exit(1)
+    }
+    print("signature ok")
 default:
     exit(2)
 }
