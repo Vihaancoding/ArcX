@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Text.Json;
 using ArcXWin.Models;
 using Microsoft.Data.Sqlite;
@@ -16,7 +17,7 @@ public static class ChromiumImporter
         public override string ToString() => $"{Browser} - {ProfileName}";
     }
 
-    public sealed record ImportResult(int Bookmarks, int History, string? Warning);
+    public sealed record ImportResult(int Bookmarks, int History, int Passwords, int PasswordsSkipped, string? Warning);
 
     private static readonly (string Name, Environment.SpecialFolder Root, string Sub)[] Browsers =
     {
@@ -45,9 +46,9 @@ public static class ChromiumImporter
         return found;
     }
 
-    public static ImportResult Import(SourceProfile p, bool bookmarks, bool history)
+    public static ImportResult Import(SourceProfile p, bool bookmarks, bool history, bool passwords = false)
     {
-        int nb = 0, nh = 0;
+        int nb = 0, nh = 0, np = 0, skipped = 0;
         var warnings = new List<string>();
 
         if (bookmarks)
@@ -78,7 +79,20 @@ public static class ChromiumImporter
             { warnings.Add($"History could not be read ({e.Message}). Close {p.Browser} and try again."); }
         }
 
-        return new ImportResult(nb, nh, warnings.Count == 0 ? null : string.Join("\n", warnings));
+        if (passwords)
+        {
+            try
+            {
+                var logins = ReadPasswords(p, out skipped);
+                np = PasswordStore.Add(logins);
+            }
+            catch (Exception e) when (e is IOException or SqliteException or CryptographicException or JsonException or UnauthorizedAccessException)
+            { warnings.Add($"Passwords could not be read ({e.Message}). Close {p.Browser} and try again."); }
+            if (skipped > 0)
+                warnings.Add($"{skipped} password(s) use {p.Browser}'s newer app-bound encryption and can't be imported. Export them from {p.Browser} as CSV instead.");
+        }
+
+        return new ImportResult(nb, nh, np, skipped, warnings.Count == 0 ? null : string.Join("\n", warnings));
     }
 
     // ---- bookmarks ---------------------------------------------------------------------------
@@ -156,6 +170,86 @@ public static class ChromiumImporter
         var epoch = new DateTime(1601, 1, 1, 0, 0, 0, DateTimeKind.Utc);
         if (micros <= 0 || micros > 200_000_000_000_000_000L) return epoch;   // bogus values stay in range
         return epoch.AddTicks(micros * 10);
+    }
+
+    // ---- passwords ---------------------------------------------------------------------------
+
+    /// <summary>
+    /// Decrypts saved logins the way Chromium stores them on Windows (v10/v11: AES-256-GCM, key
+    /// protected by DPAPI in "Local State"). This runs as the same Windows user who owns the data.
+    /// Entries using app-bound encryption (v20, Chrome 127+) are counted in <paramref name="skipped"/>.
+    /// </summary>
+    private static List<SavedLogin> ReadPasswords(SourceProfile p, out int skipped)
+    {
+        skipped = 0;
+        var loginData = Path.Combine(p.Folder, "Login Data");
+        var localState = Path.Combine(Path.GetDirectoryName(p.Folder)!, "Local State");
+        if (!File.Exists(loginData) || !File.Exists(localState)) return new();
+
+        var key = ReadMasterKey(localState);
+        var tmp = Path.Combine(Path.GetTempPath(), $"arcx-import-{Guid.NewGuid():N}.db");
+        var result = new List<SavedLogin>();
+        var skip = 0;
+        try
+        {
+            File.WriteAllBytes(tmp, ReadShared(loginData));
+            using (var conn = new SqliteConnection($"Data Source={tmp};Mode=ReadOnly;Pooling=False"))
+            {
+                conn.Open();
+                using var cmd = conn.CreateCommand();
+                cmd.CommandText = "SELECT origin_url, username_value, password_value FROM logins WHERE blacklisted_by_user = 0";
+                using var r = cmd.ExecuteReader();
+                while (r.Read())
+                {
+                    var origin = r.GetString(0);
+                    var user = r.IsDBNull(1) ? "" : r.GetString(1);
+                    if (!IsWebUrl(origin) || r.IsDBNull(2)) continue;
+                    var blob = (byte[])r[2];
+                    if (blob.Length == 0) continue;
+                    var pw = Decrypt(blob, key, out var unsupported);
+                    if (unsupported) { skip++; continue; }
+                    if (pw is not null) result.Add(new SavedLogin(origin, user, pw));
+                }
+            }
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(key);
+            try { File.Delete(tmp); } catch (IOException) { }
+        }
+        skipped = skip;
+        return result;
+    }
+
+    private static byte[] ReadMasterKey(string localStatePath)
+    {
+        using var doc = JsonDocument.Parse(ReadShared(localStatePath));
+        var b64 = doc.RootElement.GetProperty("os_crypt").GetProperty("encrypted_key").GetString()!;
+        var raw = Convert.FromBase64String(b64);
+        // 5-byte "DPAPI" prefix, then a DPAPI blob for the current Windows user.
+        return ProtectedData.Unprotect(raw[5..], null, DataProtectionScope.CurrentUser);
+    }
+
+    private static string? Decrypt(byte[] blob, byte[] key, out bool unsupported)
+    {
+        unsupported = false;
+        if (blob.Length > 3 && blob[0] == (byte)'v' && blob[1] == (byte)'2' && blob[2] == (byte)'0') { unsupported = true; return null; }
+        try
+        {
+            if (blob.Length > 3 + 12 + 16 && blob[0] == (byte)'v' && (blob[1] == (byte)'1') && (blob[2] == (byte)'0' || blob[2] == (byte)'1'))
+            {
+                var nonce = blob.AsSpan(3, 12);
+                var cipher = blob.AsSpan(15, blob.Length - 15 - 16);
+                var tag = blob.AsSpan(blob.Length - 16, 16);
+                var plain = new byte[cipher.Length];
+                using var aes = new AesGcm(key, 16);
+                aes.Decrypt(nonce, cipher, tag, plain);
+                return System.Text.Encoding.UTF8.GetString(plain);
+            }
+            // Very old profiles: the password is a bare DPAPI blob.
+            return System.Text.Encoding.UTF8.GetString(ProtectedData.Unprotect(blob, null, DataProtectionScope.CurrentUser));
+        }
+        catch (CryptographicException) { return null; }
     }
 
     // ---- helpers -----------------------------------------------------------------------------

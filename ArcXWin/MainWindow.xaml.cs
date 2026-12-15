@@ -249,26 +249,64 @@ public sealed partial class MainWindow : Window
         var picker = new ComboBox { ItemsSource = profiles, SelectedIndex = 0, HorizontalAlignment = HorizontalAlignment.Stretch };
         var bm = new CheckBox { Content = "Bookmarks", IsChecked = true };
         var hist = new CheckBox { Content = "History", IsChecked = true };
+        var pw = new CheckBox { Content = "Passwords (stored encrypted for your Windows account)", IsChecked = false };
         var note = new TextBlock
         {
-            Text = "Passwords and cookies are not imported. Close the other browser first for a complete history import.",
+            Text = "Cookies are not imported. Close the other browser first for a complete history import.",
             TextWrapping = TextWrapping.Wrap, Opacity = 0.7
         };
         var dialog = new ContentDialog
         {
             XamlRoot = Root.XamlRoot,
             Title = "Import from another browser",
-            Content = new StackPanel { Spacing = 10, Children = { picker, bm, hist, note } },
+            Content = new StackPanel { Spacing = 10, Children = { picker, bm, hist, pw, note } },
             PrimaryButtonText = "Import",
             CloseButtonText = "Cancel",
             DefaultButton = ContentDialogButton.Primary
         };
         if (await dialog.ShowAsync() != ContentDialogResult.Primary || picker.SelectedItem is not ChromiumImporter.SourceProfile profile) return;
 
-        var result = await Task.Run(() => ChromiumImporter.Import(profile, bm.IsChecked == true, hist.IsChecked == true));
-        var text = $"Imported {result.Bookmarks:N0} bookmarks and {result.History:N0} history entries from {profile}.";
+        var result = await Task.Run(() => ChromiumImporter.Import(profile, bm.IsChecked == true, hist.IsChecked == true, pw.IsChecked == true));
+        var text = $"Imported {result.Bookmarks:N0} bookmarks, {result.History:N0} history entries and {result.Passwords:N0} passwords from {profile}.";
         if (result.Warning is not null) text += "\n\n" + result.Warning;
         await ShowMessageAsync("Import finished", text);
+    }
+
+    private async void Passwords_Click(object sender, RoutedEventArgs e)
+    {
+        var logins = PasswordStore.Load().OrderBy(l => l.Origin).ThenBy(l => l.Username).ToList();
+        var list = new ListView { ItemsSource = logins.Select(l => $"{new Uri(l.Origin).Host}   {l.Username}").ToList(), Height = 300, SelectionMode = ListViewSelectionMode.Single };
+        var copy = new Button { Content = "Copy password (clears in 30 s)", IsEnabled = false };
+        var del = new Button { Content = "Delete", IsEnabled = false };
+        list.SelectionChanged += (_, _) => copy.IsEnabled = del.IsEnabled = list.SelectedIndex >= 0;
+        copy.Click += (_, _) =>
+        {
+            if (list.SelectedIndex < 0) return;
+            var pkg = new Windows.ApplicationModel.DataTransfer.DataPackage();
+            pkg.SetText(logins[list.SelectedIndex].Password);
+            Windows.ApplicationModel.DataTransfer.Clipboard.SetContent(pkg);
+            var timer = DispatcherQueue.GetForCurrentThread().CreateTimer();
+            timer.Interval = TimeSpan.FromSeconds(30);
+            timer.IsRepeating = false;
+            timer.Tick += (_, _) => Windows.ApplicationModel.DataTransfer.Clipboard.Clear();
+            timer.Start();
+        };
+        del.Click += (_, _) =>
+        {
+            if (list.SelectedIndex < 0) return;
+            var i = list.SelectedIndex;
+            PasswordStore.Remove(logins[i]);
+            logins.RemoveAt(i);
+            list.ItemsSource = logins.Select(l => $"{new Uri(l.Origin).Host}   {l.Username}").ToList();
+        };
+        var empty = new TextBlock { Text = "No saved passwords. Use Import to bring them from another browser.", Visibility = logins.Count == 0 ? Visibility.Visible : Visibility.Collapsed };
+        await new ContentDialog
+        {
+            XamlRoot = Root.XamlRoot,
+            Title = "Saved passwords",
+            Content = new StackPanel { Spacing = 8, Children = { empty, list, new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { copy, del } } } },
+            CloseButtonText = "Close"
+        }.ShowAsync();
     }
 
     private Task<ContentDialogResult> ShowMessageAsync(string title, string text) =>
