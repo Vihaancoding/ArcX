@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Summarise This Page, docked beside the page. Non-modal: the page stays usable.
+/// Summarise This Page, floating over the page like the command bar. Non-modal: the page stays usable.
 /// Everything the model wrote is shown as plain text, never rendered as markup or links.
 struct SummaryPanel: View {
     @EnvironmentObject private var state: BrowserState
@@ -23,12 +23,13 @@ struct SummaryPanel: View {
                 .padding(DS.Spacing.md)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
+            .frame(maxHeight: 420)
+            .fixedSize(horizontal: false, vertical: true)
             if case .done = summarizer.phase {
                 Rectangle().fill(DS.Palette.hairline).frame(height: 0.5)
                 actions
             }
         }
-        .background(DS.Palette.content)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Page summary")
         .accessibilityIdentifier("summary-panel")

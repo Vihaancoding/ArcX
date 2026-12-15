@@ -34,7 +34,6 @@ struct MainContentView: View {
     @State private var contentWidth: CGFloat = 1000
 
     var body: some View {
-        let summary = ContentLayout.summary(available: contentWidth, split: state.splitTab != nil)
         VStack(spacing: 0) {
             if state.findBarVisible {
                 FindBar()
@@ -47,24 +46,16 @@ struct MainContentView: View {
                 } else {
                     StartPageView()
                 }
-                if state.summaryPanelVisible && !summary.floats {
-                    Rectangle().fill(DS.Palette.hairline).frame(width: 0.5)
-                    SummaryPanel(summarizer: state.summarizer)
-                        .frame(width: summary.width)
-                        .transition(.move(edge: .trailing).combined(with: .opacity))
-                }
             }
-            .overlay(alignment: .trailing) {
-                if state.summaryPanelVisible && summary.floats {
+            .overlay(alignment: .topTrailing) {
+                // Floats over the page like the command bar: a rounded surface that sizes to its
+                // content, so the page keeps its full width and the summary never squeezes it.
+                if state.summaryPanelVisible {
                     SummaryPanel(summarizer: state.summarizer)
-                        .frame(width: summary.width)
-                        .clipShape(RoundedRectangle(cornerRadius: DS.Radius.panel, style: .continuous))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: DS.Radius.panel, style: .continuous)
-                                .strokeBorder(DS.Palette.floatingEdge, lineWidth: DS.Border.hairline)
-                        )
-                        .shadow(color: DS.Palette.shadow, radius: 12, x: -2)
-                        .padding(DS.Spacing.xs)
+                        .frame(width: max(0, min(ContentLayout.summaryWidth + 40, contentWidth - DS.Spacing.xl * 2)))
+                        .floatingSurface()
+                        .padding(.top, DS.Spacing.md)
+                        .padding(.trailing, DS.Spacing.md)
                         .transition(.move(edge: .trailing).combined(with: .opacity))
                 }
             }
