@@ -52,6 +52,18 @@ struct ArcXImportView: View {
                 }
             }
 
+            Section {
+                Text("Copies the logins ArcX saved into Wren. They live in your Keychain, so macOS asks permission for each one. Choose “Always Allow” to stop it asking again. Nothing is written to a file.")
+                    .font(.callout)
+                HStack {
+                    Spacer()
+                    Button("Import ArcX Passwords…") { Task { await importer.importPasswords() } }
+                        .disabled(importer.isWorking)
+                }
+            } header: {
+                Label("3 · Saved passwords", systemImage: "key")
+            }
+
             if let status = importer.status {
                 Section("Status") {
                     Text(status).foregroundStyle(.secondary)

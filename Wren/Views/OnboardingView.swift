@@ -124,7 +124,7 @@ enum OnboardingStep: String, CaseIterable, Identifiable {
     var detail: String? {
         switch self {
         case .importArc:
-            "Nothing is uploaded. ArcX is this app’s old name; logins and passwords can’t be carried across. You can import again later from the File menu."
+            "Nothing is uploaded. ArcX is this app’s old name; its saved passwords come across too, but website logins don’t. You can import again later from the File menu."
         case .summarise:
             "Summaries use Ollama on this Mac. To use Anthropic’s cloud instead, add your own key in Settings › Summaries. The page’s text is then sent to Anthropic."
         case .research:

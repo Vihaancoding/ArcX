@@ -1,4 +1,5 @@
 import AppKit
+import Security
 import UniformTypeIdentifiers
 
 /// File › Import from ArcX. ArcX was this app's name before it became Wren. The rename changed the
@@ -12,7 +13,6 @@ final class ArcXImporter: ObservableObject {
 
     nonisolated static let notImportable = [
         "Website logins and cookies: they live inside ArcX’s own sandbox, which Wren can’t read. Sign in to your sites again.",
-        "Saved passwords: they sit in a Keychain item only ArcX can open. Wren can read a passwords CSV if you export one from ArcX.",
         "Notes, the reading queue, Screen Time and Focus settings, and the Archive: left behind in ArcX’s folder.",
         "Open tabs keep their address and title, but not their back/forward history or scroll position.",
     ]
@@ -94,6 +94,91 @@ final class ArcXImporter: ObservableObject {
             payload = Payload()
             status = error.localizedDescription
         }
+    }
+
+    // MARK: Passwords
+
+    /// How ArcX labelled the passwords it saved (the same text Wren now uses with another name).
+    nonisolated static let oldDescriptions = ["ArcX saved password", "ArcX imported password"]
+
+    /// One of ArcX's saved logins, read from the Keychain.
+    struct SavedLogin: Equatable {
+        let server: String
+        let account: String
+        let secure: Bool
+        let password: Data
+    }
+
+    /// Reads the passwords ArcX saved. They belong to another app, so macOS asks for permission,
+    /// once per password unless you choose Always Allow. A refusal skips only that password.
+    nonisolated static func readSavedLogins() -> (logins: [SavedLogin], found: Int, refused: Int) {
+        var rows: [[String: Any]] = []
+        for description in oldDescriptions {
+            let query: [String: Any] = [
+                kSecClass as String: kSecClassInternetPassword,
+                kSecAttrDescription as String: description,
+                kSecReturnAttributes as String: true,
+                kSecMatchLimit as String: kSecMatchLimitAll,
+            ]
+            var result: AnyObject?
+            if SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess, let found = result as? [[String: Any]] {
+                rows += found
+            }
+        }
+        var logins: [SavedLogin] = []
+        var refused = 0
+        for row in rows {
+            guard let server = row[kSecAttrServer as String] as? String,
+                  let account = row[kSecAttrAccount as String] as? String else { continue }
+            let protocolValue = row[kSecAttrProtocol as String] as? String
+            let secure = protocolValue != (kSecAttrProtocolHTTP as String)
+            var query: [String: Any] = [
+                kSecClass as String: kSecClassInternetPassword,
+                kSecAttrServer as String: server,
+                kSecAttrAccount as String: account,
+                kSecReturnData as String: true,
+                kSecMatchLimit as String: kSecMatchLimitOne,
+            ]
+            if let description = row[kSecAttrDescription as String] as? String {
+                query[kSecAttrDescription as String] = description
+            }
+            if let protocolValue { query[kSecAttrProtocol as String] = protocolValue }
+            var result: AnyObject?
+            if SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess, let data = result as? Data {
+                logins.append(SavedLogin(server: server, account: account, secure: secure, password: data))
+            } else {
+                refused += 1
+            }
+        }
+        return (logins, rows.count, refused)
+    }
+
+    /// Copies ArcX's saved passwords into Wren's own Keychain items. Nothing is written to disk.
+    func importPasswords() async {
+        isWorking = true
+        report = ImportReport()
+        status = "Reading ArcX’s passwords… macOS may ask you to allow each one."
+        let read = await Task.detached(priority: .userInitiated) { Self.readSavedLogins() }.value
+        var saved = 0
+        for login in read.logins {
+            do {
+                try KeychainStore.savePassword(server: login.server, account: login.account, password: login.password,
+                                               secure: login.secure, description: KeychainStore.importedDescription)
+                saved += 1
+            } catch {
+                report.errors.append("\(login.server): \(error.localizedDescription)")
+            }
+        }
+        if read.found == 0 {
+            report.skipped.append("No ArcX passwords were found in this Mac’s Keychain.")
+        } else {
+            report.imported.append("Passwords: \(saved) of \(read.found) saved to Wren")
+            if read.refused > 0 {
+                report.skipped.append("\(read.refused) passwords weren’t readable (access was refused). Run the import again and choose Allow.")
+            }
+        }
+        isWorking = false
+        status = "Import finished."
     }
 
     // MARK: Import

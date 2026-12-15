@@ -379,7 +379,7 @@ private struct ImportSettingsView: View {
                 Button("Import from Dia…") { openWindow(id: "dia-import") }
             }
             Section("ArcX (the old name of this app)") {
-                Text("Bring spaces, pinned tabs, favorites, bookmarks and history across from ArcX. Logins and passwords can’t be carried over.")
+                Text("Bring spaces, pinned tabs, favorites, bookmarks, history and saved passwords across from ArcX. Website logins (cookies) can’t be carried over.")
                     .font(.callout)
                 Button("Import from ArcX…") { openWindow(id: "arcx-import") }
             }
