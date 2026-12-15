@@ -9,7 +9,7 @@ import CryptoKit
 /// instead of installing by itself. See scripts/update-signing.swift for how to make the key pair.
 enum UpdateSigning {
     /// Base64 of the 32-byte Ed25519 public key. Safe to publish.
-    static let publicKeyBase64 = "S0/r3DiSSrO01txsGCT5NDSAEIX/bzJL8cEbR+BaRl8="
+    static let publicKeyBase64 = "UXn0pT6Rk3ll2RV3fHVDryKC5fn6RWQRvNR+93OKetk="
 
     static var isConfigured: Bool { publicKey(from: publicKeyBase64) != nil }
 
