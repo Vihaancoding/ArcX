@@ -210,6 +210,71 @@ public sealed partial class MainWindow : Window
         SaveSession();
     }
 
+    // ---- bookmarks and import ------------------------------------------------------------------
+
+    private void Bookmarks_Click(object sender, RoutedEventArgs e)
+    {
+        var flyout = new MenuFlyout();
+        var roots = LibraryStore.LoadBookmarks();
+        if (roots.Count == 0) flyout.Items.Add(new MenuFlyoutItem { Text = "No bookmarks yet. Use Import.", IsEnabled = false });
+        foreach (var n in roots) AddBookmarkItems(flyout.Items, n);
+        flyout.ShowAt((FrameworkElement)sender);
+    }
+
+    private void AddBookmarkItems(IList<MenuFlyoutItemBase> into, BookmarkNode node)
+    {
+        if (node.Url is { } url)
+        {
+            var item = new MenuFlyoutItem { Text = node.Name.Length > 60 ? node.Name[..60] + "..." : node.Name };
+            item.Click += (_, _) => TabList.SelectedItem = AddTab(url);
+            into.Add(item);
+        }
+        else if (node.Children is { Count: > 0 } kids)
+        {
+            var sub = new MenuFlyoutSubItem { Text = node.Name };
+            foreach (var k in kids) AddBookmarkItems(sub.Items, k);
+            into.Add(sub);
+        }
+    }
+
+    private async void Import_Click(object sender, RoutedEventArgs e)
+    {
+        var profiles = ChromiumImporter.FindProfiles();
+        if (profiles.Count == 0)
+        {
+            await ShowMessageAsync("Import", "No Chrome, Edge, Brave, Vivaldi or Chromium profile was found for this Windows user.");
+            return;
+        }
+
+        var picker = new ComboBox { ItemsSource = profiles, SelectedIndex = 0, HorizontalAlignment = HorizontalAlignment.Stretch };
+        var bm = new CheckBox { Content = "Bookmarks", IsChecked = true };
+        var hist = new CheckBox { Content = "History", IsChecked = true };
+        var note = new TextBlock
+        {
+            Text = "Passwords and cookies are not imported. Close the other browser first for a complete history import.",
+            TextWrapping = TextWrapping.Wrap, Opacity = 0.7
+        };
+        var dialog = new ContentDialog
+        {
+            XamlRoot = Root.XamlRoot,
+            Title = "Import from another browser",
+            Content = new StackPanel { Spacing = 10, Children = { picker, bm, hist, note } },
+            PrimaryButtonText = "Import",
+            CloseButtonText = "Cancel",
+            DefaultButton = ContentDialogButton.Primary
+        };
+        if (await dialog.ShowAsync() != ContentDialogResult.Primary || picker.SelectedItem is not ChromiumImporter.SourceProfile profile) return;
+
+        var result = await Task.Run(() => ChromiumImporter.Import(profile, bm.IsChecked == true, hist.IsChecked == true));
+        var text = $"Imported {result.Bookmarks:N0} bookmarks and {result.History:N0} history entries from {profile}.";
+        if (result.Warning is not null) text += "\n\n" + result.Warning;
+        await ShowMessageAsync("Import finished", text);
+    }
+
+    private Task<ContentDialogResult> ShowMessageAsync(string title, string text) =>
+        new ContentDialog { XamlRoot = Root.XamlRoot, Title = title, Content = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap }, CloseButtonText = "OK" }
+            .ShowAsync().AsTask();
+
     // ---- keyboard shortcuts ----------------------------------------------------------------
 
     private void NewTabAccel(KeyboardAccelerator aKeyboardAcceleratorInvokedEventArgs e) { NewTab_Click(this, null!); e.Handled = true; }

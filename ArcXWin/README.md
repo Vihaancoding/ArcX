@@ -11,8 +11,11 @@ What's in:
 * Session saved to `%LocalAppData%\ArcX\session.json` and restored lazily
 * Ctrl+T / Ctrl+W / Ctrl+L / Ctrl+R
 
+Import: bookmarks and history from Chrome, Edge, Brave, Vivaldi and Chromium (read-only; passwords and
+cookies are not imported). Bookmarks open from the sidebar star button.
+
 Not yet ported from the macOS app: Spaces, profiles, split view, command bar, content blocking,
-passwords/passkeys (Windows Hello), downloads UI, permissions UI, Arc import, briefing, screen time.
+passwords/passkeys (Windows Hello), downloads UI, permissions UI, Arc import, password import, briefing, screen time.
 
 ## Build (on Windows, .NET 8 SDK + Windows App SDK runtime)
 

@@ -39,7 +39,11 @@
           </MenuFlyout>
         </ListView.ContextFlyout>
       </ListView>
-      <Button Grid.Row="3" HorizontalAlignment="Stretch" Click="NewTab_Click" Content="+  New Tab" />
+      <Grid Grid.Row="3" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
+        <Button HorizontalAlignment="Stretch" Click="NewTab_Click" Content="+  New Tab" />
+        <Button Grid.Column="1" Click="Bookmarks_Click" ToolTipService.ToolTip="Bookmarks" Content="&#xE734;" FontFamily="Segoe Fluent Icons" />
+        <Button Grid.Column="2" Click="Import_Click" ToolTipService.ToolTip="Import from Chrome, Edge, Brave..." Content="&#xE896;" FontFamily="Segoe Fluent Icons" />
+      </Grid>
     </Grid>
 
     <!-- Only the selected tab's WebView2 is ever in this host. -->
