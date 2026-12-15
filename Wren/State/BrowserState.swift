@@ -176,6 +176,7 @@ final class BrowserState: ObservableObject {
             restore()
         }
         downloads.state = self
+        updates.beforeRelaunch = { [weak self] in self?.saveNow(synchronously: true) }
         sleepManager.state = self
         swipe.state = self
         extensions.state = self

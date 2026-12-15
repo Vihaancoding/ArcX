@@ -137,9 +137,13 @@ struct UpdateInfo: Equatable, Identifiable {
     /// download anything and offers the release page instead.
     let dmg: GitHubRelease.Asset?
     let checksum: GitHubRelease.Asset?
+    /// The zipped app and its signature, for installing without the disk image.
+    var zip: GitHubRelease.Asset? = nil
+    var signature: GitHubRelease.Asset? = nil
 
     var id: String { version }
     var canDownload: Bool { dmg != nil && checksum != nil }
+    var hasSignedZip: Bool { zip != nil && signature != nil }
 }
 
 /// Decides whether a release is an update for the running version, and which files to use.
@@ -164,8 +168,14 @@ enum UpdateDecision {
             release.assets.first { $0.name == image.name + ".sha256" && isTrusted($0.browserDownloadURL) }
         }
         let page = release.htmlURL.flatMap { isTrusted($0) ? $0 : nil } ?? releasesPage
+        let zip = release.assets.first {
+            $0.name == "Wren-\(version).zip" && isTrusted($0.browserDownloadURL) && $0.size > 0 && $0.size <= maxDMGBytes
+        }
+        let signature = zip.flatMap { archive in
+            release.assets.first { $0.name == archive.name + ".sig" && isTrusted($0.browserDownloadURL) && $0.size <= 4096 }
+        }
         return UpdateInfo(version: version, notes: excerpt(release.body), releaseURL: page,
-                          dmg: dmg, checksum: checksum)
+                          dmg: dmg, checksum: checksum, zip: zip, signature: signature)
     }
 
     /// `Wren-<version>.dmg` if the release has it, otherwise its first disk image.
@@ -335,6 +345,9 @@ enum UpdateError: LocalizedError, Equatable {
     static func message(for error: Error) -> String {
         if let error = error as? UpdateError {
             return error.errorDescription ?? "Something went wrong."
+        }
+        if let error = error as? UpdateInPlace.Failure {
+            return (error.errorDescription ?? "The update couldn't be installed.") + " You can download the disk image instead."
         }
         if let error = error as? URLError {
             switch error.code {

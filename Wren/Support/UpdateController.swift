@@ -40,12 +40,14 @@ final class UpdateController: ObservableObject {
         case downloading(Double)
         case verifying
         case opening
+        /// Replacing the app in Applications; Wren restarts when this is done.
+        case installing
         case opened(URL)
         case failed(String)
 
         var isBusy: Bool {
             switch self {
-            case .downloading, .verifying, .opening: return true
+            case .downloading, .verifying, .opening, .installing: return true
             case .idle, .opened, .failed: return false
             }
         }
@@ -74,6 +76,10 @@ final class UpdateController: ObservableObject {
     var transport: UpdateTransport
     var downloadsDirectory: () -> URL?
     var openFile: (URL) -> Void
+    /// Runs just before Wren restarts into an update (saves the session).
+    var beforeRelaunch: () -> Void = {}
+    /// The one-click install failed once this run, so the disk image is offered instead.
+    @Published private(set) var inPlaceFailed = false
     private var downloadTask: Task<Void, Never>?
     private var checking = false
 
@@ -165,6 +171,63 @@ final class UpdateController: ObservableObject {
         phase = .downloading(0)
         downloadTask = Task { [weak self] in
             await self?.runDownload(info)
+        }
+    }
+
+    /// True when the available release can be installed by Wren itself: it has a signed zip, the
+    /// app holds the matching public key and runs from Applications, and an earlier try didn't fail.
+    var canInstallInPlace: Bool {
+        (available?.hasSignedZip ?? false) && UpdateSigning.isConfigured
+            && UpdateInPlace.canReplace() && !inPlaceFailed
+    }
+
+    /// Whether this copy of Wren is set up for one-click updates, whatever release is available.
+    var canInstallInPlaceOnThisMac: Bool { UpdateSigning.isConfigured && UpdateInPlace.canReplace() }
+
+    /// Downloads the signed zip, checks it, replaces Wren in Applications and restarts.
+    func installInPlace() {
+        guard let info = available, canInstallInPlace, !phase.isBusy else { return }
+        phase = .downloading(0)
+        downloadTask = Task { [weak self] in
+            await self?.runInPlace(info)
+        }
+    }
+
+    private func runInPlace(_ info: UpdateInfo) async {
+        guard let zipAsset = info.zip, let signatureAsset = info.signature else { return }
+        var downloaded: URL?
+        do {
+            let signatureData = try await transport.fetch(UpdateRequests.request(signatureAsset.browserDownloadURL, accept: "*/*"))
+            guard let signature = String(data: signatureData, encoding: .utf8) else { throw UpdateInPlace.Failure.badSignature }
+            let request = UpdateRequests.request(zipAsset.browserDownloadURL, accept: "application/octet-stream")
+            let file = try await transport.download(request, Int64(zipAsset.size)) { @Sendable [weak self] fraction in
+                Task { @MainActor in self?.reportProgress(fraction) }
+            }
+            downloaded = file
+            try Task.checkCancellation()
+
+            phase = .verifying
+            let version = info.version
+            let bundleID = Bundle.main.bundleIdentifier ?? ""
+            let work = FileManager.default.temporaryDirectory
+            let app = try await Task.detached(priority: .userInitiated) {
+                try UpdateInPlace.prepare(zip: file, signatureBase64: signature, expectedVersion: version,
+                                          expectedBundleID: bundleID, publicKeyBase64: UpdateSigning.publicKeyBase64,
+                                          workDirectory: work)
+            }.value
+            try? FileManager.default.removeItem(at: file)
+            try Task.checkCancellation()
+
+            phase = .installing
+            let bundle = Bundle.main.bundleURL
+            try UpdateInPlace.swap(newApp: app, over: bundle)
+            beforeRelaunch()
+            UpdateInPlace.relaunch(bundle)
+        } catch {
+            if let downloaded { try? FileManager.default.removeItem(at: downloaded) }
+            guard !Self.isCancellation(error), !Task.isCancelled else { return }
+            inPlaceFailed = true
+            phase = .failed(UpdateError.message(for: error))
         }
     }
 

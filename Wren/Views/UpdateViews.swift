@@ -115,6 +115,15 @@ struct UpdateCard: View {
             progressRow(label: "Checking the download…", value: nil)
         case .opening:
             progressRow(label: "Opening the installer…", value: nil)
+        case .installing:
+            VStack(alignment: .leading, spacing: DS.Spacing.xs) {
+                ProgressView().progressViewStyle(.linear)
+                    .accessibilityLabel("Installing")
+                Text("Installing. Wren restarts in a moment…")
+                    .font(DS.Font.secondary)
+                    .foregroundStyle(DS.Palette.textSecondary)
+                    .accessibilityIdentifier("update-status")
+            }
         case .opened(let file):
             openedContent(file)
         case .failed(let message):
@@ -132,7 +141,13 @@ struct UpdateCard: View {
             Spacer(minLength: 0)
             Button("Later") { dismiss() }
                 .accessibilityIdentifier("update-later")
-            if info.canDownload {
+            if updates.canInstallInPlace {
+                Button("Update and Restart") { updates.installInPlace() }
+                    .buttonStyle(.borderedProminent)
+                    .help("Download the update, check its signature, replace Wren in Applications and restart")
+                    .accessibilityHint("Downloads the update, checks it, installs it and restarts Wren.")
+                    .accessibilityIdentifier("update-install")
+            } else if info.canDownload {
                 Button("Download") { updates.download() }
                     .buttonStyle(.borderedProminent)
                     .help("Download the disk image to your Downloads folder, check it and open it")
@@ -236,6 +251,7 @@ struct UpdateCard: View {
         switch phase {
         case .verifying: text = "Download finished. Checking it."
         case .opening: text = "Opening the installer."
+        case .installing: text = "Installing the update. Wren will restart."
         case .opened: text = "The installer is open."
         case .failed(let message): text = message
         case .idle, .downloading: text = nil
@@ -301,7 +317,9 @@ struct UpdateSettingsSection: View {
             Text(verbatim: Self.privacyNote)
                 .font(.caption)
                 .foregroundStyle(.secondary)
-            Text("Wren can't install updates by itself. It downloads the disk image to your Downloads folder, checks it against its published checksum and opens it; then you drag Wren to Applications. Automatic checks run at most once a day.")
+            Text(updates.canInstallInPlaceOnThisMac
+                 ? "Updates install with one click: Wren downloads the new version, checks its signature, replaces itself in Applications and restarts. Automatic checks run at most once a day."
+                 : "Wren downloads the disk image to your Downloads folder, checks it against its published checksum and opens it; then you drag Wren to Applications. Automatic checks run at most once a day.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }

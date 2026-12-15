@@ -123,6 +123,24 @@ jobs:
             echo "::warning::No window layout in this disk image (plain fallback?)"
           fi
 
+      - name: Zip and sign the app for one-click updates
+        env:
+          WREN_UPDATE_PRIVATE_KEY: ${{ secrets.WREN_UPDATE_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          VERSION="${{ steps.ver.outputs.version }}"
+          APP="build/Build/Products/Release/Wren.app"
+          ZIP="Wren-${VERSION}.zip"
+          ditto -c -k --keepParent "$APP" "$ZIP"
+          if [ -n "${WREN_UPDATE_PRIVATE_KEY:-}" ]; then
+            swift scripts/update-signing.swift sign "$ZIP" > "$ZIP.sig"
+            test -s "$ZIP.sig"
+            echo "Signed $ZIP for one-click updates."
+          else
+            rm -f "$ZIP"
+            echo "::warning::WREN_UPDATE_PRIVATE_KEY is not set; this release has no one-click update zip."
+          fi
+
       - name: Upload DMG as workflow artifact
         uses: actions/upload-artifact@v4
         with:
@@ -138,6 +156,10 @@ jobs:
         run: |
           TAG="${{ steps.ver.outputs.tag }}"
           DMG="Wren-${{ steps.ver.outputs.version }}.dmg"
+          EXTRA=""
+          if [ -f "Wren-${{ steps.ver.outputs.version }}.zip.sig" ]; then
+            EXTRA="Wren-${{ steps.ver.outputs.version }}.zip Wren-${{ steps.ver.outputs.version }}.zip.sig"
+          fi
           cat > release-notes.md <<'EOF'
           ## Wren for macOS
 
@@ -158,8 +180,8 @@ jobs:
           Requires macOS 15 or later on an Apple silicon Mac. The `.sha256` file is the checksum of the disk image.
           EOF
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" "$DMG" "$DMG.sha256" --clobber
+            gh release upload "$TAG" "$DMG" "$DMG.sha256" $EXTRA --clobber
           else
-            gh release create "$TAG" "$DMG" "$DMG.sha256" \
+            gh release create "$TAG" "$DMG" "$DMG.sha256" $EXTRA \
               --target "$GITHUB_SHA" --title "Wren $TAG" --notes-file release-notes.md
           fi
