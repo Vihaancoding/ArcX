@@ -25,10 +25,18 @@ enum UpdateInPlace {
         }
     }
 
+    /// The real home folder, not the sandbox container's.
+    static func realHomeDirectory() -> URL {
+        if let entry = getpwuid(getuid()), let directory = entry.pointee.pw_dir {
+            return URL(fileURLWithPath: String(cString: directory), isDirectory: true)
+        }
+        return FileManager.default.homeDirectoryForCurrentUser
+    }
+
     /// Wren can replace itself only when it runs from /Applications (or ~/Applications) in a folder
     /// the user can write to. Run from a disk image or a quarantined download, it can't.
     static func canReplace(bundleURL: URL = Bundle.main.bundleURL,
-                           home: URL = ArcImporter.realHomeDirectory) -> Bool {
+                           home: URL = UpdateInPlace.realHomeDirectory()) -> Bool {
         let path = bundleURL.standardizedFileURL.path
         guard !path.contains("/AppTranslocation/"),
               path.hasPrefix("/Applications/") || path.hasPrefix(home.standardizedFileURL.path + "/Applications/") else {
