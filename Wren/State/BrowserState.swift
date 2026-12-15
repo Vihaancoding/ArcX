@@ -813,6 +813,18 @@ final class BrowserState: ObservableObject {
         }
     }
 
+    /// A link or HTML file handed over by macOS (Wren as the default browser, or "Open With").
+    /// Only web addresses and local HTML files open; other schemes are ignored.
+    func openExternal(_ url: URL) {
+        let scheme = url.scheme?.lowercased()
+        let isWeb = scheme == "http" || scheme == "https"
+        let htmlExtensions: Set<String> = ["html", "htm", "xhtml"]
+        let isHTMLFile = url.isFileURL && htmlExtensions.contains(url.pathExtension.lowercased())
+        guard isWeb || isHTMLFile else { return }
+        NSApp.activate(ignoringOtherApps: true)
+        open(url, inNewTab: true)
+    }
+
     func load(_ url: URL, in tab: BrowserTab) {
         tab.url = url
         tab.savedInteractionState = nil

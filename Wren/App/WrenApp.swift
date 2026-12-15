@@ -13,6 +13,8 @@ struct WrenApp: App {
                 .environmentObject(state.downloads)
                 .frame(minWidth: 760, minHeight: 480)
                 .onAppear { appDelegate.state = state }
+                // Links from other apps, once Wren is the default browser, and .html files.
+                .onOpenURL { url in state.openExternal(url) }
         }
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1280, height: 820)
@@ -45,6 +47,12 @@ struct WrenApp: App {
                 .environmentObject(state)
         }
         .defaultSize(width: 600, height: 720)
+
+        Window("Import from ArcX", id: "arcx-import") {
+            ArcXImportView()
+                .environmentObject(state)
+        }
+        .defaultSize(width: 600, height: 620)
 
         Settings {
             SettingsView()

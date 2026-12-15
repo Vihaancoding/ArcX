@@ -59,6 +59,7 @@ private struct GeneralSettingsView: View {
                     .foregroundStyle(.secondary)
                 Button("Open Tab Memory Debug View") { openWindow(id: "memory") }
             }
+            DefaultBrowserSection()
             Section("Search") {
                 Picker("Search engine", selection: $searchEngine) {
                     ForEach(SearchEngine.allCases) { engine in
@@ -116,6 +117,38 @@ private struct GeneralSettingsView: View {
         .formStyle(.grouped)
         .onChange(of: sleepMinutes) {
             state.sleepManager.reschedule()
+        }
+    }
+}
+
+/// Settings › General › Default browser. macOS shows its own confirmation when asked to change it.
+private struct DefaultBrowserSection: View {
+    @State private var isDefault = DefaultBrowser.isWren
+    @State private var message: String?
+
+    var body: some View {
+        Section("Default browser") {
+            HStack {
+                Image(systemName: isDefault ? "checkmark.circle.fill" : "globe")
+                    .foregroundStyle(isDefault ? Color.green : Color.secondary)
+                Text(isDefault ? "Wren is your default browser." : "Open links from other apps in Wren.")
+                Spacer()
+                if !isDefault {
+                    Button("Make Wren Default") {
+                        DefaultBrowser.request { error in
+                            isDefault = DefaultBrowser.isWren
+                            message = isDefault ? nil : (error?.localizedDescription
+                                ?? "macOS didn’t change it. You can also pick Wren in System Settings › Desktop & Dock › Default web browser.")
+                        }
+                    }
+                }
+            }
+            if let message {
+                Text(message).font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            isDefault = DefaultBrowser.isWren
         }
     }
 }
@@ -344,6 +377,11 @@ private struct ImportSettingsView: View {
                 Text("Import bookmarks and history from Dia. Passwords and cookies are optional and need extra confirmation. Dia’s spaces and open tabs can’t be read.")
                     .font(.callout)
                 Button("Import from Dia…") { openWindow(id: "dia-import") }
+            }
+            Section("ArcX (the old name of this app)") {
+                Text("Bring spaces, pinned tabs, favorites, bookmarks and history across from ArcX. Logins and passwords can’t be carried over.")
+                    .font(.callout)
+                Button("Import from ArcX…") { openWindow(id: "arcx-import") }
             }
             Section("What can’t be imported from Arc") {
                 ForEach(ArcImporter.notImportable, id: \.self) { line in

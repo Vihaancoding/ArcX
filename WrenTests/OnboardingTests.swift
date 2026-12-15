@@ -43,8 +43,9 @@ final class OnboardingTests: XCTestCase {
         let steps = OnboardingPath.newUser.steps
         XCTAssertEqual(steps.first, .welcome)
         XCTAssertEqual(steps.last, .ready)
-        XCTAssertLessThanOrEqual(steps.count, 4, "welcome plus at most three pages")
-        XCTAssertEqual(steps.compactMap(\.tryIt), [.openCommandBar, .pinTab])
+        XCTAssertLessThanOrEqual(steps.count, 5, "welcome plus at most four pages")
+        XCTAssertEqual(steps.compactMap(\.tryIt), [.openCommandBar, .pinTab, .summarise])
+        XCTAssertTrue(steps.contains(.summarise), "the AI feature is on the first-run path")
     }
 
     func testArcPathGoesStraightToImport() {
@@ -52,7 +53,7 @@ final class OnboardingTests: XCTestCase {
     }
 
     func testAdvancedPagesAreOnlyInMoreTips() {
-        let tips: [OnboardingStep] = [.spaces, .peekAndSplit, .privacy]
+        let tips: [OnboardingStep] = [.spaces, .peekAndSplit, .research, .briefing, .privacy]
         for step in tips {
             XCTAssertTrue(OnboardingPath.tips.steps.contains(step))
             XCTAssertFalse(OnboardingPath.newUser.steps.contains(step))

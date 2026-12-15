@@ -42,6 +42,16 @@ targets:
         NSRemindersFullAccessUsageDescription: "If you turn on Your Day in the Morning Briefing, Wren shows reminders due today. They are read on this Mac and never uploaded."
         NSLocationUsageDescription: "Websites you allow in Wren can use your location, for example to show nearby results."
         NSLocationWhenInUseUsageDescription: "Websites you allow in Wren can use your location, for example to show nearby results."
+        # Lets macOS list Wren under System Settings › Desktop & Dock › Default web browser.
+        CFBundleURLTypes:
+          - CFBundleURLName: Web site URL
+            CFBundleTypeRole: Viewer
+            CFBundleURLSchemes: [http, https]
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: HTML document
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Default
+            LSItemContentTypes: [public.html, public.xhtml]
     entitlements:
       path: Wren/Wren.entitlements
       properties:

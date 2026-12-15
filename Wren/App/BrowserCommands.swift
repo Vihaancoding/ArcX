@@ -23,6 +23,7 @@ struct BrowserCommands: Commands {
             Divider()
             Button("Import from Arc…") { openWindow(id: "arc-import") }
             Button("Import from Dia…") { openWindow(id: "dia-import") }
+            Button("Import from ArcX (old Wren)…") { openWindow(id: "arcx-import") }
         }
 
         // Replaces File > Close (Cmd+W) and Save (Cmd+S).
@@ -167,6 +168,7 @@ struct BrowserCommands: Commands {
                 .keyboardShortcut("m", modifiers: [.command, .option])
             Button("Import from Arc…") { openWindow(id: "arc-import") }
             Button("Import from Dia…") { openWindow(id: "dia-import") }
+            Button("Import from ArcX (old Wren)…") { openWindow(id: "arcx-import") }
             Button("Add Extension…") { state.extensions.chooseAndInstall() }
         }
     }

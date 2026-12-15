@@ -6,7 +6,9 @@ enum OnboardingStep: String, CaseIterable, Identifiable {
     // The first-run path, and the "Coming from Arc or Dia" import step.
     case welcome, commandBar, pinTab, importArc, ready
     // "More tips": optional, from the last page or the welcome page.
-    case sidebar, spaces, peekAndSplit, privacy
+    case sidebar, spaces, peekAndSplit, research, briefing, privacy
+    // The AI page: part of the first-run path.
+    case summarise
 
     struct Shortcut: Hashable {
         let keys: String
@@ -24,12 +26,13 @@ enum OnboardingStep: String, CaseIterable, Identifiable {
 
     /// Something the user does for real to complete a "Try it" step.
     enum Action: String, Hashable {
-        case openCommandBar, pinTab
+        case openCommandBar, pinTab, summarise
 
         var instruction: String {
             switch self {
             case .openCommandBar: "Try it: press ⌘T to open the command bar."
             case .pinTab: "Try it: open a site, then press ⌘D or right-click its tab and choose Pin Tab."
+            case .summarise: "Try it: open any article, then press ⌥⌘S."
             }
         }
 
@@ -37,6 +40,7 @@ enum OnboardingStep: String, CaseIterable, Identifiable {
             switch self {
             case .openCommandBar: "Try it: press Command T to open the command bar."
             case .pinTab: "Try it: open a site, then press Command D or right-click its tab and choose Pin Tab."
+            case .summarise: "Try it: open any article, then press Option Command S."
             }
         }
 
@@ -44,6 +48,7 @@ enum OnboardingStep: String, CaseIterable, Identifiable {
             switch self {
             case .openCommandBar: "Done: you opened the command bar."
             case .pinTab: "Done: you pinned a tab."
+            case .summarise: "Done: you opened a summary."
             }
         }
     }
@@ -62,6 +67,9 @@ enum OnboardingStep: String, CaseIterable, Identifiable {
         case .spaces: "square.grid.2x2"
         case .peekAndSplit: "rectangle.split.2x1"
         case .privacy: "lock.shield"
+        case .summarise: "list.bullet.rectangle"
+        case .research: "quote.bubble"
+        case .briefing: "sun.horizon"
         }
     }
 
@@ -70,12 +78,15 @@ enum OnboardingStep: String, CaseIterable, Identifiable {
         case .welcome: "Welcome to Wren"
         case .commandBar: "Go anywhere from one box"
         case .pinTab: "Pin what you keep coming back to"
-        case .importArc: "Bring your Arc or Dia setup across"
+        case .importArc: "Bring your Arc, Dia or ArcX setup across"
         case .ready: "You're all set"
         case .sidebar: "Everything is in the sidebar"
         case .spaces: "Spaces keep your life apart"
         case .peekAndSplit: "Peek and split view"
         case .privacy: "Private by default"
+        case .summarise: "Summarise any page"
+        case .research: "Capture while you browse"
+        case .briefing: "Start the day with a briefing"
         }
     }
 
@@ -89,7 +100,7 @@ enum OnboardingStep: String, CaseIterable, Identifiable {
         case .pinTab:
             "Pinned tabs stay at the top of the sidebar and remember the page you pinned."
         case .importArc:
-            "Import bookmarks and history from Arc or Dia, and Spaces and pinned tabs from Arc."
+            "Import bookmarks and history from Arc, Dia or ArcX, and Spaces and tabs from Arc or ArcX."
         case .ready:
             "Open a new tab and go to the site you use most."
         case .sidebar:
@@ -100,6 +111,12 @@ enum OnboardingStep: String, CaseIterable, Identifiable {
             "Glance at a link in a floating Peek, or put two pages side by side."
         case .privacy:
             "Known ad and tracker domains are blocked, and passwords are saved only in your Keychain."
+        case .summarise:
+            "Get three key points from any page. By default it runs on your own Mac."
+        case .research:
+            "Save quotes and notes, and copy a ready-made citation, without leaving the page."
+        case .briefing:
+            "One page with your feeds, calendar and screen time. You choose what it shows."
         }
     }
 
@@ -107,7 +124,13 @@ enum OnboardingStep: String, CaseIterable, Identifiable {
     var detail: String? {
         switch self {
         case .importArc:
-            "Nothing is uploaded. You can import again later from the File menu."
+            "Nothing is uploaded. ArcX is this app’s old name; logins and passwords can’t be carried across. You can import again later from the File menu."
+        case .summarise:
+            "Summaries use Ollama on this Mac. To use Anthropic’s cloud instead, add your own key in Settings › Summaries. The page’s text is then sent to Anthropic."
+        case .research:
+            "Add a note to a page, save it to your reading queue, or copy its citation in MLA, APA or Harvard style."
+        case .briefing:
+            "Turn feeds, Your Day (calendar and reminders) and Screen Time on or off in Settings › Briefing."
         case .sidebar:
             "Hide it for a full-width page, then hover the left edge to bring it back. Tabs you leave alone move to the Archive after 12 hours by default, and you can get them back."
         case .spaces:
@@ -124,6 +147,7 @@ enum OnboardingStep: String, CaseIterable, Identifiable {
         switch self {
         case .commandBar: .openCommandBar
         case .pinTab: .pinTab
+        case .summarise: .summarise
         default: nil
         }
     }
@@ -131,6 +155,13 @@ enum OnboardingStep: String, CaseIterable, Identifiable {
     var shortcuts: [Shortcut] {
         switch self {
         case .welcome, .importArc, .ready: []
+        case .summarise:
+            [Shortcut(keys: "⌥⌘S", spoken: "Option Command S", label: "Summarise this page")]
+        case .research:
+            [Shortcut(keys: "⌥⌘N", spoken: "Option Command N", label: "Quick capture"),
+             Shortcut(keys: "⌥⌘C", spoken: "Option Command C", label: "Copy a citation for this page")]
+        case .briefing:
+            [Shortcut(keys: "⇧⌘B", spoken: "Shift Command B", label: "Open the Morning Briefing")]
         case .commandBar:
             [Shortcut(keys: "⌘T", spoken: "Command T", label: "New tab and command bar"),
              Shortcut(keys: "⌘K", spoken: "Command K", label: "Command bar, from anywhere")]
@@ -161,14 +192,14 @@ enum OnboardingPath: Equatable {
     case newUser
     /// "Coming from Arc": straight to the import step.
     case arc
-    /// "More tips": Spaces and profiles, Peek and split view, privacy.
+    /// "More tips": Spaces and profiles, Peek and split view, capture and citations, the briefing, privacy.
     case tips
 
     var steps: [OnboardingStep] {
         switch self {
-        case .newUser: [.welcome, .commandBar, .pinTab, .ready]
+        case .newUser: [.welcome, .commandBar, .pinTab, .summarise, .ready]
         case .arc: [.welcome, .importArc, .ready]
-        case .tips: [.sidebar, .spaces, .peekAndSplit, .privacy]
+        case .tips: [.sidebar, .spaces, .peekAndSplit, .research, .briefing, .privacy]
         }
     }
 }
@@ -275,6 +306,9 @@ struct OnboardingView: View {
             .onChange(of: state.commandBarVisible) { _, visible in
                 if visible { complete(.openCommandBar) }
             }
+            .onChange(of: state.summaryPanelVisible) { _, visible in
+                if visible { complete(.summarise) }
+            }
             .task { await watchPinnedTabs() }
     }
 
@@ -308,6 +342,18 @@ struct OnboardingView: View {
                 }
                 if step == .importArc {
                     importButtons
+                }
+                if step == .summarise {
+                    Button("Set Up Summaries…") {
+                        NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil)
+                    }
+                    .padding(.top, DS.Spacing.xxs)
+                    .accessibilityIdentifier("onboarding-summary-settings")
+                }
+                if step == .ready {
+                    Button("Make Wren My Default Browser") { DefaultBrowser.request { _ in } }
+                        .padding(.top, DS.Spacing.xxs)
+                        .accessibilityIdentifier("onboarding-default-browser")
                 }
             }
             .id(step)
@@ -386,7 +432,7 @@ struct OnboardingView: View {
         VStack(spacing: DS.Spacing.xs) {
             choiceButton(title: "New to Wren", subtitle: "Try the two things that matter most",
                          symbol: "sparkles", identifier: "onboarding-new") { begin(.newUser) }
-            choiceButton(title: "Coming from Arc or Dia", subtitle: "Import your bookmarks, history and more",
+            choiceButton(title: "Coming from Arc, Dia or ArcX", subtitle: "Import your bookmarks, history and more",
                          symbol: "arrow.down.circle", identifier: "onboarding-from-arc") { begin(.arc) }
         }
         .padding(.top, DS.Spacing.xxs)
@@ -581,12 +627,17 @@ struct OnboardingView: View {
         end(.imported)
     }
 
+    private func importFromArcX() {
+        openWindow(id: "arcx-import")
+        end(.imported)
+    }
+
     private func importFromDia() {
         openWindow(id: "dia-import")
         end(.imported)
     }
 
-    /// The two importers, side by side. Return picks Arc.
+    /// The importers, side by side. Return picks Arc.
     private var importButtons: some View {
         HStack(spacing: DS.Spacing.xs) {
             Button("Import from Arc…") { importFromArc() }
@@ -594,6 +645,9 @@ struct OnboardingView: View {
                 .accessibilityIdentifier("onboarding-import")
             Button("Import from Dia…") { importFromDia() }
                 .accessibilityIdentifier("onboarding-import-dia")
+            Button("ArcX…") { importFromArcX() }
+                .help("Import from ArcX, the old name of this app")
+                .accessibilityIdentifier("onboarding-import-arcx")
         }
         .padding(.top, DS.Spacing.xxs)
     }
