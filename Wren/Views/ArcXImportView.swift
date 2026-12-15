@@ -4,6 +4,7 @@ import SwiftUI
 struct ArcXImportView: View {
     @EnvironmentObject private var state: BrowserState
     @StateObject private var importer = ArcXImporter()
+    @State private var confirmingCookies = false
 
     var body: some View {
         Form {
@@ -64,6 +65,29 @@ struct ArcXImportView: View {
                 Label("3 · Saved passwords", systemImage: "key")
             }
 
+            Section {
+                Text("Copies the cookies ArcX kept, so sites stay signed in. Cookies can sign in as you, so only continue on your own Mac. Do step 1 first, so Wren knows ArcX’s profiles.")
+                    .font(.callout)
+                HStack {
+                    Image(systemName: importer.webKitFolder == nil ? "folder.badge.questionmark" : "checkmark.circle.fill")
+                        .foregroundStyle(importer.webKitFolder == nil ? Color.secondary : Color.green)
+                    Text(importer.webKitFolder?.path ?? "~/Library/Containers/local.arcx.browser/…/WebKit")
+                        .font(.system(.callout, design: .monospaced))
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                    Spacer()
+                    Button("Choose WebKit Folder…") { importer.chooseWebKitFolder() }
+                }
+                HStack {
+                    Spacer()
+                    Button("Import ArcX Cookies…") { confirmingCookies = true }
+                        .disabled(importer.isWorking || importer.webKitFolder == nil || importer.folder == nil)
+                }
+            } header: {
+                Label("4 · Website logins (cookies)", systemImage: "exclamationmark.shield")
+                    .foregroundStyle(.orange)
+            }
+
             if let status = importer.status {
                 Section("Status") {
                     Text(status).foregroundStyle(.secondary)
@@ -89,5 +113,11 @@ struct ArcXImportView: View {
         }
         .formStyle(.grouped)
         .frame(minWidth: 560, minHeight: 560)
+        .confirmationDialog("Import ArcX’s cookies?", isPresented: $confirmingCookies, titleVisibility: .visible) {
+            Button("Import Cookies") { Task { await importer.importCookies(into: state) } }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Wren will read ArcX’s cookie files and add them to your Wren profiles. Nothing is uploaded.")
+        }
     }
 }

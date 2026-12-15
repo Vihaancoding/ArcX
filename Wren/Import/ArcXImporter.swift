@@ -1,5 +1,6 @@
 import AppKit
 import Security
+import WebKit
 import UniformTypeIdentifiers
 
 /// File › Import from ArcX. ArcX was this app's name before it became Wren. The rename changed the
@@ -12,7 +13,7 @@ final class ArcXImporter: ObservableObject {
     nonisolated static let expectedFolder = "Library/Containers/local.arcx.browser/Data/Library/Application Support/ArcX"
 
     nonisolated static let notImportable = [
-        "Website logins and cookies: they live inside ArcX’s own sandbox, which Wren can’t read. Sign in to your sites again.",
+        "Website logins (cookies) are separate, optional step 4, since they let Wren act as you on those sites.",
         "Notes, the reading queue, Screen Time and Focus settings, and the Archive: left behind in ArcX’s folder.",
         "Open tabs keep their address and title, but not their back/forward history or scroll position.",
     ]
@@ -181,6 +182,79 @@ final class ArcXImporter: ObservableObject {
         status = "Import finished."
     }
 
+    // MARK: Cookies (website logins)
+
+    @Published var webKitFolder: URL?
+
+    /// ArcX kept each profile's cookies in WebKit's own folder, next to (not inside) its data folder.
+    nonisolated static let expectedWebKitFolder = "Library/Containers/local.arcx.browser/Data/Library/WebKit"
+
+    func chooseWebKitFolder() {
+        let panel = NSOpenPanel()
+        panel.title = "Select ArcX’s website data folder"
+        panel.message = "Choose the “WebKit” folder in ~/Library/Containers/local.arcx.browser/Data/Library. It holds the cookies ArcX kept for each profile. Wren only reads it."
+        panel.prompt = "Use This Folder"
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.allowsMultipleSelection = false
+        panel.showsHiddenFiles = true
+        panel.directoryURL = ArcImporter.realHomeDirectory.appendingPathComponent(Self.expectedWebKitFolder, isDirectory: true)
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        webKitFolder = url
+    }
+
+    /// Every `Cookies.binarycookies` under the folder, with the profile ID found in its path.
+    nonisolated static func cookieFiles(in folder: URL) -> [(profileID: UUID, file: URL)] {
+        guard let walker = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: nil) else { return [] }
+        var found: [(UUID, URL)] = []
+        for case let url as URL in walker where url.lastPathComponent == "Cookies.binarycookies" {
+            if let id = url.pathComponents.reversed().compactMap({ UUID(uuidString: $0) }).first {
+                found.append((id, url))
+            }
+        }
+        return found
+    }
+
+    /// Puts ArcX's cookies into the matching Wren profiles, so sites are still signed in.
+    /// Cookies that have already expired are skipped.
+    func importCookies(into state: BrowserState) async {
+        guard let folder = webKitFolder, let session = payload.session else {
+            report.errors.append("Choose ArcX’s data folder first, then its WebKit folder.")
+            return
+        }
+        isWorking = true
+        report = ImportReport()
+        status = "Reading ArcX’s cookies…"
+        let accessing = folder.startAccessingSecurityScopedResource()
+        defer {
+            if accessing { folder.stopAccessingSecurityScopedResource() }
+            isWorking = false
+            status = "Import finished."
+        }
+        let map = Self.profileMap(for: session, in: state)
+        let files = await Task.detached(priority: .userInitiated) { () -> [(UUID, [HTTPCookie])] in
+            Self.cookieFiles(in: folder).compactMap { entry in
+                guard let data = try? Data(contentsOf: entry.file) else { return nil }
+                return (entry.profileID, BinaryCookies.parse(data))
+            }
+        }.value
+        var total = 0
+        for (oldID, cookies) in files {
+            guard let profile = map[oldID] else { continue }
+            let store = profile.dataStore.httpCookieStore
+            for cookie in cookies {
+                await store.setCookie(cookie)
+                total += 1
+            }
+        }
+        if files.isEmpty {
+            report.errors.append("No cookie files found. Make sure you chose ArcX’s “WebKit” folder.")
+        } else {
+            report.imported.append("Cookies: \(total) added to \(files.count) profile\(files.count == 1 ? "" : "s")")
+            report.skipped.append("Reload sites that are already open. A site that also checks the browser may still ask you to sign in.")
+        }
+    }
+
     // MARK: Import
 
     func runImport(into state: BrowserState) {
@@ -200,11 +274,7 @@ final class ArcXImporter: ObservableObject {
 
         if spaces, let session = payload.session {
             var created = 0, merged = 0, pinned = 0, open = 0, favorites = 0
-            for oldProfile in session.profiles ?? [] {
-                profileMap[oldProfile.id] = state.profiles.first {
-                    $0.name.caseInsensitiveCompare(oldProfile.name) == .orderedSame
-                } ?? state.addProfile(name: oldProfile.name)
-            }
+            profileMap = Self.profileMap(for: session, in: state)
             for record in session.spaces {
                 let profile = record.profileID.flatMap { profileMap[$0] } ?? state.profiles[0]
                 let space: Space
@@ -266,6 +336,17 @@ final class ArcXImporter: ObservableObject {
         for line in Self.notImportable.prefix(2) { report.skipped.append(line) }
         state.objectWillChange.send()
         state.saveNow(synchronously: false)
+    }
+
+    /// ArcX profile ID → the Wren profile with the same name, created when there isn't one.
+    static func profileMap(for session: SessionRecord, in state: BrowserState) -> [UUID: Profile] {
+        var map: [UUID: Profile] = [:]
+        for oldProfile in session.profiles ?? [] {
+            map[oldProfile.id] = state.profiles.first {
+                $0.name.caseInsensitiveCompare(oldProfile.name) == .orderedSame
+            } ?? state.addProfile(name: oldProfile.name)
+        }
+        return map
     }
 
     /// A tab copied from ArcX gets a new identity and no saved WebKit page state, which belonged
