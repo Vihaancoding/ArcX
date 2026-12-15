@@ -1,0 +1,48 @@
+<Window x:Class="ArcXWin.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:m="using:ArcXWin.Models"
+        Title="ArcX">
+  <Grid x:Name="Root" ColumnDefinitions="272,*">
+    <Grid.KeyboardAccelerators>
+      <KeyboardAccelerator Modifiers="Control" Key="T" Invoked="NewTabAccel" />
+      <KeyboardAccelerator Modifiers="Control" Key="W" Invoked="CloseTabAccel" />
+      <KeyboardAccelerator Modifiers="Control" Key="L" Invoked="FocusAddressAccel" />
+      <KeyboardAccelerator Modifiers="Control" Key="R" Invoked="ReloadAccel" />
+    </Grid.KeyboardAccelerators>
+
+    <!-- Sidebar: nav row, URL pill, one tab list (pinned first), new tab. -->
+    <Grid Grid.Column="0" Padding="10" RowSpacing="8" RowDefinitions="Auto,Auto,*,Auto"
+          Background="{ThemeResource LayerFillColorDefaultBrush}">
+      <StackPanel Orientation="Horizontal" Spacing="2">
+        <Button x:Name="BackBtn" Click="Back_Click" ToolTipService.ToolTip="Back" Content="&#xE72B;" FontFamily="Segoe Fluent Icons" Background="Transparent" BorderThickness="0" />
+        <Button x:Name="FwdBtn" Click="Forward_Click" ToolTipService.ToolTip="Forward" Content="&#xE72A;" FontFamily="Segoe Fluent Icons" Background="Transparent" BorderThickness="0" />
+        <Button Click="Reload_Click" ToolTipService.ToolTip="Reload (Ctrl+R)" Content="&#xE72C;" FontFamily="Segoe Fluent Icons" Background="Transparent" BorderThickness="0" />
+      </StackPanel>
+      <TextBox x:Name="AddressBox" Grid.Row="1" PlaceholderText="Search or enter address"
+               CornerRadius="9" KeyDown="Address_KeyDown" GotFocus="Address_GotFocus" />
+      <ListView x:Name="TabList" Grid.Row="2" SelectionMode="Single"
+                SelectionChanged="TabList_SelectionChanged" CanReorderItems="False">
+        <ListView.ItemTemplate>
+          <DataTemplate x:DataType="m:TabItem">
+            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8" Padding="2,6">
+              <FontIcon Glyph="{x:Bind PinGlyph, Mode=OneWay}" FontSize="12" />
+              <TextBlock Grid.Column="1" Text="{x:Bind Title, Mode=OneWay}" TextTrimming="CharacterEllipsis" />
+              <Button Grid.Column="2" Click="CloseTab_Click" Tag="{x:Bind}" Padding="4" Content="&#xE711;"
+                      FontFamily="Segoe Fluent Icons" FontSize="10" Background="Transparent" BorderThickness="0" />
+            </Grid>
+          </DataTemplate>
+        </ListView.ItemTemplate>
+        <ListView.ContextFlyout>
+          <MenuFlyout>
+            <MenuFlyoutItem Text="Pin / Unpin" Click="TogglePin_Click" />
+          </MenuFlyout>
+        </ListView.ContextFlyout>
+      </ListView>
+      <Button Grid.Row="3" HorizontalAlignment="Stretch" Click="NewTab_Click" Content="+  New Tab" />
+    </Grid>
+
+    <!-- Only the selected tab's WebView2 is ever in this host. -->
+    <Grid x:Name="WebHost" Grid.Column="1" />
+  </Grid>
+</Window>
