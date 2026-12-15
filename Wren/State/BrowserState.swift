@@ -116,6 +116,8 @@ final class BrowserState: ObservableObject {
     /// The ArcX import window's choices (folders, what was read). Kept here so closing the window
     /// doesn't make you pick them again.
     let arcxImporter = ArcXImporter()
+    /// The proxy for all browsing (Settings › Proxy).
+    @Published private(set) var proxySettings = ProxySettings.load(BrowserState.preferences)
     /// True when this launch found none of Wren's saved files: a brand-new install, the only case
     /// that shows the tour on its own. False for updates and for states built from a given session.
     private(set) var isNewInstall = false
@@ -248,9 +250,13 @@ final class BrowserState: ObservableObject {
     func privateStore() -> WKWebsiteDataStore {
         if let privateDataStore { return privateDataStore }
         let store = WKWebsiteDataStore.nonPersistent()
+        store.proxyConfigurations = proxySettings.configurations()
         privateDataStore = store
         return store
     }
+
+    /// The private store if one exists now; never creates it.
+    var existingPrivateStore: WKWebsiteDataStore? { privateDataStore }
 
     /// Drops the private store once no private tab is left (and none is in a Peek).
     func releasePrivateStoreIfUnused() {

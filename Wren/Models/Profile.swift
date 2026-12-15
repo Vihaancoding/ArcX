@@ -35,6 +35,7 @@ final class Profile: ObservableObject, Identifiable {
     var dataStore: WKWebsiteDataStore {
         if let cachedDataStore { return cachedDataStore }
         let store = WKWebsiteDataStore(forIdentifier: id)
+        store.proxyConfigurations = ProxySettings.load(BrowserState.preferences).configurations()
         cachedDataStore = store
         return store
     }

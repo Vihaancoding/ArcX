@@ -527,6 +527,10 @@ struct CommandBarView: View {
         add("Make Wren the Default Browser", "globe", nil, keywords: "default web browser links open set") {
             DefaultBrowser.request { _ in }
         }
+        add(state.proxySettings.enabled ? "Turn Proxy Off" : "Turn Proxy On", "network", nil,
+            keywords: "proxy socks vpn network ip") {
+            state.toggleProxy()
+        }
         add("Tab Memory", "memorychip", "⌥⌘M", keywords: "debug sleep performance") { openWindow(id: "memory") }
         add("Passwords…", "key", nil, keywords: "keychain autofill login sign in") {
             NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil)

@@ -10,6 +10,8 @@ struct SettingsView: View {
                 .tabItem { Label("Profiles", systemImage: "person.2") }
             PrivacySettingsView()
                 .tabItem { Label("Privacy", systemImage: "hand.raised") }
+            ProxySettingsView()
+                .tabItem { Label("Proxy", systemImage: "network") }
             ExtensionsSettingsView()
                 .tabItem { Label("Extensions", systemImage: "puzzlepiece.extension") }
             ImportSettingsView()
@@ -506,5 +508,82 @@ struct PasswordsSettingsView: View {
                 NSPasteboard.general.clearContents()
             }
         }
+    }
+}
+
+
+/// Settings › Proxy: send all page traffic through a SOCKS5 or HTTP proxy you provide.
+struct ProxySettingsView: View {
+    @EnvironmentObject private var state: BrowserState
+    @State private var draft = ProxySettings()
+    @State private var portText = ""
+    @State private var password = ""
+    @State private var testResult: String?
+    @State private var testing = false
+    @State private var loaded = false
+
+    var body: some View {
+        Form {
+            Section {
+                Toggle("Use a proxy for browsing", isOn: Binding(
+                    get: { draft.enabled },
+                    set: { draft.enabled = $0; commit() }))
+                    .disabled(!draft.isUsable)
+                    .accessibilityIdentifier("proxy-toggle")
+            } footer: {
+                Text(draft.isUsable
+                     ? "Pages in every profile and in private tabs go through \(draft.summary) while this is on. If the proxy stops answering, pages fail to load instead of going out directly."
+                     : "Enter a proxy address below, then switch it on.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+
+            Section("Proxy server") {
+                Picker("Type", selection: $draft.kind) {
+                    ForEach(ProxySettings.Kind.allCases) { Text($0.label).tag($0) }
+                }
+                TextField("Address", text: $draft.host, prompt: Text("proxy.example.com"))
+                TextField("Port", text: $portText, prompt: Text("1080"))
+                TextField("Username (optional)", text: $draft.username)
+                SecureField("Password (optional)", text: $password)
+                HStack {
+                    Button("Test") { Task { await test() } }
+                        .disabled(testing || draft.trimmedHost.isEmpty || Int(portText) == nil)
+                    if testing { ProgressView().controlSize(.small) }
+                    if let testResult { Text(testResult).font(.callout).foregroundStyle(.secondary) }
+                    Spacer()
+                    Button("Save") { commit(savePassword: true) }
+                        .buttonStyle(.borderedProminent)
+                }
+            }
+
+            Section {
+                Text("Wren doesn’t provide a proxy or a VPN. It sends page traffic to the proxy you enter, and that proxy can see which sites you visit. Wren’s own update check and Summaries requests don’t use it. A VPN app on your Mac works with Wren on its own, with nothing to set up here.")
+                    .font(.caption).foregroundStyle(.secondary)
+                Text("Pages that are already open keep their connections until you reload them.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .formStyle(.grouped)
+        .onAppear {
+            guard !loaded else { return }
+            loaded = true
+            draft = state.proxySettings
+            portText = draft.port > 0 ? String(draft.port) : ""
+        }
+    }
+
+    private func commit(savePassword: Bool = false) {
+        draft.port = Int(portText.trimmingCharacters(in: .whitespaces)) ?? 0
+        state.updateProxy(draft, password: savePassword ? password : nil)
+        draft.enabled = state.proxySettings.enabled
+        if savePassword { password = "" }
+    }
+
+    private func test() async {
+        testing = true
+        defer { testing = false }
+        let port = Int(portText.trimmingCharacters(in: .whitespaces)) ?? 0
+        let ok = await ProxyCheck.canReach(host: draft.trimmedHost, port: port)
+        testResult = ok ? "Reachable" : "Couldn’t reach it"
     }
 }

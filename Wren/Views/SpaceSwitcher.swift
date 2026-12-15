@@ -121,6 +121,24 @@ struct LibraryButton: View {
     }
 }
 
+/// Shown once a proxy address is set: switches the proxy on and off.
+struct ProxyButton: View {
+    @EnvironmentObject private var state: BrowserState
+
+    var body: some View {
+        ToolbarIconButton(systemName: state.proxySettings.enabled ? "network" : "network.slash",
+                          help: state.proxySettings.enabled ? "Proxy on: \(state.proxySettings.summary)" : "Proxy off") {
+            state.toggleProxy()
+        }
+        .overlay(alignment: .topTrailing) {
+            if state.proxySettings.enabled {
+                Circle().fill(Color.green).frame(width: 6, height: 6).offset(x: -4, y: 4).allowsHitTesting(false)
+            }
+        }
+        .accessibilityIdentifier("proxy-button")
+    }
+}
+
 /// Bottom space bar: library (downloads and archive) on the left, one icon per space in the
 /// center (with a sliding active pill and drop targets for moving tabs between spaces), and
 /// "new space" on the right.
@@ -132,6 +150,7 @@ struct SpaceBar: View {
     var body: some View {
         HStack(spacing: DS.Spacing.xxs) {
             LibraryButton(anchor: .sidebar)
+            if state.proxySettings.isUsable { ProxyButton() }
 
             spaceStrip
 
