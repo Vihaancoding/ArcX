@@ -112,7 +112,7 @@ public sealed partial class MainWindow : Window
     // One environment = one shared browser process group for every tab, which is the
     // memory-friendly setup (the equivalent of the macOS app's single WKProcessPool).
     private async Task<CoreWebView2Environment> EnvAsync() =>
-        _env ??= await CoreWebView2Environment.CreateAsync(null, Path.Combine(SessionStore.DataFolder, "WebView2"), new CoreWebView2EnvironmentOptions());
+        _env ??= await CoreWebView2Environment.CreateWithOptionsAsync(null, Path.Combine(SessionStore.DataFolder, "WebView2"), new CoreWebView2EnvironmentOptions());
 
     private string PageScript()
     {
