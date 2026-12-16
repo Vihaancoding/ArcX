@@ -117,7 +117,7 @@ final class BrowserState: ObservableObject {
     /// doesn't make you pick them again.
     let arcxImporter = ArcXImporter()
     /// The proxy for all browsing (Settings › Proxy).
-    @Published private(set) var proxySettings = ProxySettings.load(BrowserState.preferences)
+    @Published var proxySettings = ProxySettings.load(BrowserState.preferences)
     /// True when this launch found none of Wren's saved files: a brand-new install, the only case
     /// that shows the tour on its own. False for updates and for states built from a given session.
     private(set) var isNewInstall = false
