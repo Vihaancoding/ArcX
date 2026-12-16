@@ -20,6 +20,7 @@ struct HistoryView: View {
     @EnvironmentObject private var state: BrowserState
     @State private var query = ""
     @State private var confirmClear = false
+    @State private var selectedHistory = Set<UUID>()
 
     private static let maxRows = 600
 
@@ -58,6 +59,11 @@ struct HistoryView: View {
                 Spacer()
                 switch state.historySection {
                 case .history:
+                    if !selectedHistory.isEmpty {
+                        Button("Delete \(selectedHistory.count) Selected", role: .destructive) {
+                            deleteHistory(selectedHistory)
+                        }
+                    }
                     Button("Clear History…") { confirmClear = true }
                         .disabled(state.history.isEmpty)
                 case .archived:
@@ -148,8 +154,17 @@ struct HistoryView: View {
         }
     }
 
+    private func entries(for ids: Set<UUID>) -> [HistoryEntry] {
+        filteredHistory.filter { ids.contains($0.id) }
+    }
+
+    private func deleteHistory(_ ids: Set<UUID>) {
+        state.removeHistory(ids: ids)
+        selectedHistory.subtract(ids)
+    }
+
     private var historyList: some View {
-        List(filteredHistory) { entry in
+        List(filteredHistory, selection: $selectedHistory) { entry in
             HStack(spacing: 10) {
                 Image(systemName: "clock")
                     .foregroundStyle(.secondary)
@@ -167,12 +182,24 @@ struct HistoryView: View {
                     .foregroundStyle(.secondary)
             }
             .contentShape(Rectangle())
-            .onTapGesture(count: 2) { state.newTab(url: entry.url) }
-            .contextMenu {
-                Button("Open in New Tab") { state.newTab(url: entry.url) }
-                Button("Copy Link") { copyToPasteboard(entry.url.absoluteString) }
-            }
         }
+        .contextMenu(forSelectionType: UUID.self) { ids in
+            let picked = entries(for: ids)
+            if !picked.isEmpty {
+                Button(picked.count == 1 ? "Open in New Tab" : "Open \(picked.count) in New Tabs") {
+                    for entry in picked { state.newTab(url: entry.url) }
+                }
+                if picked.count == 1, let entry = picked.first {
+                    Button("Copy Link") { copyToPasteboard(entry.url.absoluteString) }
+                }
+                Divider()
+                Button(picked.count == 1 ? "Delete from History" : "Delete \(picked.count) from History",
+                       role: .destructive) { deleteHistory(ids) }
+            }
+        } primaryAction: { ids in
+            for entry in entries(for: ids) { state.newTab(url: entry.url) }
+        }
+        .onDeleteCommand { deleteHistory(selectedHistory) }
         .overlay {
             if filteredHistory.isEmpty {
                 if query.isEmpty {

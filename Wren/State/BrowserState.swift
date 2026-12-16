@@ -1476,6 +1476,14 @@ final class BrowserState: ObservableObject {
         removeHistory(of: current)
     }
 
+    /// Deletes just these entries (one row, or a selection in the History window).
+    func removeHistory(ids: Set<UUID>) {
+        guard !ids.isEmpty else { return }
+        allHistory.removeAll { ids.contains($0.id) }
+        historyDirty = true
+        scheduleSave()
+    }
+
     private func removeHistory(of profile: Profile) {
         allHistory.removeAll { $0.profileID == profile.id }
         historyDirty = true

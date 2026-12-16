@@ -168,6 +168,24 @@ final class ProfileTests: XCTestCase {
         XCTAssertEqual(state.history.map(\.title), ["A"])
     }
 
+    func testRemoveSelectedHistoryEntries() {
+        let (state, personal, _, _, _) = makeState()
+        let tab = BrowserTab(url: URL(string: "https://a.example"), title: "A")
+        personal.tabs = [tab]
+
+        for name in ["a", "b", "c"] {
+            state.recordHistory(url: URL(string: "https://\(name).example")!, title: name.uppercased(), in: tab)
+        }
+        XCTAssertEqual(state.history.map(\.title), ["A", "B", "C"])
+
+        let ids = Set(state.history.filter { $0.title != "B" }.map(\.id))
+        state.removeHistory(ids: ids)
+        XCTAssertEqual(state.history.map(\.title), ["B"])
+
+        state.removeHistory(ids: [])
+        XCTAssertEqual(state.history.map(\.title), ["B"])
+    }
+
     // MARK: Arc import mapping
 
     func testMigratedSpacesFromOneArcProfileAllReceiveCookies() {
