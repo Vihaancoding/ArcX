@@ -70,7 +70,7 @@ struct ProxySettings: Equatable {
     func configurations() -> [ProxyConfiguration] {
         guard enabled, isUsable, let port = NWEndpoint.Port(rawValue: UInt16(port)) else { return [] }
         let endpoint = NWEndpoint.hostPort(host: NWEndpoint.Host(trimmedHost), port: port)
-        let configuration: ProxyConfiguration
+        var configuration: ProxyConfiguration
         switch kind {
         case .socks5: configuration = ProxyConfiguration(socksv5Proxy: endpoint)
         case .http: configuration = ProxyConfiguration(httpCONNECTProxy: endpoint, tlsOptions: nil)
