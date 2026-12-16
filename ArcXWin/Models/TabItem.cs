@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
 
 namespace ArcXWin.Models;
 
@@ -26,6 +27,9 @@ public sealed class TabItem : INotifyPropertyChanged
     }
 
     public string PinGlyph => IsPinned ? "" : "";   // Segoe Fluent "Pinned"
+
+    private ImageSource? _favicon;
+    public ImageSource? Favicon { get => _favicon; set => Set(ref _favicon, value); }
 
     public DateTime LastActive { get; set; } = DateTime.UtcNow;
     public WebView2? View { get; set; }

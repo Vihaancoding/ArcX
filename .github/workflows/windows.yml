@@ -23,8 +23,8 @@ jobs:
           dotnet-version: "8.0.x"
       - name: Build
         run: dotnet build ArcXWin/ArcXWin.csproj -c Release -p:Platform=${{ matrix.platform }}
-      - name: Publish (unpackaged exe)
-        run: dotnet publish ArcXWin/ArcXWin.csproj -c Release -p:Platform=${{ matrix.platform }} -r win-${{ matrix.platform == 'x64' && 'x64' || 'arm64' }} --self-contained false -o out/${{ matrix.platform }}
+      - name: Publish (self-contained, no installs needed)
+        run: dotnet publish ArcXWin/ArcXWin.csproj -c Release -p:Platform=${{ matrix.platform }} -r win-${{ matrix.platform == 'x64' && 'x64' || 'arm64' }} --self-contained true -p:WindowsAppSDKSelfContained=true -o out/${{ matrix.platform }}
       - uses: actions/upload-artifact@v4
         with:
           name: ArcX-Windows-${{ matrix.platform }}
