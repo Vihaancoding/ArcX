@@ -1,5 +1,8 @@
 # Wren — an Arc-style browser for macOS (Swift · SwiftUI · WebKit)
 
+> **ArcX is now Wren.** The current version lives on the [Wren branch](../../tree/m14/eager-thompson-kl8pww).
+> To try it, download the latest DMG from [Releases](../../releases/latest).
+
 A native macOS browser with Arc's layout (vertical sidebar, Spaces, pinned tabs, command bar,
 split view). It uses stock `WKWebView` only, so it keeps WebKit's battery and memory behavior.
 
