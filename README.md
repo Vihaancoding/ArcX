@@ -7,6 +7,17 @@ split view). It uses stock `WKWebView` only, so it keeps WebKit's battery and me
 * No third-party packages, no paid Apple Developer account. It is signed with **Sign to Run Locally**.
 * App Sandbox: network client, user-selected files (read/write), Downloads folder.
 
+## Install
+
+Wren is an early, experimental build, so expect bugs.
+
+1. Download the latest `Wren-X.Y.Z.dmg` from [Releases](../../releases/latest).
+2. Open it and drag **Wren** into **Applications**.
+3. Open Wren. macOS blocks it the first time because Wren isn't notarized.
+4. Go to **System Settings › Privacy & Security**, scroll down, click **Open Anyway** and confirm.
+
+Needs macOS 15 or later on an Apple Silicon Mac. Wren checks GitHub for new versions and tells you when one is out.
+
 ## Run it
 
 ### Option A: XcodeGen (recommended)
